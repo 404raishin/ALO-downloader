@@ -67,6 +67,12 @@ class LiveLoginScreenTest {
 
     private fun shot(name: String) {
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        // A rough "is anything drawn" check for the lower part of the screen, where the page is.
+        val colors = HashSet<Int>()
+        for (y in (bitmap.height * 45 / 100) until bitmap.height step 12) {
+            for (x in 0 until bitmap.width step 12) colors += bitmap.getPixel(x, y) and 0xF0F0F0
+        }
+        Log.i(TAG, "##### SCREEN $name | distinct colours in the page area: ${colors.size}")
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, "$name.png")
             put(MediaStore.Downloads.MIME_TYPE, "image/png")
