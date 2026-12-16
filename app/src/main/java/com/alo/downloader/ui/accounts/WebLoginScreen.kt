@@ -2,7 +2,6 @@ package com.alo.downloader.ui.accounts
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
-import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -95,16 +94,7 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.loadWithOverviewMode = true
-                        settings.useWideViewPort = true
-                        // Some sign-in pages refuse embedded browsers that announce themselves.
-                        settings.userAgentString = settings.userAgentString
-                            .replace("; wv", "")
-                            .replace(Regex("""Version/\d+\.\d+ """), "")
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        LoginWebView.configure(this)
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 loading = true

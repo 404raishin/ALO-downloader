@@ -15,6 +15,10 @@ on:
         description: "Also download from real sites (YouTube, Instagram) on an emulator and log timings"
         type: boolean
         default: false
+      live_tests:
+        description: "Test classes for the live site check (comma separated)"
+        type: string
+        default: "com.alo.downloader.LiveShareTest,com.alo.downloader.LiveSiteTest,com.alo.downloader.LiveWebLoginTest"
       release_tag:
         description: "Publish a GitHub Release with this tag, e.g. v0.1.0-beta.1 (a '-' marks it as pre-release)"
         type: string
@@ -169,7 +173,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
           script: |
-            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.alo.downloader.LiveShareTest,com.alo.downloader.LiveSiteTest -Pandroid.testInstrumentationRunnerArguments.liveSites=true || echo "LIVE SITE TESTS FAILED"
+            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=${{ inputs.live_tests }} -Pandroid.testInstrumentationRunnerArguments.liveSites=true || echo "LIVE SITE TESTS FAILED"
             adb logcat -d -s ALO-LIVE:I YtDlpEngine:I GalleryDlEngine:I DownloadExecutor:I > live-logcat.txt || true
             grep -h '#####' live-logcat.txt || true
             cat live-logcat.txt
