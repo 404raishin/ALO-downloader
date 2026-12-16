@@ -79,7 +79,12 @@ extended to many platforms. All code, the name and the logo are original.
 - One-tap update of **yt-dlp** (stable or nightly channel) through youtubedl-android
 - One-tap update of **gallery-dl**: the newest wheel is downloaded from PyPI, its SHA-256 is
   verified and the embedded Python loads it ahead of the bundled copy (can be reverted)
-- Optional weekly automatic update on Wi-Fi
+- Optional weekly automatic update on Wi-Fi (the first check runs 15 minutes after the
+  first launch, because the engines inside an APK are often months old)
+- **Self-healing downloads:** when a download fails in a way a newer engine may fix
+  (anything but network, storage, geo-block or cancel), ALO updates yt-dlp and gallery-dl
+  once and retries the task. At most every 6 hours, only when no other download is running,
+  and only with automatic updates switched on
 
 ### Extras
 - In-app gallery (grid with video thumbnails) and viewer/player (zoomable images, Media3
@@ -145,6 +150,21 @@ Locally you can put the same values into `keystore.properties` (`storeFile`, `st
 > reach Google's Maven repository or download the Android SDK. The pure-Kotlin `:core` module
 > (and the Python bridge and TDLib wrapper) were compiled and tested locally; the Android app
 > itself is compiled, tested and packaged by GitHub Actions, where all four phases built green.
+
+### Testing with real sites
+**Actions → Build → Run workflow** with *live_sites* ticked runs two more checks on an
+emulator, as a report (they never fail the build):
+
+- `tools/live-probe.sh` asks desktop yt-dlp about every test link from the runner itself.
+- `LiveShareTest` queues the same public links exactly like the share sheet does (default
+  options, router, fallback, MediaStore), one test per platform, logs a one-line verdict per
+  link under the `ALO-LIVE` tag (`grep '#####'` in the job log) and deletes the files again.
+
+The test links are public videos from official accounts (SpaceX, CNN, the first YouTube
+video, and so on). If the desktop probe fails on a link too, the site refused GitHub's data
+centre IP (YouTube's "confirm you're not a bot", Instagram 401/429, Reddit 403, TikTok "IP
+blocked"); that says nothing about ALO on a phone. If the probe works and ALO fails, it is
+an ALO bug.
 
 ### Project layout
 ```
@@ -249,10 +269,28 @@ options* to use only your arguments for format selection and post-processing.
 - Joining Telegram chats from invite links (deliberately left out; join in Telegram first)
 - F-Droid submission (fastlane metadata is included; see known issues)
 
+### Real-site results (CI emulator, December 2026)
+Public videos queued the way the share sheet does, after ALO updated its engines itself
+(the APK bundles yt-dlp 2025.11.12 and gallery-dl 1.32.17; the Instagram reel failed with
+those and worked after the automatic update):
+
+| Platform | Result | Note |
+|---|---|---|
+| X (`x.com` and `twitter.com` links) | ✅ | 17 MB clip in 14 s; a 1.3 GB 4K broadcast in 206 s |
+| Instagram reel | ✅ | 2.3 MB in 7 s (yt-dlp); gallery-dl gets 401 without login |
+| Facebook video, reel, `watch/?v=` link | ✅ | 6–8 s each |
+| YouTube video and Short | ⛔ CI only | "Confirm you're not a bot": YouTube refuses GitHub's IPs, desktop yt-dlp too |
+| Reddit, TikTok | ⛔ CI only | Data-centre IP blocked (403 / "IP address is blocked"), desktop yt-dlp too |
+| Vimeo | ⛔ | Vimeo now asks for a login for this video, desktop yt-dlp too |
+
+Where a single Instagram download's 6.3 s go: 1.5 s starting yt-dlp's Python, 4.5 s waiting
+for Instagram and its CDN, 0.3 s for ffmpeg's merge and the metadata. ALO's own Kotlin code
+(queue, routing, storage) adds well under a second, so there is no CPU hot path to move to
+native code; speed is set by the network and the engines.
+
 ### Known issues
-- **Not yet verified on a physical phone.** The engines, storage and UI are exercised on a CI
-  emulator with local fixtures, but real sites (Instagram, X, YouTube, Telegram) and the share
-  flow from other apps have not been tested by hand.
+- **Not yet verified on a physical phone with a home or mobile connection.** YouTube,
+  Reddit and TikTok could only be tested from GitHub's data centre, which those sites block.
 - APKs are large because they embed two Python runtimes (youtubedl-android's and
   Chaquopy's), FFmpeg, aria2c and TDLib. Install the per-ABI APK, not the universal one.
 - Google sign-in (YouTube) usually refuses embedded browsers; use cookies.txt import.
@@ -260,8 +298,11 @@ options* to use only your arguments for format selection and post-processing.
   lifetime; real expiry is detected when a site rejects them (*Login expired*).
 - Android 15+ limits `dataSync` foreground services to about 6 hours per day; very long
   queues may be paused by the system and resume later.
-- Instagram and X change their APIs often; when downloads break, update the engines in
-  Settings → Download engines.
+- Instagram and X change their APIs often. ALO now updates the engines by itself when a
+  download fails (see *Engine updates*); a manual update is in Settings → Download engines.
+- Some yt-dlp extractors (TikTok, Reddit, Vimeo) prefer browser impersonation through
+  `curl_cffi`, which youtubedl-android does not ship, so they warn about it and may fail more
+  often than desktop yt-dlp.
 - Prebuilt binaries inside youtubedl-android, Chaquopy and TDLib may need extra work to
   satisfy F-Droid's reproducible-build policy.
 - On Android 12 and older the in-app language switch relies on AppCompat's stored locale

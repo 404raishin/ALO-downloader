@@ -85,3 +85,18 @@
 - gallery-dl: `-o sleep-429=0` so a 429 fails at once instead of 4 × 60 s of sleeping.
 - Instagram "redirect to login page" → LOGIN_REQUIRED; rate-limit errors on web-login platforms also offer the login button.
 - `live_sites` workflow input: `LiveSiteTest` downloads real YouTube/Instagram links on the emulator and logs timings (tag `ALO-LIVE`). GitHub runner IPs get YouTube's bot check and Instagram 429s, so it only shows the extraction path and timings, not end-to-end success.
+
+## Live-site round and self-healing engines (December 2026, branch `claude/finish-alo`)
+- `LiveShareTest` queues public videos from X, Instagram, Facebook, YouTube, TikTok, Vimeo and
+  Reddit through `DownloadManager` like the share sheet, logs `#####` verdicts and deletes the
+  files. `tools/live-probe.sh` runs desktop yt-dlp on the same links from the runner first, so a
+  site's IP block can be told apart from an ALO bug.
+- Finding: the bundled yt-dlp 2025.11.12 failed on the Instagram reel that current yt-dlp gets.
+  Fix: `SelfUpdatePolicy` + `EngineUpdater.updateForRetry()`: a failed download (not network,
+  storage, geo, cookie expired or cancel) updates both engines once, at most every 6 h, only when
+  it is the only running task and auto-update is on, then retries. The weekly worker now starts
+  15 min after first launch. After this, X, Instagram and Facebook (video, reel, watch link) all
+  download on the emulator.
+- Blocked from CI only: YouTube bot check, Reddit 403, TikTok IP block. Vimeo needs login.
+- Links with `| ^ { } \ space` are percent-encoded instead of dropped.
+- Speed: no CPU hot path in ALO's code (see README); a Rust rewrite was considered and not done.
