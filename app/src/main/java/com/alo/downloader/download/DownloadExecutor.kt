@@ -23,6 +23,9 @@ import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.engine.EngineRegistry
+import com.alo.downloader.update.EngineUpdater
+import com.alo.downloader.core.update.SelfUpdatePolicy
+import com.alo.downloader.core.engine.EngineStage
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -59,6 +62,7 @@ class DownloadExecutor @Inject constructor(
     private val engines: EngineRegistry,
     private val credentials: TaskCredentials,
     private val liveStatus: LiveStatus,
+    private val updater: EngineUpdater,
 ) {
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -194,7 +198,8 @@ class DownloadExecutor @Inject constructor(
         try {
             auth = credentials.prepare(platform, File(workDir, ".meta"))
             val cookieFile = auth.cookieFile
-            val outcome = FallbackRunner.run(
+            val tried = mutableSetOf<EngineType>()
+            suspend fun attempt() = FallbackRunner.run(
                 engines = plan,
                 jobFor = { engine ->
                     EngineJob(
@@ -209,11 +214,25 @@ class DownloadExecutor @Inject constructor(
                 },
                 listener = listener,
                 onAttempt = { engine ->
+                    tried += engine.type
                     activeEngines[id] = engine
                     current = current.copy(status = DownloadStatus.RUNNING, engine = engine.type.id)
                     taskDao.update(current)
                 },
             )
+            var outcome = attempt()
+            val first = outcome.result
+            if (first is EngineResult.Failure && settings.autoUpdateEngines && taskDao.get(id)?.status?.isActive == true &&
+                SelfUpdatePolicy.shouldUpdate(first.error, tried, settingsRepository.current().lastEngineSelfUpdate, System.currentTimeMillis())
+            ) {
+                // A failure the published engine releases may already fix: update once, retry once.
+                Log.i(TAG, "$id failed with ${first.error.reason}; updating the engines and retrying")
+                progress.value = EngineProgress(stage = EngineStage.EXTRACTING, line = UPDATING_LINE)
+                if (updater.updateForRetry() && taskDao.get(id)?.status?.isActive == true) {
+                    val retry = attempt()
+                    outcome = retry.copy(attempts = outcome.attempts + "engines updated" + retry.attempts)
+                }
+            }
             reporter.cancel()
             val result = outcome.result
             if (result is EngineResult.Success) {
@@ -313,5 +332,6 @@ class DownloadExecutor @Inject constructor(
         const val POLL_MS = 5_000L
         const val PROGRESS_MS = 700L
         const val STOP_TIMEOUT_MS = 10_000L
+        const val UPDATING_LINE = "Updating yt-dlp and gallery-dl, then trying again…"
     }
 }

@@ -74,7 +74,7 @@ jobs:
     name: Instrumented tests (emulator)
     if: github.event_name != 'workflow_dispatch' || !inputs.release_check
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -188,7 +188,7 @@ jobs:
     name: Release APK smoke test (emulator)
     if: github.event_name != 'workflow_dispatch' || inputs.release_tag == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 

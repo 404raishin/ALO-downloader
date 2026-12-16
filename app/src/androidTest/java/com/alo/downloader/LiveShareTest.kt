@@ -32,6 +32,11 @@ class LiveShareTest {
     @Before
     fun onlyWhenAsked() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveSites") == "true")
+        if (!versionsLogged) {
+            versionsLogged = true
+            val v = runBlocking { graph.engineUpdater().versions() }
+            Log.i(TAG, "##### Engines at start | yt-dlp ${v.ytDlp ?: v.ytDlpError}, gallery-dl ${v.galleryDl ?: v.galleryDlError}")
+        }
     }
 
     private fun share(name: String, url: String) = runBlocking {
@@ -65,16 +70,17 @@ class LiveShareTest {
     @Test fun youtubeVideo() = share("YouTube video", "https://www.youtube.com/watch?v=jNQXAC9IVRw")
     @Test fun youtubeShort() = share("YouTube Short", "https://youtube.com/shorts/aDONt3ylEos")
     @Test fun xVideo() = share("X video", "https://x.com/SpaceX/status/2077785645645209727")
-    @Test fun xVideoTwitterDomain() = share("X video (twitter.com link)", "https://twitter.com/starwars/status/665052190608723968")
+    @Test fun xVideoTwitterDomain() = share("X video (twitter.com link)", "https://twitter.com/BrooklynNets/status/1349794411333394432?s=20")
     @Test fun instagramReel() = share("Instagram reel", "https://www.instagram.com/reel/De3BWMGKafR/")
     @Test fun facebookVideo() = share("Facebook video", "https://www.facebook.com/cnn/videos/10155529876156509/")
     @Test fun facebookReel() = share("Facebook reel", "https://www.facebook.com/reel/1195289147628387")
-    @Test fun facebookShareLink() = share("Facebook watch link", "https://www.facebook.com/watch/?v=1388064706077874")
+    @Test fun facebookWatchLink() = share("Facebook watch link", "https://www.facebook.com/watch/?v=647537299265662")
     @Test fun tiktokVideo() = share("TikTok video", "https://www.tiktok.com/@leenabhushan/video/6748451240264420610")
     @Test fun vimeoVideo() = share("Vimeo video", "https://vimeo.com/76979871")
     @Test fun redditVideo() = share("Reddit video", "https://www.reddit.com/r/videos/comments/6rrwyj/that_small_heart_attack/")
 
     private companion object {
+        var versionsLogged = false
         const val TAG = "ALO-LIVE"
         const val TIMEOUT_MS = 8 * 60_000L
     }

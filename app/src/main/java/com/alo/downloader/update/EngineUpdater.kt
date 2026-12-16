@@ -1,6 +1,7 @@
 package com.alo.downloader.update
 
 import android.content.Context
+import android.util.Log
 import com.alo.downloader.core.update.PyPiRelease
 import com.alo.downloader.core.update.Versions
 import com.alo.downloader.data.db.TaskDao
@@ -53,8 +54,9 @@ class EngineUpdater @Inject constructor(
 
     suspend fun downloadsRunning(): Boolean = taskDao.runningCount() > 0
 
-    private suspend fun requireIdle() {
-        if (downloadsRunning()) throw EngineBusyException()
+    /** [busyAllowance] running tasks are tolerated: the one that asked for the update. */
+    private suspend fun requireIdle(busyAllowance: Int = 0) {
+        if (taskDao.runningCount() > busyAllowance) throw EngineBusyException()
     }
     suspend fun versions(): EngineVersions = withContext(Dispatchers.IO) {
         ytDlp.ensureReady()
@@ -68,9 +70,9 @@ class EngineUpdater @Inject constructor(
         )
     }
 
-    suspend fun updateYtDlp(channel: UpdateChannel): UpdateResult = withContext(Dispatchers.IO) {
+    suspend fun updateYtDlp(channel: UpdateChannel, busyAllowance: Int = 0): UpdateResult = withContext(Dispatchers.IO) {
         // yt-dlp is a zip that a running process reads lazily; replacing it mid-download breaks it.
-        requireIdle()
+        requireIdle(busyAllowance)
         if (!ytDlp.ensureReady()) throw IOException(ytDlp.initError ?: "yt-dlp is not available")
         val target = if (channel == UpdateChannel.NIGHTLY) YoutubeDL.UpdateChannel._NIGHTLY else YoutubeDL.UpdateChannel._STABLE
         val status = YoutubeDL.getInstance().updateYoutubeDL(context, target)
@@ -79,8 +81,8 @@ class EngineUpdater @Inject constructor(
         if (status == YoutubeDL.UpdateStatus.DONE) UpdateResult.Updated(version ?: "?") else UpdateResult.UpToDate(version)
     }
 
-    suspend fun updateGalleryDl(): UpdateResult = withContext(Dispatchers.IO) {
-        requireIdle()
+    suspend fun updateGalleryDl(busyAllowance: Int = 0): UpdateResult = withContext(Dispatchers.IO) {
+        requireIdle(busyAllowance)
         val current = galleryDl.version()
         val release = http.newCall(Request.Builder().url(PYPI_URL).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("PyPI returned HTTP ${response.code}")
@@ -127,6 +129,23 @@ class EngineUpdater @Inject constructor(
         return results
     }
 
+    /**
+     * Called by the queue when a download failed in a way a newer engine may fix (see
+     * SelfUpdatePolicy). The failed task is still marked running, so one running task is
+     * allowed; with other downloads running nothing is replaced. True when an engine changed.
+     */
+    suspend fun updateForRetry(): Boolean {
+        if (taskDao.runningCount() > 1) return false
+        settings.set(SettingKeys.lastEngineSelfUpdate, System.currentTimeMillis())
+        val channel = settings.current().updateChannel
+        val results = listOf(
+            runCatching { updateYtDlp(channel, busyAllowance = 1) },
+            runCatching { updateGalleryDl(busyAllowance = 1) },
+        )
+        Log.i(TAG, "Engine update before retry: ${results.map { it.getOrNull() ?: it.exceptionOrNull()?.toString() }}")
+        return results.any { it.getOrNull() is UpdateResult.Updated }
+    }
+
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
@@ -141,6 +160,7 @@ class EngineUpdater @Inject constructor(
     }
 
     private companion object {
+        const val TAG = "EngineUpdater"
         const val PYPI_URL = "https://pypi.org/pypi/gallery-dl/json"
     }
 }

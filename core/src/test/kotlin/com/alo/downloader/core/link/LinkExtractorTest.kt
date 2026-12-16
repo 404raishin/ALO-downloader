@@ -48,4 +48,22 @@ class LinkExtractorTest {
     fun `host without www`() {
         assertEquals("instagram.com", LinkExtractor.hostOf("https://www.instagram.com/p/x"))
     }
+
+    @Test
+    fun `keeps the query of links copied from the platform apps`() {
+        val cases = mapOf(
+            "https://www.instagram.com/reel/C9aBcD/?igsh=MWx0bnV6dGZ3bGg2Yw==" to "https://www.instagram.com/reel/C9aBcD/?igsh=MWx0bnV6dGZ3bGg2Yw==",
+            "https://x.com/SpaceX/status/1?s=46&t=AbC-123" to "https://x.com/SpaceX/status/1?s=46&t=AbC-123",
+            "https://www.facebook.com/share/v/1AbCd2EfG/?mibextid=wwXIfr" to "https://www.facebook.com/share/v/1AbCd2EfG/?mibextid=wwXIfr",
+            "https://vt.tiktok.com/ZSabc123/ " to "https://vt.tiktok.com/ZSabc123/",
+            "【标题-哔哩哔哩】 https://b23.tv/AbCdEf" to "https://b23.tv/AbCdEf",
+        )
+        for ((text, link) in cases) assertEquals(text, link, LinkExtractor.extractFirst(text))
+    }
+
+    @Test
+    fun `characters java URI rejects are percent encoded instead of dropping the link`() {
+        assertEquals("https://example.com/a%7Cb?q=%5E1", LinkExtractor.extractFirst("https://example.com/a|b?q=^1"))
+        assertEquals("https://example.com/%7Bid%7D/x", LinkExtractor.extractFirst("https://example.com/{id}/x"))
+    }
 }

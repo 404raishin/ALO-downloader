@@ -39,8 +39,9 @@ class EngineUpdateWorker @AssistedInject constructor(
                 return
             }
             val request = PeriodicWorkRequestBuilder<EngineUpdateWorker>(7, TimeUnit.DAYS)
-                // The bundled engines are fresh on install; the first check can wait a day.
-                .setInitialDelay(1, TimeUnit.DAYS)
+                // The engines bundled in the APK are often months old by the time it is installed, so
+                // check soon after the first launch. Updates never replace an engine in use.
+                .setInitialDelay(15, TimeUnit.MINUTES)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
                 .setConstraints(
                     Constraints.Builder()

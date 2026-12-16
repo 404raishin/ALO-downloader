@@ -43,10 +43,22 @@ object LinkExtractor {
         // Balance a trailing ")" that belongs to the URL (e.g. Wikipedia style links).
         if (raw.trim().endsWith(")") && url.count { it == '(' } > url.count { it == ')' }) url += ")"
         if (url.startsWith("www.", ignoreCase = true)) url = "https://$url"
+        url = encodeUnsafe(url)
         return runCatching {
             val uri = URI(url)
             if (uri.scheme?.lowercase() !in setOf("http", "https") || uri.host.isNullOrBlank()) null else url
         }.getOrNull()
+    }
+
+    /** Characters that some apps leave unencoded but `java.net.URI` (and so the link) would reject. */
+    private fun encodeUnsafe(url: String): String = buildString(url.length) {
+        for (c in url) {
+            when (c) {
+                '|', '^', '{', '}', '\\' -> append('%').append("%02X".format(c.code))
+                ' ' -> append("%20")
+                else -> append(c)
+            }
+        }
     }
 
     fun hostOf(url: String): String? = runCatching { URI(url).host?.lowercase()?.removePrefix("www.") }.getOrNull()
