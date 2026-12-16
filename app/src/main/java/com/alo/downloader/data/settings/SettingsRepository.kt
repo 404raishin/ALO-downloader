@@ -81,6 +81,8 @@ data class AppSettings(
     val updateChannel: UpdateChannel = UpdateChannel.STABLE,
     val autoUpdateEngines: Boolean = true,
     val lastEngineUpdateCheck: Long = 0,
+    /** Last time a failed download made ALO update its engines and retry. */
+    val lastEngineSelfUpdate: Long = 0,
     val instagramWarningShown: Boolean = false,
 ) {
     /** Default options for a new task, derived from the settings. */
@@ -160,6 +162,7 @@ object SettingKeys {
     val updateChannel = stringPreferencesKey("update_channel")
     val autoUpdateEngines = booleanPreferencesKey("auto_update_engines")
     val lastEngineUpdateCheck = longPreferencesKey("last_engine_update_check")
+    val lastEngineSelfUpdate = longPreferencesKey("last_engine_self_update")
     val instagramWarningShown = booleanPreferencesKey("instagram_warning_shown")
 }
 
@@ -225,6 +228,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             updateChannel = enumOf(this[k.updateChannel], d.updateChannel),
             autoUpdateEngines = this[k.autoUpdateEngines] ?: d.autoUpdateEngines,
             lastEngineUpdateCheck = this[k.lastEngineUpdateCheck] ?: d.lastEngineUpdateCheck,
+            lastEngineSelfUpdate = this[k.lastEngineSelfUpdate] ?: d.lastEngineSelfUpdate,
             instagramWarningShown = this[k.instagramWarningShown] ?: d.instagramWarningShown,
         )
     }

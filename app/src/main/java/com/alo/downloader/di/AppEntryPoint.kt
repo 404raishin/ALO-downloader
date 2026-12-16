@@ -3,6 +3,7 @@ package com.alo.downloader.di
 import com.alo.downloader.data.db.FileDao
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.download.DownloadManager
+import com.alo.downloader.update.EngineUpdater
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
@@ -17,4 +18,5 @@ interface AppEntryPoint {
     fun downloadManager(): DownloadManager
     fun taskDao(): TaskDao
     fun fileDao(): FileDao
+    fun engineUpdater(): EngineUpdater
 }

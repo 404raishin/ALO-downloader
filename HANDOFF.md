@@ -60,6 +60,11 @@
   - Engine start errors shown on the Engines screen.
   - Settings → About → Diagnostics: a copyable report with device, Android version, ABIs, page size, engine versions or errors, and recent failures.
 - **Next step:** ask the user to install beta 2 and paste the Diagnostics report, plus the link or site they used. Then fix based on what it shows.
+- **Beta 2 on the phone:** engines load, but a YouTube Shorts download sat at "Downloading" with an indeterminate bar.
+  - Cause (likely, not reproduced: YouTube is unreachable from the sandbox): the bundled yt-dlp 2025.11.12 solves YouTube's JS challenges with the bundled QuickJS, and youtubedl-android adds `--no-cache-dir` unless a cache dir is passed via `addOption`. So every run parsed the full player in QuickJS, which takes minutes on a phone.
+  - Fix: `--cache-dir` set to `cacheDir/yt-dlp` (download and info fetch), so the preprocessed player is reused.
+  - The queue card now shows the stage (reading page / solving JS challenge / downloading / merging / finishing) and yt-dlp's last output line, through the in-memory `LiveStatus`.
+  - The percentage is now also parsed from `ETA Unknown` lines, which the library ignores.
 
 ## Remaining TODO / known issues
 - gallery-dl runs only one job at a time (single interpreter).
@@ -73,3 +78,25 @@
 ## Logo
 - The user's glossy blue "A" logo, cleaned of edge specks, on a navy `#0A1634` adaptive icon.
 - Also in `docs/logo.png`, `drawable-nodpi/alo_logo.png` and the fastlane icon.
+
+## Speed / Instagram round (after beta 3)
+- YouTube: tries the JS-free `android_vr,android_sdkless` clients first (`YtDlpArgs.fastYoutubeArgs`); falls back to defaults unless the failure is login / bot check / rate limit.
+- aria2c: our `--external-downloader-args` used to drop the library's `--ca-certificate` (yt-dlp keeps only the last one) → errorCode=1 on every HTTPS host. Fixed; one retry without aria2c on aria2c errors.
+- gallery-dl: `-o sleep-429=0` so a 429 fails at once instead of 4 × 60 s of sleeping.
+- Instagram "redirect to login page" → LOGIN_REQUIRED; rate-limit errors on web-login platforms also offer the login button.
+- `live_sites` workflow input: `LiveSiteTest` downloads real YouTube/Instagram links on the emulator and logs timings (tag `ALO-LIVE`). GitHub runner IPs get YouTube's bot check and Instagram 429s, so it only shows the extraction path and timings, not end-to-end success.
+
+## Live-site round and self-healing engines (December 2026, branch `claude/finish-alo`)
+- `LiveShareTest` queues public videos from X, Instagram, Facebook, YouTube, TikTok, Vimeo and
+  Reddit through `DownloadManager` like the share sheet, logs `#####` verdicts and deletes the
+  files. `tools/live-probe.sh` runs desktop yt-dlp on the same links from the runner first, so a
+  site's IP block can be told apart from an ALO bug.
+- Finding: the bundled yt-dlp 2025.11.12 failed on the Instagram reel that current yt-dlp gets.
+  Fix: `SelfUpdatePolicy` + `EngineUpdater.updateForRetry()`: a failed download (not network,
+  storage, geo, cookie expired or cancel) updates both engines once, at most every 6 h, only when
+  it is the only running task and auto-update is on, then retries. The weekly worker now starts
+  15 min after first launch. After this, X, Instagram and Facebook (video, reel, watch link) all
+  download on the emulator.
+- Blocked from CI only: YouTube bot check, Reddit 403, TikTok IP block. Vimeo needs login.
+- Links with `| ^ { } \ space` are percent-encoded instead of dropped.
+- Speed: no CPU hot path in ALO's code (see README); a Rust rewrite was considered and not done.
