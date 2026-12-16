@@ -18,7 +18,7 @@ on:
       live_tests:
         description: "Test classes for the live site check (comma separated)"
         type: string
-        default: "com.alo.downloader.LiveShareTest,com.alo.downloader.LiveSiteTest,com.alo.downloader.LiveWebLoginTest"
+        default: "com.alo.downloader.LiveShareTest,com.alo.downloader.LiveSiteTest,com.alo.downloader.LiveWebLoginTest,com.alo.downloader.LiveLoginScreenTest"
       release_tag:
         description: "Publish a GitHub Release with this tag, e.g. v0.1.0-beta.1 (a '-' marks it as pre-release)"
         type: string
@@ -174,7 +174,8 @@ jobs:
           disable-animations: true
           script: |
             ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=${{ inputs.live_tests }} -Pandroid.testInstrumentationRunnerArguments.liveSites=true || echo "LIVE SITE TESTS FAILED"
-            adb logcat -d -s ALO-LIVE:I YtDlpEngine:I GalleryDlEngine:I DownloadExecutor:I > live-logcat.txt || true
+            adb logcat -d -s ALO-LIVE:I YtDlpEngine:I GalleryDlEngine:I DownloadExecutor:I WebLogin:I > live-logcat.txt || true
+            adb pull /sdcard/Download/ALO-shots live-shots || true
             grep -h '#####' live-logcat.txt || true
             cat live-logcat.txt
 
@@ -186,6 +187,8 @@ jobs:
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
+            live-shots/
+            live-logcat.txt
           if-no-files-found: ignore
 
   release-smoke:
