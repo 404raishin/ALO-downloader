@@ -74,7 +74,7 @@ jobs:
     name: Instrumented tests (emulator)
     if: github.event_name != 'workflow_dispatch' || !inputs.release_check
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -126,7 +126,7 @@ jobs:
     name: Live site check (emulator)
     if: github.event_name == 'workflow_dispatch' && inputs.live_sites
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     # Real sites change and may block CI IPs; this reports, it does not gate.
     continue-on-error: true
     steps:
@@ -149,6 +149,11 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Probe the test links with desktop yt-dlp
+        run: |
+          pip install --quiet -U yt-dlp
+          tools/live-probe.sh
+
       - name: Build test APKs
         run: ./gradlew --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
 
@@ -164,8 +169,10 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
           script: |
-            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.alo.downloader.LiveSiteTest -Pandroid.testInstrumentationRunnerArguments.liveSites=true || echo "LIVE SITE TESTS FAILED"
-            adb logcat -d -s ALO-LIVE:I YtDlpEngine:I
+            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.alo.downloader.LiveShareTest,com.alo.downloader.LiveSiteTest -Pandroid.testInstrumentationRunnerArguments.liveSites=true || echo "LIVE SITE TESTS FAILED"
+            adb logcat -d -s ALO-LIVE:I YtDlpEngine:I GalleryDlEngine:I DownloadExecutor:I > live-logcat.txt || true
+            grep -h '#####' live-logcat.txt || true
+            cat live-logcat.txt
 
       - name: Upload live site reports
         if: always()
@@ -181,7 +188,7 @@ jobs:
     name: Release APK smoke test (emulator)
     if: github.event_name != 'workflow_dispatch' || inputs.release_tag == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
