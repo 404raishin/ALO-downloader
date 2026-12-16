@@ -1,0 +1,87 @@
+package com.alo.downloader
+
+import android.Manifest
+import android.content.ContentValues
+import android.provider.MediaStore
+import androidx.activity.compose.setContent
+import android.graphics.Bitmap
+import android.util.Log
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import com.alo.downloader.core.model.Platform
+import com.alo.downloader.ui.accounts.WebLoginScreen
+import com.alo.downloader.ui.theme.AloTheme
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+
+/**
+ * Opens the real login screen for a few sites, waits, logs whether a problem card showed up
+ * and saves a screenshot to Download/ALO-shots (kept after the app is removed), which CI uploads. Only runs
+ * with `liveSites=true`.
+ */
+@RunWith(AndroidJUnit4::class)
+class LiveLoginScreenTest {
+    private val compose = createAndroidComposeRule<MainActivity>()
+
+    @get:Rule
+    val rules: RuleChain = RuleChain
+        .outerRule(GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS))
+        .around(compose)
+
+    @Before
+    fun onlyWhenAsked() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveSites") == "true")
+    }
+
+    private val problemTexts = listOf(
+        "too many requests", "refused to show", "has a problem right now", "answered with error",
+        "didn't load", "came up empty",
+    )
+
+    private fun open(platform: Platform) {
+        compose.runOnUiThread {
+            compose.activity.setContent { AloTheme { WebLoginScreen(platform = platform, onDone = {}) } }
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("I understand").fetchSemanticsNodes().let {
+            if (it.isNotEmpty()) compose.onAllNodesWithText("I understand")[0].performClick()
+        }
+        // Long enough for the page, its scripts and the blank check.
+        Thread.sleep(25_000)
+        compose.waitForIdle()
+        val shown = problemTexts.filter { t ->
+            compose.onAllNodes(hasText(t, substring = true, ignoreCase = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        Log.i(TAG, "##### SCREEN ${platform.id} | problem card: ${shown.ifEmpty { listOf("none") }}")
+        shot(platform.id)
+    }
+
+    private fun shot(name: String) {
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, "$name.png")
+            put(MediaStore.Downloads.MIME_TYPE, "image/png")
+            put(MediaStore.Downloads.RELATIVE_PATH, "Download/ALO-shots")
+        }
+        val resolver = Fixtures.context.contentResolver
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
+        resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun instagram() = open(Platform.INSTAGRAM)
+    @Test fun x() = open(Platform.X)
+    @Test fun facebook() = open(Platform.FACEBOOK)
+
+    companion object {
+        private const val TAG = "ALO-LIVE"
+    }
+}
