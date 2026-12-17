@@ -88,14 +88,19 @@ class LiveLoginScreenTest {
         resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    private fun findWebViews(): List<android.webkit.WebView> {
+        val found = mutableListOf<android.webkit.WebView>()
+        fun walk(v: android.view.View) {
+            if (v is android.webkit.WebView) found += v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(compose.activity.window.decorView)
+        return found
+    }
+
     private fun describeWebViews(name: String) {
         compose.runOnUiThread {
-            val found = mutableListOf<android.webkit.WebView>()
-            fun walk(v: android.view.View) {
-                if (v is android.webkit.WebView) found += v
-                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            }
-            walk(compose.activity.window.decorView)
+            val found = findWebViews()
             if (found.isEmpty()) Log.i(TAG, "##### SCREEN $name | no WebView in the window")
             found.forEach { wv ->
                 wv.evaluateJavascript(PAINT_JS) { Log.i(TAG, "##### SCREEN $name | paint $it") }
@@ -130,6 +135,19 @@ class LiveLoginScreenTest {
     // Name order: a1 shows the first-time "use a secondary account" dialog, a2 no longer does.
     @Test fun a1_instagramFirstTime() = open(Platform.INSTAGRAM, "instagram-first")
     @Test fun a2_instagramAgain() = open(Platform.INSTAGRAM, "instagram-again")
+    @Test fun a3_instagramStockUserAgent() {
+        open(Platform.INSTAGRAM, "instagram-stock-ua-before")
+        compose.runOnUiThread {
+            val wv = findWebViews().first()
+            com.alo.downloader.ui.accounts.LoginWebView.useStockUserAgent(wv)
+            wv.loadUrl(Platform.INSTAGRAM.loginUrl!!)
+        }
+        Thread.sleep(25_000)
+        compose.waitForIdle()
+        describeWebViews("instagram-stock-ua")
+        shot("instagram-stock-ua")
+    }
+
     @Test fun b_x() = open(Platform.X)
 
     companion object {
@@ -146,9 +164,16 @@ class LiveLoginScreenTest {
                 if(c.opacity!=='1'||c.visibility!=='visible'||c.display==='none'||c.transform!=='none'||c.filter!=='none'||c.clipPath!=='none')
                   chain.push((e.tagName+'.'+(e.className||'').toString().slice(0,30))+' op='+c.opacity+' vis='+c.visibility+' disp='+c.display+' tf='+c.transform.slice(0,30)+' filter='+c.filter+' clip='+c.clipPath.slice(0,20));}
               o.hidden=chain;var t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+              o.inputPe=getComputedStyle(i).pointerEvents;o.inputColor=getComputedStyle(i).color;
               o.atInput=t?(t.tagName+'.'+(t.className||'').toString().slice(0,40)):null;}
             o.fixed=[].slice.call(document.querySelectorAll('body *')).filter(function(e){var c=getComputedStyle(e);return (c.position==='fixed')&&e.getBoundingClientRect().height>200}).slice(0,5)
               .map(function(e){var c=getComputedStyle(e);return e.tagName+'.'+(e.className||'').toString().slice(0,30)+' bg='+c.backgroundColor+' z='+c.zIndex+' op='+c.opacity});
+            o.pseudo=[document.documentElement,document.body].map(function(e){return ['::before','::after'].map(function(p){var c=getComputedStyle(e,p);
+              return e.tagName+p+' content='+c.content+' pos='+c.position+' bg='+c.backgroundColor+' z='+c.zIndex+' h='+c.height+' disp='+c.display}).join(' | ')});
+            o.htmlStyle=document.documentElement.getAttribute('style');o.bodyStyle=document.body.getAttribute('style');
+            o.bodyPe=getComputedStyle(document.body).pointerEvents;o.bodyH=document.body.getBoundingClientRect().height;
+            o.top=[].slice.call(document.body.children).map(function(e){var r=e.getBoundingClientRect();var c=getComputedStyle(e);
+              return e.tagName+'#'+e.id+'.'+(e.className||'').toString().slice(0,25)+' '+Math.round(r.width)+'x'+Math.round(r.height)+' pe='+c.pointerEvents+' op='+c.opacity+' vis='+c.visibility}).slice(0,8);
             return JSON.stringify(o)})()"""
     }
 }
