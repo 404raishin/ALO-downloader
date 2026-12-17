@@ -100,6 +100,7 @@ fun TelegramLoginScreen(onBack: () -> Unit, viewModel: TelegramViewModel = hiltV
                 }
                 is TelegramAuth.Unsupported -> StatusCard(stringResource(R.string.telegram_unsupported_state, state.state))
                 TelegramAuth.Closed -> StatusCard(stringResource(R.string.telegram_closed))
+                is TelegramAuth.Failed -> StatusCard(stringResource(R.string.telegram_failed, state.message))
             }
             error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)

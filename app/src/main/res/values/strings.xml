@@ -304,6 +304,7 @@
     <string name="telegram_reset">Remove API credentials and session</string>
     <string name="telegram_unsupported_state">Telegram needs an action ALO cannot handle yet (%1$s). Finish it in the official app, then try again.</string>
     <string name="telegram_closed">The Telegram session was closed. Try again.</string>
+    <string name="telegram_failed">Telegram could not start: %1$s. Check the API ID and API hash from my.telegram.org, or tap \"Remove API credentials and session\" and enter them again.</string>
     <string name="tile_label">ALO download</string>
     <string name="widget_label">ALO Downloader</string>
     <string name="widget_description">Queue status and download from clipboard</string>
