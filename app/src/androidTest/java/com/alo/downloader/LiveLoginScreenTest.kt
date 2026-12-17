@@ -104,6 +104,11 @@ class LiveLoginScreenTest {
             if (found.isEmpty()) Log.i(TAG, "##### SCREEN $name | no WebView in the window")
             found.forEach { wv ->
                 wv.evaluateJavascript(PAINT_JS) { Log.i(TAG, "##### SCREEN $name | paint $it") }
+                runCatching {
+                    val bmp = Bitmap.createBitmap(wv.width, wv.height, Bitmap.Config.ARGB_8888)
+                    wv.draw(android.graphics.Canvas(bmp))
+                    asciiShot("$name-draw", bmp)
+                }.onFailure { Log.i(TAG, "##### SCREEN $name | draw failed $it") }
                 val loc = IntArray(2).also { wv.getLocationOnScreen(it) }
                 Log.i(
                     TAG,
@@ -151,6 +156,9 @@ class LiveLoginScreenTest {
     @Test fun b_x() = open(Platform.X)
 
     companion object {
+        /** Lets the test draw the whole WebView into a bitmap, to see what the page itself painted. */
+        @JvmStatic @org.junit.BeforeClass fun slowDraw() = android.webkit.WebView.enableSlowWholeDocumentDraw()
+
         private const val TAG = "ALO-LIVE"
 
         /** Why something in the DOM might not be visible: size, opacity and what covers it. */
@@ -174,6 +182,16 @@ class LiveLoginScreenTest {
             o.bodyPe=getComputedStyle(document.body).pointerEvents;o.bodyH=document.body.getBoundingClientRect().height;
             o.top=[].slice.call(document.body.children).map(function(e){var r=e.getBoundingClientRect();var c=getComputedStyle(e);
               return e.tagName+'#'+e.id+'.'+(e.className||'').toString().slice(0,25)+' '+Math.round(r.width)+'x'+Math.round(r.height)+' pe='+c.pointerEvents+' op='+c.opacity+' vis='+c.visibility}).slice(0,8);
+            if(i){var deep=[];for(var e=i;e;e=e.parentElement){var c=getComputedStyle(e);
+                if(e.inert||e.hasAttribute('inert')||e.hasAttribute('aria-hidden')||(c.contentVisibility&&c.contentVisibility!=='visible')||c.overflow==='hidden'&&e.getBoundingClientRect().height<2)
+                  deep.push(e.tagName+'#'+e.id+' inert='+e.inert+' aria-hidden='+e.getAttribute('aria-hidden')+' cv='+c.contentVisibility+' h='+Math.round(e.getBoundingClientRect().height)+' ov='+c.overflow);}
+              o.deep=deep;}
+            o.blocking=[].slice.call(document.querySelectorAll('[blocking],link[rel~=expect]')).map(function(e){return e.outerHTML.slice(0,120)});
+            o.inertCount=document.querySelectorAll('[inert]').length;o.dialogs=document.querySelectorAll('dialog,[role=dialog]').length;
+            o.htmlClass=document.documentElement.className.toString().slice(0,80);
+            o.sheets=[].slice.call(document.styleSheets).length;
+            o.badRes=performance.getEntriesByType('resource').filter(function(r){return r.responseStatus>=400||r.transferSize===0&&r.decodedBodySize===0&&r.initiatorType!=='other'}).slice(0,8).map(function(r){return r.initiatorType+' '+(r.responseStatus||'?')+' '+r.name.slice(0,90)});
+            o.resCount=performance.getEntriesByType('resource').length;
             return JSON.stringify(o)})()"""
     }
 }
