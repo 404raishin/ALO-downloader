@@ -5,6 +5,20 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Launcher icon: smaller logo with more empty space around it
+- **What:** the logo artwork itself is unchanged. It is scaled down to 78% of its old size
+  inside the launcher icon, so it now takes about 47% of the 108dp adaptive-icon canvas
+  (about 50dp) instead of about 60% (about 64dp). It is centred on the canvas. The legacy
+  icons for Android 7.x (API 24-25) were rebuilt from the new foreground with the same
+  navy background and the same shape as before.
+- **Why:** the owner found the icon too full on his phone's home screen, with the logo
+  nearly touching the edge of the icon shape. More margin makes it look cleaner and keeps
+  it inside the area launchers never crop.
+- **Files:** `app/src/main/res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/` -
+  `ic_launcher_foreground.png`, `ic_launcher_monochrome.png`, `ic_launcher.png`,
+  `ic_launcher_round.png`; `CHANGELOG.md`. The adaptive-icon XML files, the background
+  colour and `drawable-nodpi/alo_logo.png` (the About screen logo) are unchanged.
+
 ### README: known limitations for Instagram private accounts
 - **What:** a new *Known limitations: Instagram private accounts* section under
   *Status*, before *Known issues*.
