@@ -15,6 +15,14 @@ on:
         description: "Also download from real sites (YouTube, Instagram) on an emulator and log timings"
         type: boolean
         default: false
+      live_api:
+        description: "Android API level of the live site check's emulator"
+        type: string
+        default: "34"
+      live_tests:
+        description: "Test classes for the live site check (comma separated)"
+        type: string
+        default: "com.alo.downloader.LiveShareTest,com.alo.downloader.LiveSiteTest,com.alo.downloader.LiveWebLoginTest,com.alo.downloader.LiveLoginScreenTest"
       release_tag:
         description: "Publish a GitHub Release with this tag, e.g. v0.1.0-beta.1 (a '-' marks it as pre-release)"
         type: string
@@ -160,7 +168,7 @@ jobs:
       - name: Download from real sites
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ inputs.live_api || '34' }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -169,8 +177,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
           script: |
-            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.alo.downloader.LiveShareTest,com.alo.downloader.LiveSiteTest -Pandroid.testInstrumentationRunnerArguments.liveSites=true || echo "LIVE SITE TESTS FAILED"
-            adb logcat -d -s ALO-LIVE:I YtDlpEngine:I GalleryDlEngine:I DownloadExecutor:I > live-logcat.txt || true
+            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=${{ inputs.live_tests }} -Pandroid.testInstrumentationRunnerArguments.liveSites=true || echo "LIVE SITE TESTS FAILED"
+            adb logcat -d -s ALO-LIVE:I YtDlpEngine:I GalleryDlEngine:I DownloadExecutor:I WebLogin:I > live-logcat.txt || true
+            adb pull /sdcard/Download/ALO-shots live-shots || true
             grep -h '#####' live-logcat.txt || true
             cat live-logcat.txt
 
@@ -182,6 +191,8 @@ jobs:
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
+            live-shots/
+            live-logcat.txt
           if-no-files-found: ignore
 
   release-smoke:

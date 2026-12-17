@@ -2,8 +2,13 @@ package com.alo.downloader.ui.accounts
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
-import android.webkit.CookieManager
+import android.util.Log
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
 import android.webkit.WebResourceRequest
+import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -37,7 +42,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.core.login.LoginPageRules
+import com.alo.downloader.core.login.LoginProblem
 import com.alo.downloader.core.model.Platform
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 
 /**
  * Built-in browser for logging in to a platform. Once the platform's session cookie shows
@@ -52,6 +65,25 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
     var detected by remember { mutableStateOf(false) }
     val warningShown by viewModel.instagramWarningShown.collectAsStateWithLifecycle()
     var showWarningDialog by remember { mutableStateOf(true) }
+    var problem by remember { mutableStateOf<Pair<LoginProblem, String>?>(null) }
+    var pageToken by remember { mutableStateOf(0) }
+    // The page a problem belongs to. WebView starts its own "Webpage not available" page
+    // for the same address after an HTTP error, and that must not wipe the problem.
+    var problemUrl by remember { mutableStateOf<String?>(null) }
+    var triedOtherWay by remember { mutableStateOf(false) }
+
+    val tryOtherWay = {
+        webView?.let { wv ->
+            problem = null
+            problemUrl = null
+            triedOtherWay = true
+            // The other way: the WebView's own user agent and the site's home page,
+            // which shows the login form when signed out.
+            LoginWebView.useStockUserAgent(wv)
+            wv.loadUrl("https://www.${platform.domains.first()}/")
+        }
+        Unit
+    }
 
     val save = {
         viewModel.capture(platform) { loggedIn ->
@@ -86,6 +118,21 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (platform == Platform.INSTAGRAM) InstagramWarning(Modifier.padding(12.dp))
+            problem?.let { (kind, detail) ->
+                LoginProblemCard(
+                    text = when (kind) {
+                        LoginProblem.RATE_LIMITED -> stringResource(R.string.login_problem_rate_limited, platform.displayName)
+                        LoginProblem.BLOCKED -> stringResource(R.string.login_problem_blocked, platform.displayName, detail.toIntOrNull() ?: 0)
+                        LoginProblem.SERVER_ERROR -> stringResource(R.string.login_problem_server, platform.displayName, detail.toIntOrNull() ?: 0)
+                        LoginProblem.HTTP_ERROR -> stringResource(R.string.login_problem_http, platform.displayName, detail.toIntOrNull() ?: 0)
+                        LoginProblem.NETWORK -> stringResource(R.string.login_problem_network, detail)
+                        LoginProblem.BLANK -> stringResource(R.string.login_problem_blank)
+                    },
+                    showImportHint = triedOtherWay,
+                    onReload = { problem = null; problemUrl = null; webView?.reload() },
+                    onOtherWay = tryOtherWay,
+                )
+            }
             if (detected) {
                 Button(onClick = save, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                     Text(stringResource(R.string.login_detected_save))
@@ -95,36 +142,88 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.loadWithOverviewMode = true
-                        settings.useWideViewPort = true
-                        // Some sign-in pages refuse embedded browsers that announce themselves.
-                        settings.userAgentString = settings.userAgentString
-                            .replace("; wv", "")
-                            .replace(Regex("""Version/\d+\.\d+ """), "")
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        // Without these, Compose gives the view WRAP_CONTENT, and a WebView of
+                        // wrap-content height lays pages out on a zero-height viewport: vh, dvh and
+                        // 100% heights all become 0. Instagram's login page is sized with dvh, so
+                        // its form ended up inside a 0px box and the screen stayed blank.
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        LoginWebView.configure(this)
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                                if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.w(TAG, "console: ${m.message()}")
+                                return true
+                            }
+                        }
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 loading = true
+                                if (url == null || url != problemUrl) {
+                                    problem = null
+                                    problemUrl = null
+                                }
+                                pageToken++
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 loading = false
                                 if (!detected && viewModel.webViewLoggedIn(platform)) detected = true
+                                // Sites draw the form with scripts; check a little later
+                                // whether anything showed up, and say so if not.
+                                val token = pageToken
+                                val page = view ?: return
+                                page.postDelayed({
+                                    if (token != pageToken || webView == null || problem != null || detected) return@postDelayed
+                                    page.evaluateJavascript(LoginWebView.BLANK_CHECK_JS) { result ->
+                                        val parts = result.trim('"').split(',').mapNotNull { it.trim().toIntOrNull() }
+                                        if (token == pageToken && problem == null && parts.size == 2 &&
+                                            LoginPageRules.looksBlank(parts[0], parts[1])
+                                        ) {
+                                            Log.w(TAG, "blank page at $url")
+                                            problem = LoginProblem.BLANK to ""
+                                        }
+                                    }
+                                }, BLANK_CHECK_DELAY_MS)
+                            }
+
+                            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                                if (request?.isForMainFrame != true) return
+                                Log.w(TAG, "error ${error?.errorCode} ${error?.description} at ${request.url}")
+                                // An HTTP error page also arrives here; keep the clearer HTTP reason.
+                                if (problem == null) {
+                                    problem = LoginProblem.NETWORK to error?.description?.toString().orEmpty()
+                                    problemUrl = request.url.toString()
+                                }
+                            }
+
+                            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: WebResourceResponse?) {
+                                if (request?.isForMainFrame != true) return
+                                val status = response?.statusCode ?: return
+                                Log.w(TAG, "http $status at ${request.url}")
+                                LoginPageRules.problemForStatus(status)?.let {
+                                    problem = it to status.toString()
+                                    problemUrl = request.url.toString()
+                                }
                             }
 
                             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                val scheme = request?.url?.scheme
-                                return scheme != "http" && scheme != "https"
+                                val url = request?.url ?: return false
+                                if (url.scheme == "http" || url.scheme == "https") return false
+                                // A WebView can't open intent:// links. Follow the page's own
+                                // web fallback the way Chrome would, instead of stopping.
+                                val fallback = LoginPageRules.intentFallbackUrl(url.toString())
+                                Log.i(TAG, "not following ${url.scheme} link; fallback=${fallback != null}")
+                                if (fallback != null) view?.loadUrl(fallback)
+                                return true
                             }
                         }
                         loadUrl(platform.loginUrl ?: "about:blank")
                         webView = this
                     }
                 },
-                onRelease = { it.destroy() },
+                onRelease = { webView = null; it.destroy() },
             )
         }
     }
@@ -142,3 +241,31 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
         )
     }
 }
+
+@Composable
+private fun LoginProblemCard(text: String, showImportHint: Boolean, onReload: () -> Unit, onOtherWay: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(text, color = MaterialTheme.colorScheme.onErrorContainer)
+            if (showImportHint) {
+                Text(
+                    stringResource(R.string.login_problem_import_hint),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            Row(Modifier.padding(top = 8.dp)) {
+                TextButton(onClick = onReload) { Text(stringResource(R.string.reload)) }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = onOtherWay) { Text(stringResource(R.string.login_try_other_way)) }
+            }
+        }
+    }
+}
+
+private const val TAG = "WebLogin"
+private const val BLANK_CHECK_DELAY_MS = 6_000L

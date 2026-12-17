@@ -323,4 +323,12 @@
     <string name="stage_downloading">Downloading media…</string>
     <string name="stage_merging">Merging video and audio…</string>
     <string name="stage_post_processing">Finishing up…</string>
+    <string name="login_problem_rate_limited">%1$s says there have been too many requests from this network. Wait a while, or switch between Wi-Fi and mobile data, then tap Reload.</string>
+    <string name="login_problem_blocked">%1$s refused to show its login page here (error %2$d). Tap Try another way.</string>
+    <string name="login_problem_server">%1$s\'s site has a problem right now (error %2$d). Try again later.</string>
+    <string name="login_problem_http">%1$s answered with error %2$d.</string>
+    <string name="login_problem_network">The page didn\'t load: %1$s</string>
+    <string name="login_problem_blank">The login page came up empty. Tap Try another way.</string>
+    <string name="login_try_other_way">Try another way</string>
+    <string name="login_problem_import_hint">If it still won\'t load, log in with a browser on a computer, export cookies.txt and import it under Accounts.</string>
 </resources>

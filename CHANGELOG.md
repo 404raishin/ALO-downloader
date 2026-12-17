@@ -1,0 +1,94 @@
+# Changelog
+
+What changed in each version, why, and which files. Newest first. Written so that a
+person or an AI picking up the code can see what was changed without reading every diff.
+
+## v0.1.0-beta.6 (branch `claude/fix-ig-login`)
+
+### Instagram login page came up blank on a phone
+- **Problem:** in v0.1.0-beta.5 the in-app Instagram login page (the one that saves
+  cookies for gallery-dl) showed a blank page on a real phone, with no message.
+- **Root cause:** Compose's `AndroidView` gives a view `WRAP_CONTENT` layout params when
+  it has none. A WebView with a wrap-content height lays pages out on a zero-height
+  viewport, so CSS `vh`, `dvh` and `100%` heights all resolve to 0. Instagram's current
+  login page ("wbloks") sizes its root with `dvh`, so the whole form sat inside a 0px box
+  with `overflow: hidden`: the DOM had the form, but nothing was drawn and taps hit
+  nothing. X's login page does not depend on viewport height, which is why it worked.
+  Found on the CI emulator: the live login screen test measured `100vh = 0` and an
+  ancestor chain of 0px boxes around Instagram's input field.
+- **Fix:** the login WebView now gets `MATCH_PARENT` layout params in its factory. After
+  the fix the same test measures `100vh` = the WebView height (661 CSS px) and X's page
+  draws normally in the screenshot.
+- **Other changes in this version:**
+  - The login screen shows a card when the page fails or stays empty: rate limited
+    (429), refused (401/403), server error (5xx), other HTTP error, network error, or a
+    page with no visible text and no input field 6 seconds after it finished loading.
+    The card has **Reload** and **Try another way** (switches to the WebView's own user
+    agent and opens the site's home page). After that, it points to **Import
+    cookies.txt** under Accounts as the last resort.
+  - The card is kept when WebView shows its built-in "Webpage not available" page after
+    an HTTP error (that page used to clear it, so a 429 showed no explanation).
+  - WebView's `X-Requested-With` header (which tells sites the page is inside an app) is
+    turned off where the WebView supports it (androidx.webkit 1.12.1,
+    `REQUESTED_WITH_HEADER_ALLOW_LIST`). Meta's sites read this header.
+  - `intent://` links that carry a `S.browser_fallback_url` now load that web page, the
+    way Chrome does, instead of leaving the page where it was.
+  - `javaScriptCanOpenWindowsAutomatically` is on, and page console errors, HTTP errors
+    and network errors are logged under the `WebLogin` tag.
+- **Files:**
+  - `app/src/main/java/com/alo/downloader/ui/accounts/WebLoginScreen.kt`: `MATCH_PARENT`
+    layout params (the fix), problem card, blank check, error handlers, intent
+    fallback, console logging.
+  - `app/src/main/java/com/alo/downloader/ui/accounts/LoginWebView.kt` (new): the login
+    WebView's settings (JS, DOM storage, cookies, user agent, `X-Requested-With` off),
+    shared by the screen and the tests.
+  - `core/src/main/kotlin/com/alo/downloader/core/login/LoginPageRules.kt` (new): status
+    code to problem kind, blank-page rule, `intent://` fallback parsing.
+  - `core/src/test/kotlin/com/alo/downloader/core/login/LoginPageRulesTest.kt` (new).
+  - `app/src/main/res/values/strings.xml`, `values-zh-rCN/strings.xml`: 8 new strings
+    (`login_problem_*`, `login_try_other_way`).
+  - `gradle/libs.versions.toml`, `app/build.gradle.kts`: `androidx.webkit` 1.12.1.
+  - `app/src/androidTest/java/com/alo/downloader/LiveWebLoginTest.kt` (new): opens the
+    real Instagram, X and Facebook login pages in a bare WebView and logs title, text,
+    inputs and errors.
+  - `app/src/androidTest/java/com/alo/downloader/LiveLoginScreenTest.kt` (new): opens the
+    real login screen, logs whether a problem card showed, measures viewport units and
+    what sits under the first input field, and logs an ASCII picture of the screen and
+    of the WebView; screenshots go to `Download/ALO-shots`.
+  - `.github/workflows/build.yml`: new `live_tests` input (pick live test classes) and
+    `live_api` input (emulator API level, default 34); the live job keeps `WebLogin` log
+    lines and the screenshots as artifacts.
+- **Note:** Instagram sometimes answers 429 (too many requests) to GitHub's data-centre
+  IPs, so a CI run may show the rate-limit card instead of the form.
+
+## v0.1.0-beta.5 (PR #1, released 2026-12-16)
+
+### Engines update themselves when a download fails
+- **Problem:** the APK ships yt-dlp 2025.11.12. Instagram reels failed with it, while the
+  current yt-dlp worked. The engine update check only ran a day after install.
+- **Changes:** when a download fails in a way a newer engine may fix (not network,
+  storage, cancel, geo block or expired cookies) and yt-dlp or gallery-dl was used, ALO
+  updates both engines (at most once every 6 hours) and retries once. The first
+  background engine check now runs 15 minutes after first launch instead of a day.
+- **Files:** `core/.../update/SelfUpdatePolicy.kt` (new) and its test;
+  `app/.../download/DownloadExecutor.kt`; `app/.../update/EngineUpdater.kt`
+  (`updateForRetry`, busy allowance); `app/.../update/EngineUpdateWorker.kt`;
+  `app/.../data/settings/SettingsRepository.kt` (`lastEngineSelfUpdate`);
+  `app/.../di/AppEntryPoint.kt`.
+
+### Share links with odd characters
+- **Changes:** `LinkExtractor.normalize()` percent-encodes `| ^ { } \` and spaces, so
+  share texts containing them are still recognised as links.
+- **Files:** `core/.../link/LinkExtractor.kt`, `core/.../link/LinkExtractorTest.kt` (new
+  cases for real Instagram, X, Facebook, TikTok and Bilibili share texts).
+
+### Real-site tests
+- **Changes:** `LiveShareTest` queues real public videos exactly like the share sheet
+  (YouTube, X, Instagram, Facebook, TikTok, Vimeo, Reddit), logs one verdict line per
+  site and deletes the files. `tools/live-probe.sh` checks the same links with desktop
+  yt-dlp. The CI live job runs both.
+- **Results (CI emulator):** X, Instagram reels and Facebook download end to end.
+  YouTube, Reddit and TikTok block GitHub's data-centre IPs (desktop yt-dlp too); Vimeo
+  needs a login.
+- **Files:** `app/src/androidTest/.../LiveShareTest.kt` (new), `tools/live-probe.sh`
+  (new), `.github/workflows/build.yml`, `README.md`, `HANDOFF.md`.

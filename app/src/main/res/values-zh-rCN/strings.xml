@@ -319,4 +319,12 @@
     <string name="stage_downloading">正在下载媒体…</string>
     <string name="stage_merging">正在合并视频和音频…</string>
     <string name="stage_post_processing">正在收尾…</string>
+    <string name="login_problem_rate_limited">%1$s 表示这个网络的请求太多了。请等一会儿，或在 Wi-Fi 和流动数据之间切换，然后点刷新。</string>
+    <string name="login_problem_blocked">%1$s 拒绝在这里显示登录页面（错误 %2$d）。请点“换个方式试试”。</string>
+    <string name="login_problem_server">%1$s 的网站暂时有问题（错误 %2$d），请稍后再试。</string>
+    <string name="login_problem_http">%1$s 返回了错误 %2$d。</string>
+    <string name="login_problem_network">页面没有加载出来：%1$s</string>
+    <string name="login_problem_blank">登录页面是空白的。请点“换个方式试试”。</string>
+    <string name="login_try_other_way">换个方式试试</string>
+    <string name="login_problem_import_hint">如果还是打不开，可以在电脑浏览器里登录，导出 cookies.txt，再在“账号”里导入。</string>
 </resources>

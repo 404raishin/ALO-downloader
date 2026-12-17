@@ -1,0 +1,175 @@
+package com.alo.downloader
+
+import android.Manifest
+import android.content.ContentValues
+import android.provider.MediaStore
+import androidx.activity.compose.setContent
+import android.graphics.Bitmap
+import android.util.Log
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import com.alo.downloader.core.model.Platform
+import com.alo.downloader.ui.accounts.WebLoginScreen
+import com.alo.downloader.ui.theme.AloTheme
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.FixMethodOrder
+import org.junit.runners.MethodSorters
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+
+/**
+ * Opens the real login screen for a few sites, waits, logs whether a problem card showed up
+ * and saves a screenshot to Download/ALO-shots (kept after the app is removed), which CI uploads. Only runs
+ * with `liveSites=true`.
+ */
+@RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class LiveLoginScreenTest {
+    private val compose = createAndroidComposeRule<MainActivity>()
+
+    @get:Rule
+    val rules: RuleChain = RuleChain
+        .outerRule(GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS))
+        .around(compose)
+
+    @Before
+    fun onlyWhenAsked() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveSites") == "true")
+    }
+
+    private val problemTexts = listOf(
+        "too many requests", "refused to show", "has a problem right now", "answered with error",
+        "didn't load", "came up empty",
+    )
+
+    private fun open(platform: Platform, label: String = platform.id) {
+        compose.runOnUiThread {
+            compose.activity.setContent { AloTheme { WebLoginScreen(platform = platform, onDone = {}) } }
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("I understand").fetchSemanticsNodes().let {
+            if (it.isNotEmpty()) compose.onAllNodesWithText("I understand")[0].performClick()
+        }
+        // Long enough for the page, its scripts and the blank check.
+        Thread.sleep(25_000)
+        compose.waitForIdle()
+        val shown = problemTexts.filter { t ->
+            compose.onAllNodes(hasText(t, substring = true, ignoreCase = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        Log.i(TAG, "##### SCREEN ${label} | problem card: ${shown.ifEmpty { listOf("none") }}")
+        describeWebViews(label)
+        shot(label)
+    }
+
+    private fun shot(name: String) {
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        // A rough "is anything drawn" check for the lower part of the screen, where the page is.
+        val colors = HashSet<Int>()
+        for (y in (bitmap.height * 45 / 100) until bitmap.height step 12) {
+            for (x in 0 until bitmap.width step 12) colors += bitmap.getPixel(x, y) and 0xF0F0F0
+        }
+        Log.i(TAG, "##### SCREEN $name | distinct colours in the page area: ${colors.size}")
+        asciiShot(name, bitmap)
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, "$name.png")
+            put(MediaStore.Downloads.MIME_TYPE, "image/png")
+            put(MediaStore.Downloads.RELATIVE_PATH, "Download/ALO-shots")
+        }
+        val resolver = Fixtures.context.contentResolver
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
+        resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun findWebViews(): List<android.webkit.WebView> {
+        val found = mutableListOf<android.webkit.WebView>()
+        fun walk(v: android.view.View) {
+            if (v is android.webkit.WebView) found += v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(compose.activity.window.decorView)
+        return found
+    }
+
+    private fun describeWebViews(name: String) {
+        compose.runOnUiThread {
+            val found = findWebViews()
+            if (found.isEmpty()) Log.i(TAG, "##### SCREEN $name | no WebView in the window")
+            found.forEach { wv ->
+                wv.evaluateJavascript(PAINT_JS) { Log.i(TAG, "##### SCREEN $name | paint $it") }
+                runCatching {
+                    val bmp = Bitmap.createBitmap(wv.width, wv.height, Bitmap.Config.ARGB_8888)
+                    wv.draw(android.graphics.Canvas(bmp))
+                    asciiShot("$name-draw", bmp)
+                }.onFailure { Log.i(TAG, "##### SCREEN $name | draw failed $it") }
+                val loc = IntArray(2).also { wv.getLocationOnScreen(it) }
+                Log.i(
+                    TAG,
+                    "##### SCREEN $name | WebView ${wv.width}x${wv.height} at ${loc[0]},${loc[1]} shown=${wv.isShown} " +
+                        "alpha=${wv.alpha} layer=${wv.layerType} hw=${wv.isHardwareAccelerated} progress=${wv.progress} " +
+                        "contentHeight=${wv.contentHeight} url=${wv.url}",
+                )
+            }
+        }
+    }
+
+    /** A coarse picture of the screen in the log, so a blank area shows without the PNG. */
+    private fun asciiShot(name: String, bitmap: Bitmap) {
+        val ramp = " .:-=+*#%@"
+        val cols = 54
+        val rows = 40
+        for (r in 0 until rows) {
+            val y = r * bitmap.height / rows
+            val line = StringBuilder()
+            for (c in 0 until cols) {
+                val p = bitmap.getPixel(c * bitmap.width / cols, y)
+                val lum = (0.3 * ((p shr 16) and 255) + 0.59 * ((p shr 8) and 255) + 0.11 * (p and 255)) / 255.0
+                line.append(ramp[((1 - lum) * (ramp.length - 1)).toInt().coerceIn(0, ramp.length - 1)])
+            }
+            Log.i(TAG, "##### ART $name " + r.toString().padStart(2, '0') + " |" + line + "|")
+        }
+    }
+
+    // Name order: a1 shows the first-time "use a secondary account" dialog, a2 no longer does.
+    @Test fun a1_instagramFirstTime() = open(Platform.INSTAGRAM, "instagram-first")
+    @Test fun a2_instagramAgain() = open(Platform.INSTAGRAM, "instagram-again")
+    @Test fun a3_instagramStockUserAgent() {
+        open(Platform.INSTAGRAM, "instagram-stock-ua-before")
+        compose.runOnUiThread {
+            val wv = findWebViews().first()
+            com.alo.downloader.ui.accounts.LoginWebView.useStockUserAgent(wv)
+            wv.loadUrl(Platform.INSTAGRAM.loginUrl!!)
+        }
+        Thread.sleep(25_000)
+        compose.waitForIdle()
+        describeWebViews("instagram-stock-ua")
+        shot("instagram-stock-ua")
+    }
+
+    @Test fun b_x() = open(Platform.X)
+
+    companion object {
+        /** Lets the test draw the whole WebView into a bitmap, to see what the page itself painted. */
+        @JvmStatic @org.junit.BeforeClass fun slowDraw() = android.webkit.WebView.enableSlowWholeDocumentDraw()
+
+        private const val TAG = "ALO-LIVE"
+
+        /** Why something in the DOM might not be visible: size, opacity and what covers it. */
+        private const val PAINT_JS = """(function(){
+            var i=document.querySelector('input');var o={text:document.body.innerText.replace(/\s+/g,' ').slice(0,80),vw:innerWidth,vh:innerHeight};
+            if(i){var r=i.getBoundingClientRect();o.input=[Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)];
+              var t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);o.atInput=t?t.tagName:null;}
+            var u={};['100vh','100dvh','100svh','100lvh','100%'].forEach(function(x){var d=document.createElement('div');d.style.cssText='position:absolute;top:0;width:1px;height:'+x;document.body.appendChild(d);u[x]=d.getBoundingClientRect().height;d.remove()});
+            o.units=u;o.wbloksDvh=getComputedStyle(document.documentElement).getPropertyValue('--wbloks-dvh');
+            var big=[].slice.call(document.querySelectorAll('body *')).filter(function(e){var st=e.getAttribute('style')||'';return /dvh|wbloks/.test(st)}).slice(0,3).map(function(e){return e.tagName+' '+e.getAttribute('style').slice(0,90)});
+            o.dvhStyles=big;
+            return JSON.stringify(o)})()"""
+    }
+}
