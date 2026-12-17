@@ -18,6 +18,8 @@ import com.alo.downloader.ui.accounts.WebLoginScreen
 import com.alo.downloader.ui.theme.AloTheme
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.FixMethodOrder
+import org.junit.runners.MethodSorters
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -29,6 +31,7 @@ import org.junit.runner.RunWith
  * with `liveSites=true`.
  */
 @RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class LiveLoginScreenTest {
     private val compose = createAndroidComposeRule<MainActivity>()
 
@@ -47,7 +50,7 @@ class LiveLoginScreenTest {
         "didn't load", "came up empty",
     )
 
-    private fun open(platform: Platform) {
+    private fun open(platform: Platform, label: String = platform.id) {
         compose.runOnUiThread {
             compose.activity.setContent { AloTheme { WebLoginScreen(platform = platform, onDone = {}) } }
         }
@@ -61,9 +64,9 @@ class LiveLoginScreenTest {
         val shown = problemTexts.filter { t ->
             compose.onAllNodes(hasText(t, substring = true, ignoreCase = true)).fetchSemanticsNodes().isNotEmpty()
         }
-        Log.i(TAG, "##### SCREEN ${platform.id} | problem card: ${shown.ifEmpty { listOf("none") }}")
-        describeWebViews(platform.id)
-        shot(platform.id)
+        Log.i(TAG, "##### SCREEN ${label} | problem card: ${shown.ifEmpty { listOf("none") }}")
+        describeWebViews(label)
+        shot(label)
     }
 
     private fun shot(name: String) {
@@ -123,9 +126,10 @@ class LiveLoginScreenTest {
         }
     }
 
-    @Test fun instagram() = open(Platform.INSTAGRAM)
-    @Test fun x() = open(Platform.X)
-    @Test fun facebook() = open(Platform.FACEBOOK)
+    // Name order: a1 shows the first-time "use a secondary account" dialog, a2 no longer does.
+    @Test fun a1_instagramFirstTime() = open(Platform.INSTAGRAM, "instagram-first")
+    @Test fun a2_instagramAgain() = open(Platform.INSTAGRAM, "instagram-again")
+    @Test fun b_x() = open(Platform.X)
 
     companion object {
         private const val TAG = "ALO-LIVE"
