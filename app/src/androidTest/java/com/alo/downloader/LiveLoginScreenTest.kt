@@ -62,6 +62,7 @@ class LiveLoginScreenTest {
             compose.onAllNodes(hasText(t, substring = true, ignoreCase = true)).fetchSemanticsNodes().isNotEmpty()
         }
         Log.i(TAG, "##### SCREEN ${platform.id} | problem card: ${shown.ifEmpty { listOf("none") }}")
+        describeWebViews(platform.id)
         shot(platform.id)
     }
 
@@ -73,6 +74,7 @@ class LiveLoginScreenTest {
             for (x in 0 until bitmap.width step 12) colors += bitmap.getPixel(x, y) and 0xF0F0F0
         }
         Log.i(TAG, "##### SCREEN $name | distinct colours in the page area: ${colors.size}")
+        asciiShot(name, bitmap)
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, "$name.png")
             put(MediaStore.Downloads.MIME_TYPE, "image/png")
@@ -81,6 +83,44 @@ class LiveLoginScreenTest {
         val resolver = Fixtures.context.contentResolver
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
         resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun describeWebViews(name: String) {
+        compose.runOnUiThread {
+            val found = mutableListOf<android.webkit.WebView>()
+            fun walk(v: android.view.View) {
+                if (v is android.webkit.WebView) found += v
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(compose.activity.window.decorView)
+            if (found.isEmpty()) Log.i(TAG, "##### SCREEN $name | no WebView in the window")
+            found.forEach { wv ->
+                val loc = IntArray(2).also { wv.getLocationOnScreen(it) }
+                Log.i(
+                    TAG,
+                    "##### SCREEN $name | WebView ${wv.width}x${wv.height} at ${loc[0]},${loc[1]} shown=${wv.isShown} " +
+                        "alpha=${wv.alpha} layer=${wv.layerType} hw=${wv.isHardwareAccelerated} progress=${wv.progress} " +
+                        "contentHeight=${wv.contentHeight} url=${wv.url}",
+                )
+            }
+        }
+    }
+
+    /** A coarse picture of the screen in the log, so a blank area shows without the PNG. */
+    private fun asciiShot(name: String, bitmap: Bitmap) {
+        val ramp = " .:-=+*#%@"
+        val cols = 54
+        val rows = 40
+        for (r in 0 until rows) {
+            val y = r * bitmap.height / rows
+            val line = StringBuilder()
+            for (c in 0 until cols) {
+                val p = bitmap.getPixel(c * bitmap.width / cols, y)
+                val lum = (0.3 * ((p shr 16) and 255) + 0.59 * ((p shr 8) and 255) + 0.11 * (p and 255)) / 255.0
+                line.append(ramp[((1 - lum) * (ramp.length - 1)).toInt().coerceIn(0, ramp.length - 1)])
+            }
+            Log.i(TAG, "##### ART $name %02d |$line|".format(r))
+        }
     }
 
     @Test fun instagram() = open(Platform.INSTAGRAM)
