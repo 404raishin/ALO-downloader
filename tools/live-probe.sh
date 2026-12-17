@@ -42,7 +42,7 @@ probe_x() {  # label, then the command without the URL
   for url in "${x_links[@]}"; do
     i=$((i + 1))
     ( export XDG_CACHE_HOME; XDG_CACHE_HOME=$(mktemp -d)  # own cache: parallel gallery-dl runs would lock one shared database
-      out=$(timeout 120 "$@" "$url" 2>&1 | grep -iE "error|warning|abort|unavailable|http|\.(jpg|mp4|png)|^[a-z]+ [0-9]+ " | tail -n 4 | tr '\n' ' ' | cut -c1-400)
+      out=$(timeout 120 "$@" "$url" 2>&1 | grep -iE "error|abort|unavailable|\.(jpg|mp4|png|m3u8)|^[a-z:]+ [0-9]+ " | grep -v "ffmpeg not found" | tail -n 4 | tr '\n' ' ' | cut -c1-400)
       echo "PROBE-X $label | ${url##*/} | $out" ) &
   done
   wait
@@ -52,5 +52,5 @@ for v in 1.32.17 latest; do
   python -m venv "/tmp/gdl-$v" >/dev/null
   if [ "$v" = latest ]; then "/tmp/gdl-$v/bin/pip" install --quiet -U gallery-dl; else "/tmp/gdl-$v/bin/pip" install --quiet "gallery-dl==$v"; fi
   ver=$("/tmp/gdl-$v/bin/gallery-dl" --version)
-  probe_x "gallery-dl $ver" "/tmp/gdl-$v/bin/gallery-dl" --config-ignore -v -g
+  probe_x "gallery-dl $ver" "/tmp/gdl-$v/bin/gallery-dl" --config-ignore -g
 done
