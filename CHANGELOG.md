@@ -5,6 +5,34 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Telegram: the app no longer crashes right after the API keys are saved
+- **Problem:** after entering the API ID and API hash in the Telegram screen, the app closed
+  itself. Any Telegram download that needed the Telegram session (private posts, channels,
+  invite links, or public posts whose web preview has no media) started the same session
+  and could close the app too.
+- **Root cause:** when TDLib starts it reports "waiting for parameters" twice: once as the
+  answer to `getAuthorizationState()` and once as an update. The app sent
+  `setTdlibParameters` for both. TDLib rejects the second one ("Unexpected
+  setTdlibParameters"), the app turned that into an exception inside a background coroutine
+  with no exception handler, and on Android that kills the whole app. Reproduced on the CI
+  emulator with the new `TelegramSetupTest` before the fix.
+- **Fix:** the parameters are sent once per session and the repeat is ignored. If TDLib
+  refuses the parameters (for example a wrong API ID), the Telegram screen now shows
+  "Telegram could not start: ..." instead of the app closing. Both Telegram coroutine
+  scopes now have an exception handler, so an error in a background step is shown on the
+  screen instead of crashing the app.
+- **Files:** `app/src/main/java/com/alo/downloader/telegram/TdlibSession.kt` (send parameters
+  once, new `TelegramAuth.Failed` state, exception handler),
+  `app/src/main/java/com/alo/downloader/telegram/TelegramRepository.kt` (exception handler),
+  `app/src/main/java/com/alo/downloader/ui/telegram/TelegramLoginScreen.kt` (shows the
+  failure), `app/src/main/res/values/strings.xml` and
+  `app/src/main/res/values-zh-rCN/strings.xml` (new `telegram_failed` text),
+  `app/src/main/java/com/alo/downloader/di/AppEntryPoint.kt` (exposes the repository to
+  tests), `app/src/androidTest/java/com/alo/downloader/TelegramSetupTest.kt` (new: saving
+  API keys reaches the phone-number step, twice, without crashing),
+  `app/src/androidTest/java/com/alo/downloader/LiveShareTest.kt` (new live test: downloads
+  the newest public post with a photo or video from Telegram's own channel), `CHANGELOG.md`.
+
 ### Download list: real thumbnails instead of a blank box
 - **Problem:** finished downloads in the list showed only the platform badge on a grey box.
 - **Root cause:** the task card only used the thumbnail address the site gave while the link
