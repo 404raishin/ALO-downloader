@@ -79,6 +79,22 @@ class LiveShareTest {
     @Test fun vimeoVideo() = share("Vimeo video", "https://vimeo.com/76979871")
     @Test fun redditVideo() = share("Reddit video", "https://www.reddit.com/r/videos/comments/6rrwyj/that_small_heart_attack/")
 
+    /**
+     * Telegram's own public channel. Post ids change, so the newest post with a photo or video
+     * is picked from the channel's public web preview at test time.
+     */
+    @Test fun telegramPublicPost() {
+        val html = java.net.URL("https://t.me/s/telegram").openStream().bufferedReader().use { it.readText() }
+        val blocks = Regex("""data-post="(telegram/\d+)"""").findAll(html).toList()
+        val withMedia = blocks.mapIndexedNotNull { k, m ->
+            val end = blocks.getOrNull(k + 1)?.range?.first ?: html.length
+            val body = html.substring(m.range.last, end)
+            m.groupValues[1].takeIf { "tgme_widget_message_video" in body || "tgme_widget_message_photo_wrap" in body }
+        }
+        assumeTrue("no public Telegram post with media found", withMedia.isNotEmpty())
+        share("Telegram public post", "https://t.me/${withMedia.last()}")
+    }
+
     private companion object {
         var versionsLogged = false
         const val TAG = "ALO-LIVE"

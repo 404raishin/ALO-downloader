@@ -19,6 +19,8 @@ import dev.g000sha256.tdl.dto.MessagePhoto
 import dev.g000sha256.tdl.dto.MessageVideo
 import dev.g000sha256.tdl.dto.MessageVideoNote
 import dev.g000sha256.tdl.dto.MessageVoiceNote
+import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Where the TDLib login flow currently is, independent of TDLib's own classes. */
 sealed interface TelegramAuth {
@@ -42,6 +45,8 @@ sealed interface TelegramAuth {
     data object Ready : TelegramAuth
     data class Unsupported(val state: String) : TelegramAuth
     data object Closed : TelegramAuth
+    /** TDLib refused to start or a background step failed; the message says why. */
+    data class Failed(val message: String) : TelegramAuth
 }
 
 class TelegramException(val code: Int, message: String) : Exception(message)
@@ -63,8 +68,16 @@ class TdlibSession(
     private val appVersion: String,
     private val language: String,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // An error in a background step must never reach the thread's uncaught-exception
+    // handler: on Android that kills the whole app. Show it on the login screen instead.
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
+            Log.w(TAG, "TDLib background step failed", e)
+            _auth.value = TelegramAuth.Failed(e.message ?: e.toString())
+        },
+    )
     private val client: TdlClient = TdlClient.create()
+    private val parametersSent = AtomicBoolean(false)
     private val _auth = MutableStateFlow<TelegramAuth>(TelegramAuth.Starting)
     val auth: StateFlow<TelegramAuth> = _auth.asStateFlow()
 
@@ -79,26 +92,34 @@ class TdlibSession(
     }
 
     private suspend fun onState(state: AuthorizationState) {
-        _auth.value = when (state) {
-            is AuthorizationStateWaitTdlibParameters -> {
-                client.setTdlibParameters(
-                    false,
-                    databaseDir.absolutePath,
-                    File(databaseDir, "files").absolutePath,
-                    encryptionKey,
-                    true,
-                    true,
-                    true,
-                    false,
-                    apiId,
-                    apiHash,
-                    language,
-                    deviceModel,
-                    systemVersion,
-                    appVersion,
-                ).getOrThrow()
-                TelegramAuth.Starting
+        if (state is AuthorizationStateWaitTdlibParameters) {
+            // This state arrives twice at start-up: as the answer to getAuthorizationState()
+            // and as an update. TDLib rejects a second setTdlibParameters, and that error
+            // used to be thrown on a background thread, which crashed the app right after
+            // the API keys were saved. Send the parameters once and ignore the repeat.
+            if (!parametersSent.compareAndSet(false, true)) return
+            val result = client.setTdlibParameters(
+                false,
+                databaseDir.absolutePath,
+                File(databaseDir, "files").absolutePath,
+                encryptionKey,
+                true,
+                true,
+                true,
+                false,
+                apiId,
+                apiHash,
+                language,
+                deviceModel,
+                systemVersion,
+                appVersion,
+            )
+            if (result is TdlResult.Failure) {
+                _auth.value = TelegramAuth.Failed("${result.code} ${result.message}")
             }
+            return
+        }
+        _auth.value = when (state) {
             is AuthorizationStateWaitPhoneNumber -> TelegramAuth.WaitPhone
             is AuthorizationStateWaitCode -> TelegramAuth.WaitCode(state.codeInfo.phoneNumber)
             is AuthorizationStateWaitPassword -> TelegramAuth.WaitPassword(state.passwordHint.takeIf { it.isNotBlank() })
@@ -219,6 +240,7 @@ class TdlibSession(
     private fun <T> TdlResult<T>.getOrNull(): T? = (this as? TdlResult.Success)?.result
 
     private companion object {
+        const val TAG = "AloTelegram"
         const val HISTORY_PAGE = 50
         const val MAX_HISTORY_PAGES = 40
     }

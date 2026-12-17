@@ -6,6 +6,7 @@ import android.util.Base64
 import com.alo.downloader.BuildConfig
 import com.alo.downloader.data.cookie.CookieVault
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +32,11 @@ class TelegramRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val vault: CookieVault,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
+            _auth.value = TelegramAuth.Failed(e.message ?: e.toString())
+        },
+    )
     private val mutex = Mutex()
     private var session: TdlibSession? = null
     private val _auth = MutableStateFlow<TelegramAuth>(TelegramAuth.NotConfigured)
