@@ -101,7 +101,7 @@ chaquopy {
         // 3.11 is the newest Python Chaquopy still ships for 32-bit ARM.
         version = "3.11"
         pip {
-            install("gallery-dl==1.32.17")
+            install("gallery-dl==1.32.22")
             // SOCKS proxy support for gallery-dl's requests session.
             install("PySocks==1.7.1")
         }

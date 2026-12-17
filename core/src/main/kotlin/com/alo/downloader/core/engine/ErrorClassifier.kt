@@ -30,6 +30,11 @@ object ErrorClassifier {
             rx("""AuthenticationError"""), rx("""sensitive content"""), rx("""NSFW"""),
             // Instagram sends anonymous requests to its login page instead of the post.
             rx("""redirect(ed)? to (the )?login"""), rx("""/accounts/login"""),
+            // X answers an anonymous request for a post it only shows to signed-in users (for
+            // example sensitive media) with an empty result; gallery-dl reports it as
+            // "[twitter][error] 'Unavailable'" or "Tweet unavailable ('NsfwLoggedOut')".
+            rx("""\[twitter\]\[error\] '(Unavailable|Nsfw\w*|Protected)'"""),
+            rx("""tweet unavailable \('(Nsfw\w*|Protected)'\)"""),
         ),
         FailureReason.PRIVATE_CONTENT to listOf(
             rx("""private (video|account|profile|post|channel|playlist)"""), rx("""this (video|account|post) is private"""),

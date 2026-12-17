@@ -13,7 +13,7 @@
 - compile/target SDK 36, minSdk 24.
 - Engines:
   - yt-dlp via `io.github.junkfood02.youtubedl-android` 0.18.1 (library + ffmpeg + aria2c).
-  - gallery-dl 1.32.17 via Chaquopy 17.1.0 on Python 3.11.
+  - gallery-dl 1.32.22 via Chaquopy 17.1.0 on Python 3.11.
   - TDLib via `dev.g000sha256:tdl-coroutines-android` 10.0.0.
 - ABIs: arm64-v8a, armeabi-v7a, x86_64, with ABI splits plus a universal APK. The arm64 APK is about 91 MB.
 
