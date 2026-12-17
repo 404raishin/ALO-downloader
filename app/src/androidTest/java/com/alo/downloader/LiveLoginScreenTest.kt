@@ -153,32 +153,23 @@ class LiveLoginScreenTest {
         shot("instagram-stock-ua")
     }
 
-    // Same page with html and body stretched to the viewport.
-    @Test fun a4_instagramFullHeightRoot() {
-        open(Platform.INSTAGRAM, "instagram-fullheight-before")
+    // Instagram sizes its login page with dvh units; try plain vh and pixels in their place.
+    @Test fun a4_instagramVhInsteadOfDvh() = withCss("instagram-vh", ":root{--wbloks-dvh:1vh!important}")
+    @Test fun a5_instagramPxInsteadOfDvh() =
+        withCss("instagram-px", null)
+
+    private fun withCss(name: String, css: String?) {
+        open(Platform.INSTAGRAM, "$name-before")
         compose.runOnUiThread {
-            findWebViews().first().evaluateJavascript(
-                "(function(){var s=document.createElement('style');s.textContent='html,body{height:100%!important}';document.head.appendChild(s)})()", null)
+            val wv = findWebViews().first()
+            val rule = css?.let { "'" + it + "'" } ?: "':root{--wbloks-dvh:'+(innerHeight/100)+'px!important}'"
+            wv.evaluateJavascript(
+                "(function(){var s=document.createElement('style');s.textContent=$rule;document.head.appendChild(s)})()", null)
         }
         Thread.sleep(3_000)
         compose.waitForIdle()
-        describeWebViews("instagram-fullheight")
-        shot("instagram-fullheight")
-    }
-
-    // Same page without the wide viewport / overview mode settings.
-    @Test fun a5_instagramNoWideViewport() {
-        open(Platform.INSTAGRAM, "instagram-nowide-before")
-        compose.runOnUiThread {
-            val wv = findWebViews().first()
-            wv.settings.useWideViewPort = false
-            wv.settings.loadWithOverviewMode = false
-            wv.loadUrl(Platform.INSTAGRAM.loginUrl!!)
-        }
-        Thread.sleep(25_000)
-        compose.waitForIdle()
-        describeWebViews("instagram-nowide")
-        shot("instagram-nowide")
+        describeWebViews(name)
+        shot(name)
     }
 
     @Test fun b_x() = open(Platform.X)
@@ -191,43 +182,13 @@ class LiveLoginScreenTest {
 
         /** Why something in the DOM might not be visible: size, opacity and what covers it. */
         private const val PAINT_JS = """(function(){
-            var i=document.querySelector('input'); var o={text:document.body.innerText.replace(/\s+/g,' ').slice(0,200),ua:navigator.userAgent,vw:innerWidth,vh:innerHeight,dpr:devicePixelRatio,
-              ready:document.readyState,vis:document.visibilityState,
-              bodyBg:getComputedStyle(document.body).backgroundColor,htmlBg:getComputedStyle(document.documentElement).backgroundColor,
-              scrollH:document.documentElement.scrollHeight};
+            var i=document.querySelector('input');var o={text:document.body.innerText.replace(/\s+/g,' ').slice(0,80),vw:innerWidth,vh:innerHeight};
             if(i){var r=i.getBoundingClientRect();o.input=[Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)];
-              var chain=[];for(var e=i;e&&e!==document;e=e.parentElement){var c=getComputedStyle(e);
-                if(c.opacity!=='1'||c.visibility!=='visible'||c.display==='none'||c.transform!=='none'||c.filter!=='none'||c.clipPath!=='none')
-                  chain.push((e.tagName+'.'+(e.className||'').toString().slice(0,30))+' op='+c.opacity+' vis='+c.visibility+' disp='+c.display+' tf='+c.transform.slice(0,30)+' filter='+c.filter+' clip='+c.clipPath.slice(0,20));}
-              o.hidden=chain;var t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-              o.inputPe=getComputedStyle(i).pointerEvents;o.inputColor=getComputedStyle(i).color;
-              o.atInput=t?(t.tagName+'.'+(t.className||'').toString().slice(0,40)):null;}
-            o.fixed=[].slice.call(document.querySelectorAll('body *')).filter(function(e){var c=getComputedStyle(e);return (c.position==='fixed')&&e.getBoundingClientRect().height>200}).slice(0,5)
-              .map(function(e){var c=getComputedStyle(e);return e.tagName+'.'+(e.className||'').toString().slice(0,30)+' bg='+c.backgroundColor+' z='+c.zIndex+' op='+c.opacity});
-            o.pseudo=[document.documentElement,document.body].map(function(e){return ['::before','::after'].map(function(p){var c=getComputedStyle(e,p);
-              return e.tagName+p+' content='+c.content+' pos='+c.position+' bg='+c.backgroundColor+' z='+c.zIndex+' h='+c.height+' disp='+c.display}).join(' | ')});
-            o.htmlStyle=document.documentElement.getAttribute('style');o.bodyStyle=document.body.getAttribute('style');
-            o.bodyPe=getComputedStyle(document.body).pointerEvents;o.bodyH=document.body.getBoundingClientRect().height;
-            o.top=[].slice.call(document.body.children).map(function(e){var r=e.getBoundingClientRect();var c=getComputedStyle(e);
-              return e.tagName+'#'+e.id+'.'+(e.className||'').toString().slice(0,25)+' '+Math.round(r.width)+'x'+Math.round(r.height)+' pe='+c.pointerEvents+' op='+c.opacity+' vis='+c.visibility}).slice(0,8);
-            if(i){var deep=[];for(var e=i;e;e=e.parentElement){var c=getComputedStyle(e);
-                if(e.inert||e.hasAttribute('inert')||e.hasAttribute('aria-hidden')||(c.contentVisibility&&c.contentVisibility!=='visible')||c.overflow==='hidden'&&e.getBoundingClientRect().height<2)
-                  deep.push(e.tagName+'#'+e.id+' inert='+e.inert+' aria-hidden='+e.getAttribute('aria-hidden')+' cv='+c.contentVisibility+' h='+Math.round(e.getBoundingClientRect().height)+' ov='+c.overflow);}
-              o.deep=deep;
-              var chain2=[];for(var e=i;e&&e!==document.documentElement;e=e.parentElement){var c=getComputedStyle(e);var h=e.getBoundingClientRect().height;
-                chain2.push(e.tagName+' h='+Math.round(h)+' css='+c.height+' min='+c.minHeight+' max='+c.maxHeight+' pos='+c.position+' disp='+c.display+' flex='+c.flex+' ov='+c.overflow+' style='+(e.getAttribute('style')||'').slice(0,80));}
-              o.chain=chain2.reverse().slice(0,14);}
-            o.blocking=[].slice.call(document.querySelectorAll('[blocking],link[rel~=expect]')).map(function(e){return e.outerHTML.slice(0,120)});
-            o.inertCount=document.querySelectorAll('[inert]').length;o.dialogs=document.querySelectorAll('dialog,[role=dialog]').length;
-            o.htmlClass=document.documentElement.className.toString().slice(0,80);
-            o.sheets=[].slice.call(document.styleSheets).length;
-            o.badRes=performance.getEntriesByType('resource').filter(function(r){return r.responseStatus>=400||r.transferSize===0&&r.decodedBodySize===0&&r.initiatorType!=='other'}).slice(0,8).map(function(r){return r.initiatorType+' '+(r.responseStatus||'?')+' '+r.name.slice(0,90)});
-            o.resCount=performance.getEntriesByType('resource').length;
-            o.css=[].slice.call(document.querySelectorAll('link[rel~=stylesheet],style')).map(function(e){var sh=e.sheet;var n=-1;try{n=sh?sh.cssRules.length:-2}catch(x){n=-3}
-              return e.tagName+' '+(e.href||'').slice(0,70)+' rules='+n+' media='+(e.media||'')});
-            o.rootRules=[];try{[].slice.call(document.styleSheets).forEach(function(sh){try{[].slice.call(sh.cssRules).forEach(function(r){var t=r.cssText||'';
-              if(/(^|[\s,])(html|body|:root)[\s,{]/.test(t.slice(0,60))&&/height/.test(t))o.rootRules.push(t.slice(0,160))})}catch(x){}})}catch(x){}
-            o.rootRules=o.rootRules.slice(0,10);
+              var t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);o.atInput=t?t.tagName:null;}
+            var u={};['100vh','100dvh','100svh','100lvh','100%'].forEach(function(x){var d=document.createElement('div');d.style.cssText='position:absolute;top:0;width:1px;height:'+x;document.body.appendChild(d);u[x]=d.getBoundingClientRect().height;d.remove()});
+            o.units=u;o.wbloksDvh=getComputedStyle(document.documentElement).getPropertyValue('--wbloks-dvh');
+            var big=[].slice.call(document.querySelectorAll('body *')).filter(function(e){var st=e.getAttribute('style')||'';return /dvh|wbloks/.test(st)}).slice(0,3).map(function(e){return e.tagName+' '+e.getAttribute('style').slice(0,90)});
+            o.dvhStyles=big;
             return JSON.stringify(o)})()"""
     }
 }
