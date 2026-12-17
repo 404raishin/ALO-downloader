@@ -1,6 +1,12 @@
 package com.alo.downloader
 
 import android.net.Uri
+import coil3.SingletonImageLoader
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.video.videoFramePercent
+import com.alo.downloader.ui.common.thumbnailSource
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.di.AppEntryPoint
@@ -42,6 +48,13 @@ class DownloadPipelineTest {
             assertTrue(files[0].location, files[0].location.endsWith("ALO/Other"))
             val bytes = Fixtures.context.contentResolver.openInputStream(Uri.parse(files[0].uri))!!.use { it.readBytes() }
             assertTrue(bytes.size > 1000)
+
+            // The task card's picture comes from the downloaded video itself (a frame of it).
+            val source = thumbnailSource(files, task.thumbnailUrl)
+            assertEquals(files[0].uri, source)
+            val request = ImageRequest.Builder(Fixtures.context).data(source).videoFramePercent(0.1).size(192, 120).build()
+            val result = SingletonImageLoader.get(Fixtures.context).execute(request)
+            assertTrue("thumbnail failed: ${(result as? ErrorResult)?.throwable}", result is SuccessResult)
         } finally {
             manager.delete(id, deleteFiles = true)
         }
