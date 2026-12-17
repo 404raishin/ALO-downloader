@@ -155,7 +155,7 @@ class LiveLoginScreenTest {
 
         /** Why something in the DOM might not be visible: size, opacity and what covers it. */
         private const val PAINT_JS = """(function(){
-            var i=document.querySelector('input'); var o={vw:innerWidth,vh:innerHeight,dpr:devicePixelRatio,
+            var i=document.querySelector('input'); var o={text:document.body.innerText.replace(/\s+/g,' ').slice(0,200),ua:navigator.userAgent,vw:innerWidth,vh:innerHeight,dpr:devicePixelRatio,
               ready:document.readyState,vis:document.visibilityState,
               bodyBg:getComputedStyle(document.body).backgroundColor,htmlBg:getComputedStyle(document.documentElement).backgroundColor,
               scrollH:document.documentElement.scrollHeight};

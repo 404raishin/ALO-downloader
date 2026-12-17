@@ -15,6 +15,10 @@ on:
         description: "Also download from real sites (YouTube, Instagram) on an emulator and log timings"
         type: boolean
         default: false
+      live_api:
+        description: "Android API level of the live site check's emulator"
+        type: string
+        default: "34"
       live_tests:
         description: "Test classes for the live site check (comma separated)"
         type: string
@@ -164,7 +168,7 @@ jobs:
       - name: Download from real sites
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ inputs.live_api || '34' }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
