@@ -8,44 +8,58 @@ person or an AI picking up the code can see what was changed without reading eve
 ### Instagram login page came up blank on a phone
 - **Problem:** in v0.1.0-beta.5 the in-app Instagram login page (the one that saves
   cookies for gallery-dl) showed a blank page on a real phone, with no message.
-- **What we found:** on the CI emulator the same page loads with its login form, with
-  both the rewritten and the stock WebView user agent, so the blank page could not be
-  reproduced there. On some runs Instagram answered HTTP 429 (too many requests) to the
-  data-centre IP, and the WebView then showed an error page with no explanation in the
-  app. The old code also silently dropped every non-http link: a page that redirects to
-  `intent://…` (Meta sites do this to open their app) simply stopped where it was.
-- **Changes:**
-  - The login screen now shows a card when the page fails or stays empty: rate limited
+- **Root cause:** Compose's `AndroidView` gives a view `WRAP_CONTENT` layout params when
+  it has none. A WebView with a wrap-content height lays pages out on a zero-height
+  viewport, so CSS `vh`, `dvh` and `100%` heights all resolve to 0. Instagram's current
+  login page ("wbloks") sizes its root with `dvh`, so the whole form sat inside a 0px box
+  with `overflow: hidden`: the DOM had the form, but nothing was drawn and taps hit
+  nothing. X's login page does not depend on viewport height, which is why it worked.
+  Found on the CI emulator: the live login screen test measured `100vh = 0` and an
+  ancestor chain of 0px boxes around Instagram's input field.
+- **Fix:** the login WebView now gets `MATCH_PARENT` layout params in its factory. After
+  the fix the same test measures `100vh` = the WebView height (661 CSS px) and X's page
+  draws normally in the screenshot.
+- **Other changes in this version:**
+  - The login screen shows a card when the page fails or stays empty: rate limited
     (429), refused (401/403), server error (5xx), other HTTP error, network error, or a
     page with no visible text and no input field 6 seconds after it finished loading.
     The card has **Reload** and **Try another way** (switches to the WebView's own user
-    agent and opens the site's home page, which shows the login form when signed out).
-    After that, it points to **Import cookies.txt** under Accounts as the last resort.
+    agent and opens the site's home page). After that, it points to **Import
+    cookies.txt** under Accounts as the last resort.
+  - The card is kept when WebView shows its built-in "Webpage not available" page after
+    an HTTP error (that page used to clear it, so a 429 showed no explanation).
+  - WebView's `X-Requested-With` header (which tells sites the page is inside an app) is
+    turned off where the WebView supports it (androidx.webkit 1.12.1,
+    `REQUESTED_WITH_HEADER_ALLOW_LIST`). Meta's sites read this header.
   - `intent://` links that carry a `S.browser_fallback_url` now load that web page, the
     way Chrome does, instead of leaving the page where it was.
   - `javaScriptCanOpenWindowsAutomatically` is on, and page console errors, HTTP errors
     and network errors are logged under the `WebLogin` tag.
 - **Files:**
+  - `app/src/main/java/com/alo/downloader/ui/accounts/WebLoginScreen.kt`: `MATCH_PARENT`
+    layout params (the fix), problem card, blank check, error handlers, intent
+    fallback, console logging.
+  - `app/src/main/java/com/alo/downloader/ui/accounts/LoginWebView.kt` (new): the login
+    WebView's settings (JS, DOM storage, cookies, user agent, `X-Requested-With` off),
+    shared by the screen and the tests.
   - `core/src/main/kotlin/com/alo/downloader/core/login/LoginPageRules.kt` (new): status
     code to problem kind, blank-page rule, `intent://` fallback parsing.
   - `core/src/test/kotlin/com/alo/downloader/core/login/LoginPageRulesTest.kt` (new).
-  - `app/src/main/java/com/alo/downloader/ui/accounts/LoginWebView.kt` (new): the login
-    WebView's settings, shared by the screen and the tests.
-  - `app/src/main/java/com/alo/downloader/ui/accounts/WebLoginScreen.kt`: problem card,
-    blank check, error handlers, intent fallback, console logging.
   - `app/src/main/res/values/strings.xml`, `values-zh-rCN/strings.xml`: 8 new strings
     (`login_problem_*`, `login_try_other_way`).
+  - `gradle/libs.versions.toml`, `app/build.gradle.kts`: `androidx.webkit` 1.12.1.
   - `app/src/androidTest/java/com/alo/downloader/LiveWebLoginTest.kt` (new): opens the
-    real Instagram, X and Facebook login pages and logs title, visible text, inputs,
-    errors.
+    real Instagram, X and Facebook login pages in a bare WebView and logs title, text,
+    inputs and errors.
   - `app/src/androidTest/java/com/alo/downloader/LiveLoginScreenTest.kt` (new): opens the
-    real login screen, logs whether a problem card showed and whether the page area has
-    anything drawn, and saves screenshots to `Download/ALO-shots`.
-  - `.github/workflows/build.yml`: new `live_tests` input to pick the live test classes;
-    the live job also keeps `WebLogin` log lines and the screenshots as artifacts.
-- **Still open:** not yet confirmed on Ryan's phone. If the card says "too many
-  requests", Instagram is limiting that network; if the page is blank with no card, the
-  WebView drew nothing even though the page loaded.
+    real login screen, logs whether a problem card showed, measures viewport units and
+    what sits under the first input field, and logs an ASCII picture of the screen and
+    of the WebView; screenshots go to `Download/ALO-shots`.
+  - `.github/workflows/build.yml`: new `live_tests` input (pick live test classes) and
+    `live_api` input (emulator API level, default 34); the live job keeps `WebLogin` log
+    lines and the screenshots as artifacts.
+- **Note:** Instagram sometimes answers 429 (too many requests) to GitHub's data-centre
+  IPs, so a CI run may show the rate-limit card instead of the form.
 
 ## v0.1.0-beta.5 (PR #1, released 2026-12-16)
 
