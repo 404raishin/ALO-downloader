@@ -5,6 +5,10 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.1.0-beta.8 (released 2026-12-17)
+
 ### Telegram: the app no longer crashes right after the API keys are saved
 - **Problem:** after entering the API ID and API hash in the Telegram screen, the app closed
   itself. Any Telegram download that needed the Telegram session (private posts, channels,
