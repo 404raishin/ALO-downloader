@@ -288,6 +288,16 @@ for Instagram and its CDN, 0.3 s for ffmpeg's merge and the metadata. ALO's own 
 (queue, routing, storage) adds well under a second, so there is no CPU hot path to move to
 native code; speed is set by the network and the engines.
 
+### Known limitations: Instagram private accounts (tested on a phone, v0.1.0-beta.6)
+Tested by the owner on a real phone, signed in through the in-app Instagram login.
+- **Login:** works. The login page opens and the cookies are saved.
+- **Pictures from private accounts:** download.
+- **Videos from private accounts:** do not download at the moment.
+- **Stories from private accounts:** do not download at the moment.
+
+The video and Story failures are most likely caused by changes Instagram made on its side.
+They are not being fixed for now.
+
 ### Known issues
 - **Not yet verified on a physical phone with a home or mobile connection.** YouTube,
   Reddit and TikTok could only be tested from GitHub's data centre, which those sites block.

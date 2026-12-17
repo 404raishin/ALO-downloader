@@ -3,7 +3,18 @@
 What changed in each version, why, and which files. Newest first. Written so that a
 person or an AI picking up the code can see what was changed without reading every diff.
 
-## v0.1.0-beta.6 (branch `claude/fix-ig-login`)
+## Unreleased
+
+### README: known limitations for Instagram private accounts
+- **What:** a new *Known limitations: Instagram private accounts* section under
+  *Status*, before *Known issues*.
+- **Why:** the owner tested v0.1.0-beta.6 on a phone. Instagram login works and pictures
+  from private accounts download. Videos and Stories from private accounts do not
+  download, most likely because Instagram changed its system. This is recorded so it is
+  not mistaken for a new bug. No code was changed and no fix is planned for now.
+- **Files:** `README.md`, `CHANGELOG.md`.
+
+## v0.1.0-beta.6 (PR #2, released 2026-12-17)
 
 ### Instagram login page came up blank on a phone
 - **Problem:** in v0.1.0-beta.5 the in-app Instagram login page (the one that saves
