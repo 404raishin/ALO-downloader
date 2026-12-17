@@ -119,7 +119,7 @@ class LiveLoginScreenTest {
                 val lum = (0.3 * ((p shr 16) and 255) + 0.59 * ((p shr 8) and 255) + 0.11 * (p and 255)) / 255.0
                 line.append(ramp[((1 - lum) * (ramp.length - 1)).toInt().coerceIn(0, ramp.length - 1)])
             }
-            Log.i(TAG, "##### ART $name %02d |$line|".format(r))
+            Log.i(TAG, "##### ART $name " + r.toString().padStart(2, '0') + " |" + line + "|")
         }
     }
 
