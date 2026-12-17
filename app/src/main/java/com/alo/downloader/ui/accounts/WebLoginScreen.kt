@@ -67,11 +67,15 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
     var showWarningDialog by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<Pair<LoginProblem, String>?>(null) }
     var pageToken by remember { mutableStateOf(0) }
+    // The page a problem belongs to. WebView starts its own "Webpage not available" page
+    // for the same address after an HTTP error, and that must not wipe the problem.
+    var problemUrl by remember { mutableStateOf<String?>(null) }
     var triedOtherWay by remember { mutableStateOf(false) }
 
     val tryOtherWay = {
         webView?.let { wv ->
             problem = null
+            problemUrl = null
             triedOtherWay = true
             // The other way: the WebView's own user agent and the site's home page,
             // which shows the login form when signed out.
@@ -125,7 +129,7 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
                         LoginProblem.BLANK -> stringResource(R.string.login_problem_blank)
                     },
                     showImportHint = triedOtherWay,
-                    onReload = { problem = null; webView?.reload() },
+                    onReload = { problem = null; problemUrl = null; webView?.reload() },
                     onOtherWay = tryOtherWay,
                 )
             }
@@ -156,7 +160,10 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 loading = true
-                                problem = null
+                                if (url == null || url != problemUrl) {
+                                    problem = null
+                                    problemUrl = null
+                                }
                                 pageToken++
                             }
 
@@ -185,14 +192,20 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
                                 if (request?.isForMainFrame != true) return
                                 Log.w(TAG, "error ${error?.errorCode} ${error?.description} at ${request.url}")
                                 // An HTTP error page also arrives here; keep the clearer HTTP reason.
-                                if (problem == null) problem = LoginProblem.NETWORK to error?.description?.toString().orEmpty()
+                                if (problem == null) {
+                                    problem = LoginProblem.NETWORK to error?.description?.toString().orEmpty()
+                                    problemUrl = request.url.toString()
+                                }
                             }
 
                             override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: WebResourceResponse?) {
                                 if (request?.isForMainFrame != true) return
                                 val status = response?.statusCode ?: return
                                 Log.w(TAG, "http $status at ${request.url}")
-                                LoginPageRules.problemForStatus(status)?.let { problem = it to status.toString() }
+                                LoginPageRules.problemForStatus(status)?.let {
+                                    problem = it to status.toString()
+                                    problemUrl = request.url.toString()
+                                }
                             }
 
                             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
