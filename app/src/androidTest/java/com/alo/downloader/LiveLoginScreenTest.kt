@@ -153,25 +153,6 @@ class LiveLoginScreenTest {
         shot("instagram-stock-ua")
     }
 
-    // Instagram sizes its login page with dvh units; try plain vh and pixels in their place.
-    @Test fun a4_instagramVhInsteadOfDvh() = withCss("instagram-vh", ":root{--wbloks-dvh:1vh!important}")
-    @Test fun a5_instagramPxInsteadOfDvh() =
-        withCss("instagram-px", null)
-
-    private fun withCss(name: String, css: String?) {
-        open(Platform.INSTAGRAM, "$name-before")
-        compose.runOnUiThread {
-            val wv = findWebViews().first()
-            val rule = css?.let { "'" + it + "'" } ?: "':root{--wbloks-dvh:'+(innerHeight/100)+'px!important}'"
-            wv.evaluateJavascript(
-                "(function(){var s=document.createElement('style');s.textContent=$rule;document.head.appendChild(s)})()", null)
-        }
-        Thread.sleep(3_000)
-        compose.waitForIdle()
-        describeWebViews(name)
-        shot(name)
-    }
-
     @Test fun b_x() = open(Platform.X)
 
     companion object {
