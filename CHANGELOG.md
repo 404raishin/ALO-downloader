@@ -5,6 +5,23 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Download list: real thumbnails instead of a blank box
+- **Problem:** finished downloads in the list showed only the platform badge on a grey box.
+- **Root cause:** the task card only used the thumbnail address the site gave while the link
+  was being checked (`DownloadTaskEntity.thumbnailUrl`). That address is only saved when a
+  single link is checked in the configure sheet, so quick downloads, shared links and
+  multi-link batches had none. Where it was saved it often expires or needs the site's
+  cookies. The downloaded file itself, already on the phone, was never used.
+- **Fix:** the card now shows, in this order: the first downloaded photo; a frame from the
+  first downloaded video (10% in, since the first frame is often black, decoded by Coil's
+  `VideoFrameDecoder`, which the app already registers); the site's thumbnail address; the
+  platform badge. Nothing new is stored, so older downloads get thumbnails too.
+- **Files:** `app/src/main/java/com/alo/downloader/ui/common/TaskCard.kt` (new
+  `thumbnailSource()` and `taskThumbnail()`; `Thumbnail()` now takes any image model),
+  `app/src/androidTest/java/com/alo/downloader/DownloadPipelineTest.kt` (the end-to-end
+  download test now also loads the card's thumbnail from the downloaded video),
+  `CHANGELOG.md`.
+
 ### X posts that only signed-in users can see: say "log in to X" instead of "Network error"
 - **Problem:** the owner shared five x.com post links from his phone. All five failed with
   `[twitter][error] 'Unavailable'` from gallery-dl after yt-dlp had also failed, and the
