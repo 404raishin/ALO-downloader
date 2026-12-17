@@ -153,6 +153,32 @@ class LiveLoginScreenTest {
         shot("instagram-stock-ua")
     }
 
+    // Same page after a resize event, in case the page sized itself before the WebView had its size.
+    @Test fun a4_instagramAfterResize() {
+        open(Platform.INSTAGRAM, "instagram-resize-before")
+        compose.runOnUiThread {
+            findWebViews().first().evaluateJavascript("window.dispatchEvent(new Event('resize'));void 0", null)
+        }
+        Thread.sleep(3_000)
+        compose.waitForIdle()
+        describeWebViews("instagram-resize")
+    }
+
+    // Same page without the wide viewport / overview mode settings.
+    @Test fun a5_instagramNoWideViewport() {
+        open(Platform.INSTAGRAM, "instagram-nowide-before")
+        compose.runOnUiThread {
+            val wv = findWebViews().first()
+            wv.settings.useWideViewPort = false
+            wv.settings.loadWithOverviewMode = false
+            wv.loadUrl(Platform.INSTAGRAM.loginUrl!!)
+        }
+        Thread.sleep(25_000)
+        compose.waitForIdle()
+        describeWebViews("instagram-nowide")
+        shot("instagram-nowide")
+    }
+
     @Test fun b_x() = open(Platform.X)
 
     companion object {
@@ -185,7 +211,10 @@ class LiveLoginScreenTest {
             if(i){var deep=[];for(var e=i;e;e=e.parentElement){var c=getComputedStyle(e);
                 if(e.inert||e.hasAttribute('inert')||e.hasAttribute('aria-hidden')||(c.contentVisibility&&c.contentVisibility!=='visible')||c.overflow==='hidden'&&e.getBoundingClientRect().height<2)
                   deep.push(e.tagName+'#'+e.id+' inert='+e.inert+' aria-hidden='+e.getAttribute('aria-hidden')+' cv='+c.contentVisibility+' h='+Math.round(e.getBoundingClientRect().height)+' ov='+c.overflow);}
-              o.deep=deep;}
+              o.deep=deep;
+              var chain2=[];for(var e=i;e&&e!==document.documentElement;e=e.parentElement){var c=getComputedStyle(e);var h=e.getBoundingClientRect().height;
+                chain2.push(e.tagName+' h='+Math.round(h)+' css='+c.height+' min='+c.minHeight+' max='+c.maxHeight+' pos='+c.position+' disp='+c.display+' flex='+c.flex+' ov='+c.overflow+' style='+(e.getAttribute('style')||'').slice(0,80));}
+              o.chain=chain2.reverse().slice(0,14);}
             o.blocking=[].slice.call(document.querySelectorAll('[blocking],link[rel~=expect]')).map(function(e){return e.outerHTML.slice(0,120)});
             o.inertCount=document.querySelectorAll('[inert]').length;o.dialogs=document.querySelectorAll('dialog,[role=dialog]').length;
             o.htmlClass=document.documentElement.className.toString().slice(0,80);
