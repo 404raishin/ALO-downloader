@@ -153,15 +153,17 @@ class LiveLoginScreenTest {
         shot("instagram-stock-ua")
     }
 
-    // Same page after a resize event, in case the page sized itself before the WebView had its size.
-    @Test fun a4_instagramAfterResize() {
-        open(Platform.INSTAGRAM, "instagram-resize-before")
+    // Same page with html and body stretched to the viewport.
+    @Test fun a4_instagramFullHeightRoot() {
+        open(Platform.INSTAGRAM, "instagram-fullheight-before")
         compose.runOnUiThread {
-            findWebViews().first().evaluateJavascript("window.dispatchEvent(new Event('resize'));void 0", null)
+            findWebViews().first().evaluateJavascript(
+                "(function(){var s=document.createElement('style');s.textContent='html,body{height:100%!important}';document.head.appendChild(s)})()", null)
         }
         Thread.sleep(3_000)
         compose.waitForIdle()
-        describeWebViews("instagram-resize")
+        describeWebViews("instagram-fullheight")
+        shot("instagram-fullheight")
     }
 
     // Same page without the wide viewport / overview mode settings.
@@ -221,6 +223,11 @@ class LiveLoginScreenTest {
             o.sheets=[].slice.call(document.styleSheets).length;
             o.badRes=performance.getEntriesByType('resource').filter(function(r){return r.responseStatus>=400||r.transferSize===0&&r.decodedBodySize===0&&r.initiatorType!=='other'}).slice(0,8).map(function(r){return r.initiatorType+' '+(r.responseStatus||'?')+' '+r.name.slice(0,90)});
             o.resCount=performance.getEntriesByType('resource').length;
+            o.css=[].slice.call(document.querySelectorAll('link[rel~=stylesheet],style')).map(function(e){var sh=e.sheet;var n=-1;try{n=sh?sh.cssRules.length:-2}catch(x){n=-3}
+              return e.tagName+' '+(e.href||'').slice(0,70)+' rules='+n+' media='+(e.media||'')});
+            o.rootRules=[];try{[].slice.call(document.styleSheets).forEach(function(sh){try{[].slice.call(sh.cssRules).forEach(function(r){var t=r.cssText||'';
+              if(/(^|[\s,])(html|body|:root)[\s,{]/.test(t.slice(0,60))&&/height/.test(t))o.rootRules.push(t.slice(0,160))})}catch(x){}})}catch(x){}
+            o.rootRules=o.rootRules.slice(0,10);
             return JSON.stringify(o)})()"""
     }
 }
