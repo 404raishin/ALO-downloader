@@ -98,6 +98,7 @@ class LiveLoginScreenTest {
             walk(compose.activity.window.decorView)
             if (found.isEmpty()) Log.i(TAG, "##### SCREEN $name | no WebView in the window")
             found.forEach { wv ->
+                wv.evaluateJavascript(PAINT_JS) { Log.i(TAG, "##### SCREEN $name | paint $it") }
                 val loc = IntArray(2).also { wv.getLocationOnScreen(it) }
                 Log.i(
                     TAG,
@@ -133,5 +134,21 @@ class LiveLoginScreenTest {
 
     companion object {
         private const val TAG = "ALO-LIVE"
+
+        /** Why something in the DOM might not be visible: size, opacity and what covers it. */
+        private const val PAINT_JS = """(function(){
+            var i=document.querySelector('input'); var o={vw:innerWidth,vh:innerHeight,dpr:devicePixelRatio,
+              ready:document.readyState,vis:document.visibilityState,
+              bodyBg:getComputedStyle(document.body).backgroundColor,htmlBg:getComputedStyle(document.documentElement).backgroundColor,
+              scrollH:document.documentElement.scrollHeight};
+            if(i){var r=i.getBoundingClientRect();o.input=[Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)];
+              var chain=[];for(var e=i;e&&e!==document;e=e.parentElement){var c=getComputedStyle(e);
+                if(c.opacity!=='1'||c.visibility!=='visible'||c.display==='none'||c.transform!=='none'||c.filter!=='none'||c.clipPath!=='none')
+                  chain.push((e.tagName+'.'+(e.className||'').toString().slice(0,30))+' op='+c.opacity+' vis='+c.visibility+' disp='+c.display+' tf='+c.transform.slice(0,30)+' filter='+c.filter+' clip='+c.clipPath.slice(0,20));}
+              o.hidden=chain;var t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+              o.atInput=t?(t.tagName+'.'+(t.className||'').toString().slice(0,40)):null;}
+            o.fixed=[].slice.call(document.querySelectorAll('body *')).filter(function(e){var c=getComputedStyle(e);return (c.position==='fixed')&&e.getBoundingClientRect().height>200}).slice(0,5)
+              .map(function(e){var c=getComputedStyle(e);return e.tagName+'.'+(e.className||'').toString().slice(0,30)+' bg='+c.backgroundColor+' z='+c.zIndex+' op='+c.opacity});
+            return JSON.stringify(o)})()"""
     }
 }
