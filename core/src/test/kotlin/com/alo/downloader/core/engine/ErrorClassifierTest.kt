@@ -22,6 +22,26 @@ class ErrorClassifierTest {
     }
 
     @Test
+    fun `x post shown only to signed-in users needs login, not network or no media`() {
+        // What ALO showed for such posts: yt-dlp failed first, then gallery-dl.
+        val ytDlp = DownloadError(
+            ErrorClassifier.classify("ERROR: [twitter] 1990000000000000000: No video could be found in this tweet"),
+            "no video", EngineType.YT_DLP,
+        )
+        val galleryDl = DownloadError(
+            ErrorClassifier.classify("[twitter][error] 'Unavailable'"), "'Unavailable'", EngineType.GALLERY_DL,
+        )
+        assertEquals(FailureReason.LOGIN_REQUIRED, galleryDl.reason)
+        assertEquals(FailureReason.LOGIN_REQUIRED, DownloadError.mostRelevant(listOf(ytDlp, galleryDl))!!.reason)
+        // With X cookies already passed, the login has run out.
+        assertEquals(FailureReason.COOKIE_EXPIRED, ErrorClassifier.classify("[twitter][error] 'Unavailable'", hasCookies = true))
+        assertEquals(FailureReason.LOGIN_REQUIRED, ErrorClassifier.classify("[twitter][error] Tweet unavailable ('NsfwLoggedOut')"))
+        assertEquals(FailureReason.LOGIN_REQUIRED, ErrorClassifier.classify("[twitter][error] 'NsfwViewerHasNoStatedAge'"))
+        // Other sites' "unavailable" keeps its old meaning.
+        assertEquals(FailureReason.NOT_FOUND, ErrorClassifier.classify("ERROR: [youtube] abc: Video unavailable"))
+    }
+
+    @Test
     fun `login error with cookies means cookies expired`() {
         val out = "ERROR: [Instagram] xyz: Requested content is not available, rate-limit reached or login required"
         // rate-limit wording wins over login wording because it is checked first

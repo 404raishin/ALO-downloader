@@ -49,6 +49,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.alo.downloader.data.db.DownloadedFileEntity
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.video.videoFramePercent
 import com.alo.downloader.R
 import com.alo.downloader.core.engine.EngineStage
 import com.alo.downloader.core.model.DownloadStatus
@@ -86,7 +90,7 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Thumbnail(task.thumbnailUrl, platform)
+                Thumbnail(taskThumbnail(item), platform)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -320,8 +324,28 @@ fun ErrorPanel(
     }
 }
 
+/**
+ * What a task card shows as its picture: a downloaded photo first, then a frame from a
+ * downloaded video, then the thumbnail address the site gave before the download (which
+ * is often missing, or expires, or needs the site's cookies).
+ */
+internal fun thumbnailSource(files: List<DownloadedFileEntity>, remoteUrl: String?): String? =
+    files.firstOrNull { it.mimeType.startsWith("image/") }?.uri
+        ?: files.firstOrNull { it.mimeType.startsWith("video/") }?.uri
+        ?: remoteUrl
+
 @Composable
-fun Thumbnail(url: String?, platform: Platform, modifier: Modifier = Modifier) {
+private fun taskThumbnail(item: TaskWithFiles): Any? {
+    val context = LocalPlatformContext.current
+    val source = thumbnailSource(item.files, item.task.thumbnailUrl) ?: return null
+    return remember(source) {
+        // For a video, take a frame a little way in: the very first frame is often black.
+        ImageRequest.Builder(context).data(source).videoFramePercent(0.1).build()
+    }
+}
+
+@Composable
+fun Thumbnail(url: Any?, platform: Platform, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(width = 96.dp, height = 60.dp)

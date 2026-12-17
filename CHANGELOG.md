@@ -5,6 +5,53 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Download list: real thumbnails instead of a blank box
+- **Problem:** finished downloads in the list showed only the platform badge on a grey box.
+- **Root cause:** the task card only used the thumbnail address the site gave while the link
+  was being checked (`DownloadTaskEntity.thumbnailUrl`). That address is only saved when a
+  single link is checked in the configure sheet, so quick downloads, shared links and
+  multi-link batches had none. Where it was saved it often expires or needs the site's
+  cookies. The downloaded file itself, already on the phone, was never used.
+- **Fix:** the card now shows, in this order: the first downloaded photo; a frame from the
+  first downloaded video (10% in, since the first frame is often black, decoded by Coil's
+  `VideoFrameDecoder`, which the app already registers); the site's thumbnail address; the
+  platform badge. Nothing new is stored, so older downloads get thumbnails too.
+- **Files:** `app/src/main/java/com/alo/downloader/ui/common/TaskCard.kt` (new
+  `thumbnailSource()` and `taskThumbnail()`; `Thumbnail()` now takes any image model),
+  `app/src/androidTest/java/com/alo/downloader/DownloadPipelineTest.kt` (the end-to-end
+  download test now also loads the card's thumbnail from the downloaded video),
+  `CHANGELOG.md`.
+
+### X posts that only signed-in users can see: say "log in to X" instead of "Network error"
+- **Problem:** the owner shared five x.com post links from his phone. All five failed with
+  `[twitter][error] 'Unavailable'` from gallery-dl after yt-dlp had also failed, and the
+  cards said "Network error" or "No downloadable media found". The posts open normally in
+  his browser, so they were not deleted.
+- **Root cause:** gallery-dl only raises `'Unavailable'` on its anonymous path (the one it
+  uses when no X `auth_token` cookie is passed). X answers an anonymous request for a post
+  it only shows to signed-in users (for example sensitive media) with an empty result, and
+  gallery-dl turns that empty result into `'Unavailable'`. ALO's error classifier had no
+  rule for that text, so it ranked as "unknown" and the yt-dlp error from the first attempt
+  ("No video could be found", or a JSON download failure) was shown instead. On the test
+  server (no proxy, no login), public X videos from SpaceX and Brooklyn Nets downloaded
+  fine in the app with the bundled engines, so the engines themselves still work with X.
+- **Fix:**
+  - `ErrorClassifier` now maps `[twitter][error] 'Unavailable'`, `'NsfwLoggedOut'`,
+    `'NsfwViewerHasNoStatedAge'`, `'Protected'` and `Tweet unavailable ('Nsfw…' / 'Protected')`
+    to `LOGIN_REQUIRED`, which outranks the other engine's error, so the card offers the
+    X login. With X cookies already passed it becomes `COOKIE_EXPIRED` (log in again).
+    Other sites' "unavailable" wording keeps its old meaning.
+  - The bundled gallery-dl goes from 1.32.17 to 1.32.22, which has X's current GraphQL
+    query IDs and X's new user data layout (both changed since 1.32.17).
+  - `tools/live-probe.sh` now checks ten public X posts at the same time with desktop
+    yt-dlp, gallery-dl 1.32.17 and the newest gallery-dl, to show whether X rate-limits
+    many requests at once.
+- **Files:** `core/src/main/kotlin/com/alo/downloader/core/engine/ErrorClassifier.kt`,
+  `core/src/test/kotlin/com/alo/downloader/core/engine/ErrorClassifierTest.kt`,
+  `app/build.gradle.kts`, `HANDOFF.md`, `tools/live-probe.sh`, `CHANGELOG.md`.
+
+## v0.1.0-beta.7 (released 2026-12-17)
+
 ### Launcher icon: smaller logo with more empty space around it
 - **What:** the logo artwork itself is unchanged. It is scaled down to 78% of its old size
   inside the launcher icon, so it now takes about 47% of the 108dp adaptive-icon canvas
