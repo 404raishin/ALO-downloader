@@ -88,13 +88,24 @@ android {
         }
     }
 
+    // Several ABIs: one APK per ABI plus a universal one. A single ABI (the default arm64-v8a)
+    // needs no splits (AGP also refuses splits without a universal APK while ndk.abiFilters is
+    // set, and Chaquopy reads abiFilters), so it builds one APK named like a split one below.
     splits {
         abi {
-            isEnable = true
+            isEnable = abis.size > 1
             reset()
             include(*abis.toTypedArray())
-            // A universal APK only differs from the split one when more than one ABI is built.
-            isUniversalApk = abis.size > 1
+            isUniversalApk = true
+        }
+    }
+    if (abis.size == 1) {
+        applicationVariants.all {
+            val buildTypeName = buildType.name
+            outputs.all {
+                (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
+                    "app-${abis.single()}-$buildTypeName.apk"
+            }
         }
     }
 
