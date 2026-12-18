@@ -67,6 +67,16 @@ class PlayCaptureTest {
         assertFalse(PlayCapture.eligible(Platform.GENERIC, true, null, false))
         assertFalse(PlayCapture.eligible(Platform.GENERIC, false, "137+140", false))
         assertFalse(PlayCapture.eligible(Platform.GENERIC, false, null, true))
+        assertFalse(PlayCapture.eligible(Platform.GENERIC, false, null, false, "https://example.com/files/clip.mp4?x=1"))
+        assertTrue(PlayCapture.eligible(Platform.GENERIC, false, null, false, "https://example.com/watch/123"))
+    }
+
+    @Test
+    fun `direct media links are not played`() {
+        assertTrue(PlayCapture.isDirectMedia("https://example.com/a/b/clip.MP4"))
+        assertTrue(PlayCapture.isDirectMedia("https://example.com/live/master.m3u8?t=1"))
+        assertFalse(PlayCapture.isDirectMedia("https://example.com/video/12345"))
+        assertFalse(PlayCapture.isDirectMedia("https://example.com/watch.php?v=a.mp4"))
     }
 
     @Test

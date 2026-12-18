@@ -1,9 +1,11 @@
 package com.alo.downloader.engine.ytdlp
 
 import android.annotation.SuppressLint
+import android.annotation.TargetApi
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -54,6 +56,7 @@ class ManifestSniffer @Inject constructor(
         val allowedHosts = mutableSetOf<String>().apply { Uri.parse(pageUrl).host?.let(::add) }
         val webView = WebView(context)
         var title: String? = null
+        var rendererGone = false
         try {
             LoginWebView.configure(webView)
             with(webView.settings) {
@@ -70,6 +73,15 @@ class ManifestSniffer @Inject constructor(
                         seen += url
                     }
                     return null
+                }
+
+                // The page's renderer crashed or was killed (memory, a media decoder). Without
+                // this, Android ends the whole app along with it.
+                @TargetApi(26)
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    Log.w(TAG, "page renderer gone (crash=${detail.didCrash()}), stopping")
+                    rendererGone = true
+                    return true
                 }
 
                 // Stay on the page: ad scripts and click handlers like to navigate elsewhere.
@@ -92,8 +104,9 @@ class ManifestSniffer @Inject constructor(
             var firstSeenAt = 0L
             var iframeTried = false
             withTimeoutOrNull(timeoutMs) {
-                while (true) {
+                while (!rendererGone) {
                     delay(TICK_MS)
+                    if (rendererGone) break
                     webView.evaluateJavascript(PLAY_JS, null)
                     val now = System.currentTimeMillis()
                     if (seen.isNotEmpty()) {
@@ -115,10 +128,12 @@ class ManifestSniffer @Inject constructor(
                     }
                 }
             }
-            title = webView.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
+            if (!rendererGone) title = webView.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
         } finally {
-            webView.stopLoading()
-            webView.loadUrl("about:blank")
+            if (!rendererGone) {
+                webView.stopLoading()
+                webView.loadUrl("about:blank")
+            }
             webView.destroy()
         }
         SniffResult(seen.toList(), title).also { Log.i(TAG, "done: ${it.manifests.size} manifest(s)") }

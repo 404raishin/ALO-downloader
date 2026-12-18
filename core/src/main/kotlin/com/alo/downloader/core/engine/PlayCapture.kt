@@ -28,6 +28,17 @@ object PlayCapture {
     private val MANIFEST_PATH = Regex("""\.(m3u8|mpd)$""", RegexOption.IGNORE_CASE)
     private val MASTER_NAME = Regex("""(master|playlist|manifest|index|main)[^/]*\.(m3u8|mpd)$""", RegexOption.IGNORE_CASE)
 
+    private val DIRECT_MEDIA_PATH = Regex(
+        """\.(mp4|m4v|mov|webm|mkv|avi|flv|ts|m3u8|mpd|mp3|m4a|aac|ogg|opus|wav|flac|jpe?g|png|gif|webp)$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** A link straight to a media file: nothing to play, yt-dlp downloads it as it is. */
+    fun isDirectMedia(url: String): Boolean {
+        val path = runCatching { URI(url).rawPath }.getOrNull() ?: return false
+        return DIRECT_MEDIA_PATH.containsMatchIn(path)
+    }
+
     /** True for an http(s) URL whose path ends in .m3u8 or .mpd (query and fragment ignored). */
     fun isManifestUrl(url: String): Boolean {
         val uri = runCatching { URI(url) }.getOrNull() ?: return false
@@ -66,8 +77,8 @@ object PlayCapture {
      * already know their qualities), only video, and only when the user has not chosen a specific
      * format or a set of items.
      */
-    fun eligible(platform: Platform, audioOnly: Boolean, formatId: String?, hasItemSelection: Boolean): Boolean =
-        platform == Platform.GENERIC && !audioOnly && formatId.isNullOrBlank() && !hasItemSelection
+    fun eligible(platform: Platform, audioOnly: Boolean, formatId: String?, hasItemSelection: Boolean, url: String = ""): Boolean =
+        platform == Platform.GENERIC && !audioOnly && formatId.isNullOrBlank() && !hasItemSelection && !isDirectMedia(url)
 
     /**
      * The one line the user sees (and can copy) about what was found. No URLs, so it is safe to
