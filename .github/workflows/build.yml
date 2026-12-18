@@ -96,6 +96,26 @@ jobs:
             app/build/reports/tests/
           if-no-files-found: ignore
 
+  # No arm64 Android emulator runs on GitHub's runners. Instead, on an arm64 runner, a Termux
+  # container provides Android's libc and Chaquopy's arm64 Python 3.15 runs the arm64 APK's
+  # packages: curl_cffi must import and a fake Cloudflare check must let yt-dlp through
+  # once it poses as a browser.
+  arm64-python:
+    name: arm64 Python packages on Android libc (Termux)
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: alo-debug-${{ github.sha }}
+          path: apk
+
+      - name: Import curl_cffi and download as a browser
+        run: bash tools/arm64/run-bionic-check.sh apk/app-arm64-v8a-debug.apk
+
   instrumented:
     name: Instrumented tests (emulator)
     if: github.event_name != 'workflow_dispatch' || !inputs.release_check
