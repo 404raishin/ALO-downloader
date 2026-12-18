@@ -5,6 +5,7 @@
 # arm64-v8a. Needs an arm64 Linux machine with Docker, plus curl, unzip and python3.
 #
 # Usage: tools/arm64/run-bionic-check.sh path/to/app-arm64-v8a-debug.apk
+# Set ALO_HTTPS_URL to a small media file to also download it over HTTPS as a browser.
 set -euo pipefail
 
 apk=$(realpath "$1")
@@ -35,7 +36,8 @@ cp -r "$repo/app/src/main/python" "$work/alo"
 cp "$repo/tools/arm64/launcher.c" "$repo/tools/arm64/bionic_check.py" "$repo/testdata/alo-test-clip.mp4" "$work/"
 chmod -R a+rwX "$work"
 
-docker run --rm --security-opt seccomp:unconfined -v "$work:/work" termux/termux-docker:aarch64 bash -c '
+docker run --rm --security-opt seccomp:unconfined -v "$work:/work" -e ALO_HTTPS_URL="${ALO_HTTPS_URL:-}" \
+    termux/termux-docker:aarch64 bash -c '
     set -e
     apt-get update -q > /dev/null
     apt-get install -yq clang > /dev/null

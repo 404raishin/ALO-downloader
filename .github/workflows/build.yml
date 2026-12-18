@@ -114,6 +114,8 @@ jobs:
           path: apk
 
       - name: Import curl_cffi and download as a browser
+        env:
+          ALO_HTTPS_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/testdata/alo-test-clip.mp4
         run: bash tools/arm64/run-bionic-check.sh apk/app-arm64-v8a-debug.apk
 
   instrumented:

@@ -77,7 +77,9 @@ extended to many platforms. All code, the name and the logo are original.
   database is encrypted with a random key stored in the encrypted vault
 
 ### Engine updates
-- One-tap update of **yt-dlp** (stable or nightly channel) through youtubedl-android
+- One-tap update of **yt-dlp** (stable or nightly channel): the official zipapp is downloaded
+  from yt-dlp's GitHub release, its SHA-256 is verified and the embedded Python imports it ahead
+  of the bundled copy (a copy that does not import is dropped)
 - One-tap update of **gallery-dl**: the newest wheel is downloaded from PyPI, its SHA-256 is
   verified and the embedded Python loads it ahead of the bundled copy (can be reverted)
 - Optional weekly automatic update on Wi-Fi (the first check runs 15 minutes after the
@@ -183,13 +185,15 @@ core/   pure Kotlin, no Android: models, EngineRouter, FallbackRunner, ErrorClas
 app/    Android app (MVVM + Hilt + Room + DataStore + Coroutines/Flow + WorkManager)
   data/        Room (tasks, files, templates), DataStore settings, encrypted cookie vault
   download/    DownloadManager (API), DownloadExecutor (queue), worker, notifications, storage
-  engine/      yt-dlp (youtubedl-android) and gallery-dl (Chaquopy) engines, EngineRegistry
+  engine/      yt-dlp and gallery-dl engines, both in Chaquopy's Python; ffmpeg, aria2c and
+               QuickJS come from youtubedl-android; EngineRegistry
   telegram/    TDLib session, Telegram engine and repository
   update/      engine updater and weekly worker
   share/       share-sheet / clipboard entry point
   shortcut/    Quick Settings tile and home screen widget
   ui/          Jetpack Compose screens (home, library, viewer, settings, accounts, …)
   src/main/python/alo_gallerydl.py   bridge between Kotlin and gallery-dl
+  src/main/python/alo_ytdlp.py       bridge between Kotlin and yt-dlp (runs, progress, cancel, updates)
 ```
 
 ---
@@ -321,8 +325,9 @@ They are not being fixed for now.
 ### Known issues
 - **Not yet verified on a physical phone with a home or mobile connection.** YouTube,
   Reddit and TikTok could only be tested from GitHub's data centre, which those sites block.
-- APKs are large because they embed two Python runtimes (youtubedl-android's and
-  Chaquopy's), FFmpeg, aria2c and TDLib.
+- APKs are large because they embed Python 3.15 (Chaquopy), FFmpeg, aria2c, curl_cffi and
+  TDLib. youtubedl-android's own Python archive is still packaged; ALO only takes the shared
+  libraries of FFmpeg and aria2c and the CA bundle from it.
 - Google sign-in (YouTube) usually refuses embedded browsers; use cookies.txt import.
 - Android's WebView does not expose cookie expiry dates, so captured cookies get a 180-day
   lifetime; real expiry is detected when a site rejects them (*Login expired*).
@@ -330,9 +335,11 @@ They are not being fixed for now.
   queues may be paused by the system and resume later.
 - Instagram and X change their APIs often. ALO now updates the engines by itself when a
   download fails (see *Engine updates*); a manual update is in Settings → Download engines.
-- Some yt-dlp extractors (TikTok, Reddit, Vimeo) prefer browser impersonation through
-  `curl_cffi`, which youtubedl-android does not ship, so they warn about it and may fail more
-  often than desktop yt-dlp.
+- Browser impersonation (`curl_cffi`) is bundled in the arm64 APKs only. When a site blocks
+  the download as a non-browser client (a Cloudflare or other anti-bot 403, or yt-dlp finding
+  no impersonate target), ALO retries once with `--impersonate chrome`. CI checks this with
+  the arm64 APK's packages on Android's libc in a Termux container; it is not yet verified on
+  a phone.
 - Prebuilt binaries inside youtubedl-android, Chaquopy and TDLib may need extra work to
   satisfy F-Droid's reproducible-build policy.
 - On Android 12 and older the in-app language switch relies on AppCompat's stored locale

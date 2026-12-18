@@ -132,10 +132,16 @@
   only libraries the APK or Android provides. No arm64 emulator runs in CI, so curl_cffi is
   never imported for real there.
 - The instrumented job prints the engines' logcat lines after the tests.
+- `arm64-python` job (GitHub arm64 runner): `tools/arm64/run-bionic-check.sh` runs the arm64
+  debug APK's Python packages with Chaquopy's Python 3.15 for arm64-v8a inside a Termux
+  container (Android's libc, no emulator). Through `alo_ytdlp.py` it checks that curl_cffi
+  imports, yt-dlp lists Chrome targets, a fake Cloudflare challenge blocks a plain download
+  but not one with ALO's retry options, and an HTTPS download as Chrome works.
 ### Files
 `app/src/main/python/alo_ytdlp.py`, `alo_streams.py`, `alo_gallerydl.py`;
 `app/src/main/java/com/alo/downloader/engine/python/EmbeddedPython.kt`;
 `engine/ytdlp/{YtDlpRuntime,YtDlpEngine,MediaInfoFetcher,NativeTools}.kt`;
 `update/EngineUpdater.kt`; `ui/settings/DiagnosticsScreen.kt`;
 `core/.../engine/{Impersonation,YtDlpArgs,YtDlpOutput}.kt`; `core/.../update/GitHubRelease.kt`;
-`app/build.gradle.kts`; `.github/workflows/build.yml`; `tools/check_apk_python.py`; strings.
+`app/build.gradle.kts`; `.github/workflows/build.yml`; `tools/check_apk_python.py`;
+`tools/arm64/{run-bionic-check.sh,launcher.c,bionic_check.py}`; README; strings.

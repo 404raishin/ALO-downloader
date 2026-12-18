@@ -4,7 +4,8 @@ Started by run-bionic-check.sh inside a Termux container on an arm64 machine, wi
 Chaquopy's Python 3.15 for arm64-v8a and the packages unpacked from the APK. Checks that
 curl_cffi imports, that yt-dlp lists its browser targets as available, and that a download
 a fake Cloudflare check blocks succeeds when retried with the options ALO adds
-(core Impersonation.retryArgs).
+(core Impersonation.retryArgs). With ALO_HTTPS_URL set, it also downloads that file over
+HTTPS posing as a browser.
 """
 
 import http.server
@@ -77,6 +78,13 @@ def main():
     print("as a browser: exit %d, files %s\n%s" % (code, files, err.strip()))
     assert code == 0 and files, "the download posing as a browser failed"
     server.shutdown()
+
+    # HTTPS through curl_cffi: its TLS stack and certifi's CA bundle on Android's libc.
+    https_url = os.environ.get("ALO_HTTPS_URL")
+    if https_url:
+        code, err, files = download(https_url, ["--impersonate", "chrome"])
+        print("HTTPS as a browser: exit %d, files %s\n%s" % (code, files, err.strip()))
+        assert code == 0 and files, "the HTTPS download posing as a browser failed"
     print("OK: browser impersonation works with the arm64 APK's packages")
 
 
