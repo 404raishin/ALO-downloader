@@ -5,6 +5,10 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.1.0-beta.11 (released 2026-12-18)
+
 ### Cookies: log in to any website
 
 - What: Settings → Accounts and cookies has a new "Other websites" section. "Log in to any website" asks for a website address and opens it in the built-in browser, now with an address bar. Save keeps the cookies of the pages visited on that site only (same registrable site, e.g. `example.com`, `www.example.com`, `m.example.com`; `example.com.my` and `bbc.co.uk` style addresses are handled). The cookies are stored in the slot of the platform their domain belongs to, or *Other* for unknown sites, so downloads from that site use them automatically. Each saved site is listed with Log in and Clear. Typing a platform that already has a login (e.g. `instagram.com`, `t.me`) opens that platform's own login. The fixed platform entries stay as shortcuts. The Google sign-in guard now also works for any website.
