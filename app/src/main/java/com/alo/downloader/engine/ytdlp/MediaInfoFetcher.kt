@@ -12,13 +12,9 @@ import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.router.PlatformResolver
 import com.alo.downloader.data.cookie.CookieRepository
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLException
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
@@ -40,27 +36,16 @@ class MediaInfoFetcher @Inject constructor(
                 MediaInfoException(DownloadError(FailureReason.ENGINE_UNAVAILABLE, runtime.initError.orEmpty(), EngineType.YT_DLP)),
             )
         }
-        val id = "info-" + UUID.randomUUID()
-        val dir = File(context.cacheDir, id)
+        val dir = File(context.cacheDir, "info-" + UUID.randomUUID())
         val platform = PlatformResolver.resolve(url)
         val cookieFile = cookies.writeCookieFile(platform, dir)
         try {
             val fast = if (platform == Platform.YOUTUBE) YtDlpArgs.fastYoutubeArgs(options, cookieFile != null) else null
-            // yt-dlp exits non-zero (an exception here) when the JS-free clients fail; then use the defaults.
-            val quick = fast?.let {
-                try {
-                    query(url, options, cookieFile, it, "$id-fast")
-                } catch (e: YoutubeDLException) {
-                    null
-                }
-            }
-            quick?.takeIf { it.isSuccess } ?: query(url, options, cookieFile, emptyList(), id)
+            // When the JS-free clients fail (non-zero exit or no usable JSON), use the defaults.
+            val quick = fast?.let { query(url, options, cookieFile, it) }?.getOrNull()
+            quick?.let { Result.success(it) } ?: query(url, options, cookieFile, emptyList())
         } catch (e: CancellationException) {
-            YoutubeDL.getInstance().destroyProcessById("$id-fast")
-            YoutubeDL.getInstance().destroyProcessById(id)
             throw e
-        } catch (e: YoutubeDLException) {
-            Result.failure(MediaInfoException(ErrorClassifier.toError(e.message.orEmpty(), EngineType.YT_DLP, cookieFile != null)))
         } catch (e: Exception) {
             Result.failure(MediaInfoException(DownloadError(FailureReason.UNKNOWN, e.message ?: e.toString(), EngineType.YT_DLP)))
         } finally {
@@ -68,10 +53,17 @@ class MediaInfoFetcher @Inject constructor(
         }
     }
 
-    private suspend fun query(url: String, options: DownloadOptions, cookieFile: File?, extraArgs: List<String>, id: String): Result<MediaInfo> {
-        val request = YoutubeDLRequest(url).addCommands(YtDlpArgs.infoArgs(options, cookieFile) + extraArgs).withCacheDir(runtime)
-        val response = runInterruptible { YoutubeDL.getInstance().execute(request, id, false, null) }
-        return MediaInfoParser.parse(response.out)?.let { Result.success(it) }
-            ?: Result.failure(MediaInfoException(ErrorClassifier.toError(response.err, EngineType.YT_DLP, cookieFile != null)))
+    private suspend fun query(url: String, options: DownloadOptions, cookieFile: File?, extraArgs: List<String>): Result<MediaInfo> {
+        val response = runtime.execute(YtDlpArgs.infoArgs(options, cookieFile) + extraArgs + url, collectOut = true)
+        val info = if (response.exitCode == 0) MediaInfoParser.parse(response.out) else null
+        return info?.let { Result.success(it) } ?: Result.failure(
+            MediaInfoException(
+                if (response.canceled) {
+                    DownloadError(FailureReason.CANCELED, "Canceled", EngineType.YT_DLP)
+                } else {
+                    ErrorClassifier.toError(response.err.ifBlank { "yt-dlp exited with code ${response.exitCode}" }, EngineType.YT_DLP, cookieFile != null)
+                },
+            ),
+        )
     }
 }

@@ -3,6 +3,8 @@ package com.alo.downloader
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alo.downloader.core.engine.EngineResult
 import com.alo.downloader.core.engine.FallbackRunner
+import com.alo.downloader.core.engine.YtDlpArgs
+import com.alo.downloader.core.media.MediaInfoParser
 import com.alo.downloader.core.model.AudioFormat
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
@@ -10,15 +12,23 @@ import com.alo.downloader.engine.gallerydl.GalleryDlEngine
 import com.alo.downloader.engine.gallerydl.GalleryDlRuntime
 import com.alo.downloader.engine.ytdlp.YtDlpEngine
 import com.alo.downloader.engine.ytdlp.YtDlpRuntime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
-/** Runs the real engines (bundled Python, yt-dlp, ffmpeg, gallery-dl) on the device. */
+/** Runs the real engines (Chaquopy Python with yt-dlp and gallery-dl, ffmpeg, aria2c, QuickJS) on the device. */
 @RunWith(AndroidJUnit4::class)
 class EngineInstrumentedTest {
     private val ytRuntime = YtDlpRuntime(Fixtures.context)
@@ -39,7 +49,7 @@ class EngineInstrumentedTest {
         assertTrue(version, version!!.matches(Regex("""\d{4}\.\d{2}\.\d{2}.*""")))
     }
 
-    /** Regression: starting Chaquopy must not break yt-dlp's separate Python process. */
+    /** Both engines share the one embedded Python; gallery-dl starting first must not matter. */
     @Test
     fun ytDlpStillWorksAfterGalleryDlStarted() = runBlocking {
         assertNotNull(gdlRuntime.version())
@@ -72,6 +82,99 @@ class EngineInstrumentedTest {
         val options = Fixtures.quietOptions().copy(audioOnly = true, audioFormat = AudioFormat.MP3)
         val result = ytDlp.download(Fixtures.job(Fixtures.clipUrl, options)) { }.success()
         assertTrue(result.files.joinToString { it.name }, result.files.any { it.name.endsWith(".mp3") })
+    }
+
+    /** YouTube needs the EJS challenge scripts and a working QuickJS binary. */
+    @Test
+    fun ytDlpHasYoutubeChallengeSolver() = runBlocking {
+        assertTrue("init failed: ${ytRuntime.initError}", ytRuntime.ensureReady())
+        assertEquals(null, ytRuntime.selfCheck())
+    }
+
+    @Test
+    fun ytDlpReadsMediaInfo() = runBlocking {
+        assertTrue(ytRuntime.ensureReady())
+        val response = ytRuntime.execute(YtDlpArgs.infoArgs(Fixtures.quietOptions()) + Fixtures.clipUrl, collectOut = true)
+        assertEquals(response.err, 0, response.exitCode)
+        val info = MediaInfoParser.parse(response.out)
+        assertNotNull(response.out, info)
+        assertEquals("alo-test-clip", info!!.title)
+    }
+
+    @Test
+    fun ytDlpReportsBadOptions() = runBlocking {
+        assertTrue(ytRuntime.ensureReady())
+        val response = ytRuntime.execute(listOf("--alo-invalid-flag", Fixtures.clipUrl))
+        assertEquals(2, response.exitCode)
+        assertTrue(response.err, "no such option" in response.err)
+    }
+
+    /** Downloads run at the same time on different threads; each keeps its own output. */
+    @Test
+    fun ytDlpRunsDownloadsInParallel() = runBlocking {
+        val jobs = List(3) { Fixtures.job(Fixtures.clipUrl) }
+        val lines = jobs.map { java.util.Collections.synchronizedList(mutableListOf<String>()) }
+        val results = jobs.mapIndexed { i, job ->
+            async(Dispatchers.IO) { ytDlp.download(job) { p -> p.line?.let(lines[i]::add) } }
+        }.awaitAll()
+        results.forEachIndexed { i, result ->
+            assertEquals(1, result.success().files.size)
+            // Every destination line printed for this job names this job's own directory.
+            val destinations = lines[i].filter { "Destination:" in it }
+            assertTrue(lines[i].joinToString("\n"), destinations.isNotEmpty())
+            assertTrue(destinations.joinToString("\n"), destinations.all { jobs[i].workDir.absolutePath in it })
+        }
+    }
+
+    @Test
+    fun ytDlpCancelStopsDownload() = runBlocking {
+        val job = Fixtures.job(Fixtures.clipUrl, Fixtures.quietOptions().copy(rateLimit = "1K"))
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val start = System.currentTimeMillis()
+        launch(Dispatchers.Default) {
+            withTimeout(120_000) { started.await() }
+            ytDlp.cancel(job.taskId)
+        }
+        val result = withTimeout(120_000) {
+            ytDlp.download(job) { p -> if (p.line?.startsWith("[download]") == true) started.complete(Unit) }
+        }
+        assertTrue(result.toString(), result is EngineResult.Failure)
+        assertEquals(FailureReason.CANCELED, (result as EngineResult.Failure).error.reason)
+        // The 14 KiB clip takes ~14 s at 1 KiB/s; cancelling must not wait for it.
+        assertTrue("took ${System.currentTimeMillis() - start} ms", System.currentTimeMillis() - start < 12_000)
+    }
+
+    /** In-app updates: the newest zipapp in the update directory wins; a broken one is dropped. */
+    @Test
+    fun ytDlpLoadsUpdatesAndFallsBack() = runBlocking {
+        assertTrue(ytRuntime.ensureReady())
+        val bundled = ytRuntime.version()
+        val dir = ytRuntime.updateDir
+        val fake = File(dir, "yt-dlp-2099.01.01.zip")
+        try {
+            ZipOutputStream(fake.outputStream()).use { zip ->
+                fun put(name: String, text: String) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(text.toByteArray())
+                    zip.closeEntry()
+                }
+                put("yt_dlp/__init__.py", "class YoutubeDL:\n    pass\n\ndef main(argv=None):\n    raise SystemExit(0)\n")
+                put("yt_dlp/utils.py", "class Popen:\n    pass\n\nclass DownloadCancelled(Exception):\n    pass\n")
+                put("yt_dlp/version.py", "__version__ = '2099.01.01'\n")
+            }
+            assertEquals("2099.01.01", ytRuntime.version())
+            assertEquals(fake.absolutePath, ytRuntime.loadedFrom())
+
+            val broken = File(dir, "yt-dlp-2099.02.02.zip")
+            broken.writeText("#!/usr/bin/env python3\nnot a zip")
+            broken.setLastModified(fake.lastModified() + 10_000)
+            assertEquals("2099.01.01", ytRuntime.version())
+            assertFalse("broken update was kept", broken.exists())
+        } finally {
+            dir.listFiles()?.forEach { it.delete() }
+        }
+        assertEquals(bundled, ytRuntime.version())
+        assertEquals("bundled", ytRuntime.loadedFrom())
     }
 
     @Test

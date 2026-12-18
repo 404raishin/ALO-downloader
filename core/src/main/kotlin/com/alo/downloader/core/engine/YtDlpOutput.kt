@@ -16,6 +16,8 @@ enum class EngineStage {
 object YtDlpOutput {
     private val PERCENT = Regex("""^\[download]\s+(\d+(?:\.\d+)?)%""")
     private val TAG = Regex("""^\[([A-Za-z0-9_:+-]+)]""")
+    private val ETA = Regex("""\bETA\s+(?:(\d+):)?(\d+):(\d{2})\b""")
+    private val SPEED_UNITS = listOf("B", "KiB", "MiB", "GiB", "TiB")
     private val POST_PROCESSORS = setOf(
         "ExtractAudio", "EmbedThumbnail", "EmbedSubtitle", "Metadata", "ThumbnailsConvertor",
         "SubtitlesConvertor", "VideoConvertor", "VideoRemuxer", "FixupM3u8", "FixupM4a",
@@ -23,13 +25,28 @@ object YtDlpOutput {
         "ModifyChapters", "SplitChapters", "MoveFiles", "Exec",
     )
 
-    /**
-     * Download percentage of a `[download]` line. youtubedl-android only reports one when the
-     * line also has an `ETA mm:ss`, so lines with `ETA Unknown` (common for fragmented
-     * YouTube formats) would otherwise leave the bar indeterminate.
-     */
+    /** Download percentage of a `[download]` line, also when its ETA is `Unknown`. */
     fun percent(line: String): Float? =
         PERCENT.find(line.trim())?.groupValues?.get(1)?.toFloatOrNull()?.coerceIn(0f, 100f)
+
+    /** Seconds left from a `[download] … ETA mm:ss` or `ETA h:mm:ss` line; null for `ETA Unknown`. */
+    fun etaSeconds(line: String): Long? {
+        if (!line.trimStart().startsWith("[download]")) return null
+        val m = ETA.find(line) ?: return null
+        val (h, min, s) = m.destructured
+        return (h.toLongOrNull() ?: 0) * 3600 + min.toLong() * 60 + s.toLong()
+    }
+
+    /** Bytes per second as yt-dlp prints it, e.g. "1.50MiB/s". */
+    fun formatSpeed(bytesPerSecond: Double): String {
+        var value = bytesPerSecond.coerceAtLeast(0.0)
+        var unit = 0
+        while (value >= 1024 && unit < SPEED_UNITS.lastIndex) {
+            value /= 1024
+            unit++
+        }
+        return String.format(java.util.Locale.ROOT, "%.2f%s/s", value, SPEED_UNITS[unit])
+    }
 
     fun stage(line: String): EngineStage? {
         val text = line.trim()

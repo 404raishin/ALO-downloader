@@ -104,6 +104,15 @@ chaquopy {
             install("gallery-dl==1.32.22")
             // SOCKS proxy support for gallery-dl's requests session.
             install("PySocks==1.7.1")
+            // yt-dlp runs in this Python too (alo_ytdlp.py). Its [default] extra is not used
+            // because brotli, pycryptodomex and websockets need native Android wheels; yt-dlp
+            // works without them. The pure-Python parts of [default] are listed here; requests,
+            // urllib3 and certifi already come with gallery-dl.
+            install("yt-dlp==2026.12.12")
+            // YouTube's JS challenge solver scripts, run in QuickJS.
+            install("yt-dlp-ejs==0.9.0")
+            // Embeds thumbnails into m4a/mp3/opus files.
+            install("mutagen==1.48.1")
         }
     }
 }
