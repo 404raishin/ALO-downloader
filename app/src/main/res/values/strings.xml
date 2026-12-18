@@ -333,4 +333,13 @@
     <string name="login_try_other_way">Try another way</string>
     <string name="login_problem_google">Google doesn\'t allow \"Sign in with Google\" inside apps, so it can\'t work here. Log in to %1$s with your username or email and password instead. If your %1$s account only uses Google, set a password first: on %1$s\'s login page tap \"Forgot password?\" and enter your Gmail address. You can also log in on a computer, export cookies.txt and import it under Accounts.</string>
     <string name="login_problem_import_hint">If it still won\'t load, log in with a browser on a computer, export cookies.txt and import it under Accounts.</string>
+    <string name="accounts_other_sites">Other websites</string>
+    <string name="site_login">Log in to any website</string>
+    <string name="site_login_summary">Type a website address, log in there, and ALO keeps that site\'s cookies for downloads from it.</string>
+    <string name="site_address">Website address</string>
+    <string name="site_address_invalid">Enter a website address, like example.com</string>
+    <string name="site_open">Open</string>
+    <string name="site_cookies">%1$d cookies, saved %2$s</string>
+    <string name="site_login_saved">Saved %1$d cookies for %2$s</string>
+    <string name="site_login_nothing">No cookies found for %1$s. Log in first, then tap Save.</string>
 </resources>

@@ -44,6 +44,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
 import com.alo.downloader.core.login.LoginPageRules
 import com.alo.downloader.core.login.LoginProblem
+import com.alo.downloader.core.login.SiteAddress
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import com.alo.downloader.core.model.Platform
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -55,11 +61,29 @@ import androidx.compose.foundation.layout.width
 /**
  * Built-in browser for logging in to a platform. Once the platform's session cookie shows
  * up, the cookies are copied into the encrypted vault and used for downloads.
+ *
+ * With [startUrl] it logs in to any website the user typed instead: it shows an address bar,
+ * and Save keeps the cookies of the pages visited on that site.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsViewModel = hiltViewModel()) {
+fun WebLoginScreen(
+    platform: Platform,
+    onDone: () -> Unit,
+    startUrl: String? = null,
+    viewModel: AccountsViewModel = hiltViewModel(),
+) {
     val context = LocalContext.current
+    val siteMode = startUrl != null
+    val startHost = startUrl?.let(SiteAddress::hostOf).orEmpty()
+    val site = SiteAddress.siteOf(startHost)
+    val label = if (siteMode) site else platform.displayName
+    val homeUrl = startUrl ?: platform.loginUrl ?: "about:blank"
+    // Google refuses sign-in inside apps on every site but its own.
+    val guardDomains = if (siteMode) listOf(site) else platform.domains
+    // Hosts of this site visited while logging in; Save keeps their cookies.
+    val visitedHosts = remember { mutableSetOf<String>().apply { if (startHost.isNotEmpty()) add(startHost) } }
+    var address by remember { mutableStateOf(startUrl.orEmpty()) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
     var detected by remember { mutableStateOf(false) }
@@ -80,12 +104,25 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
             // The other way: the WebView's own user agent and the site's home page,
             // which shows the login form when signed out.
             LoginWebView.useStockUserAgent(wv)
-            wv.loadUrl("https://www.${platform.domains.first()}/")
+            wv.loadUrl(if (siteMode) homeUrl else "https://www.${platform.domains.first()}/")
         }
         Unit
     }
 
-    val save = {
+    val save = if (siteMode) {
+        {
+            viewModel.captureSite(visitedHosts.toList()) { count ->
+                Toast.makeText(
+                    context,
+                    if (count > 0) context.getString(R.string.site_login_saved, count, site)
+                    else context.getString(R.string.site_login_nothing, site),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                onDone()
+            }
+        }
+    } else {
+        {
         viewModel.capture(platform) { loggedIn ->
             Toast.makeText(
                 context,
@@ -93,6 +130,7 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
                 Toast.LENGTH_SHORT,
             ).show()
             onDone()
+        }
         }
     }
 
@@ -104,7 +142,7 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.action_login_platform, platform.displayName)) },
+                title = { Text(stringResource(R.string.action_login_platform, label)) },
                 navigationIcon = {
                     IconButton(onClick = onDone) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
                 },
@@ -116,18 +154,25 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            if (siteMode) {
+                AddressBar(
+                    address = address,
+                    onAddressChange = { address = it },
+                    onGo = { SiteAddress.normalize(address)?.let { url -> webView?.loadUrl(url) } },
+                )
+            }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (platform == Platform.INSTAGRAM) InstagramWarning(Modifier.padding(12.dp))
             problem?.let { (kind, detail) ->
                 LoginProblemCard(
                     text = when (kind) {
-                        LoginProblem.RATE_LIMITED -> stringResource(R.string.login_problem_rate_limited, platform.displayName)
-                        LoginProblem.BLOCKED -> stringResource(R.string.login_problem_blocked, platform.displayName, detail.toIntOrNull() ?: 0)
-                        LoginProblem.SERVER_ERROR -> stringResource(R.string.login_problem_server, platform.displayName, detail.toIntOrNull() ?: 0)
-                        LoginProblem.HTTP_ERROR -> stringResource(R.string.login_problem_http, platform.displayName, detail.toIntOrNull() ?: 0)
+                        LoginProblem.RATE_LIMITED -> stringResource(R.string.login_problem_rate_limited, label)
+                        LoginProblem.BLOCKED -> stringResource(R.string.login_problem_blocked, label, detail.toIntOrNull() ?: 0)
+                        LoginProblem.SERVER_ERROR -> stringResource(R.string.login_problem_server, label, detail.toIntOrNull() ?: 0)
+                        LoginProblem.HTTP_ERROR -> stringResource(R.string.login_problem_http, label, detail.toIntOrNull() ?: 0)
                         LoginProblem.NETWORK -> stringResource(R.string.login_problem_network, detail)
                         LoginProblem.BLANK -> stringResource(R.string.login_problem_blank)
-                        LoginProblem.GOOGLE_SIGN_IN -> stringResource(R.string.login_problem_google, platform.displayName)
+                        LoginProblem.GOOGLE_SIGN_IN -> stringResource(R.string.login_problem_google, label)
                     },
                     showImportHint = triedOtherWay,
                     onReload = { problem = null; problemUrl = null; webView?.reload() },
@@ -160,18 +205,22 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
                         }
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                if (url != null && LoginPageRules.isGoogleSignInFromOtherSite(url, platform.domains)) {
+                                if (url != null && LoginPageRules.isGoogleSignInFromOtherSite(url, guardDomains)) {
                                     // "Sign in with Google" on X and others: Google refuses
                                     // sign-in inside an app's browser and the page stays blank.
                                     // Go back to the site's own form and say why.
-                                    Log.w(TAG, "Google sign-in refused in WebView, back to ${platform.displayName} login")
+                                    Log.w(TAG, "Google sign-in refused in WebView, back to $label login")
                                     view?.stopLoading()
-                                    if (view?.canGoBack() == true) view.goBack() else view?.loadUrl(platform.loginUrl ?: "about:blank")
+                                    if (view?.canGoBack() == true) view.goBack() else view?.loadUrl(homeUrl)
                                     problem = LoginProblem.GOOGLE_SIGN_IN to ""
-                                    problemUrl = platform.loginUrl
+                                    problemUrl = homeUrl
                                     return
                                 }
                                 loading = true
+                                if (siteMode && url != null) {
+                                    address = url
+                                    SiteAddress.hostOf(url)?.takeIf { SiteAddress.sameSite(it, site) }?.let(visitedHosts::add)
+                                }
                                 // The Google note stays until Reload: going back to the
                                 // site's form must not hide the reason it came back.
                                 if ((url == null || url != problemUrl) && problem?.first != LoginProblem.GOOGLE_SIGN_IN) {
@@ -233,7 +282,7 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
                                 return true
                             }
                         }
-                        loadUrl(platform.loginUrl ?: "about:blank")
+                        loadUrl(homeUrl)
                         webView = this
                     }
                 },
@@ -253,6 +302,22 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun AddressBar(address: String, onAddressChange: (String) -> Unit, onGo: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        OutlinedTextField(
+            value = address,
+            onValueChange = onAddressChange,
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { onGo() }),
+        )
+        TextButton(onClick = onGo) { Text(stringResource(R.string.site_open)) }
     }
 }
 

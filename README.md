@@ -199,6 +199,15 @@ streams, and so on. ALO uses *your* session cookies to fetch them.
    *“Logged in. Tap to save and close”*. Tap **Save** at any time to store the cookies.
 3. Retry the download.
 
+**Any other website.** Settings → **Accounts and cookies** → **Other websites** →
+**Log in to any website**, type the site's address (e.g. `example.com`) and log in there.
+The built-in browser has an address bar. Tap **Save** when you are logged in: ALO keeps the
+cookies of the pages you visited on that site (only that site, e.g. `example.com` and
+`www.example.com`) and uses them when you download from it. Each saved site is listed under
+*Other websites* with **Log in** and **Clear**. Typing the address of a platform in the list
+above (e.g. `instagram.com`) opens that platform's own login instead. "Sign in with Google"
+still can't work inside the app, so use the site's own email and password.
+
 **Option B – import cookies**
 1. On a computer, log in to the site and export its cookies with a browser extension, either
    in **Netscape** format (`cookies.txt`, e.g. *Get cookies.txt LOCALLY*) or as **JSON**
