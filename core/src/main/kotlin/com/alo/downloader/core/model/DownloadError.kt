@@ -11,6 +11,8 @@ enum class FailureReason(
     COOKIE_EXPIRED(95, needsLogin = true),
     PRIVATE_CONTENT(90, needsLogin = true),
     RATE_LIMITED(80),
+    /** The site refused a non-browser client (TLS fingerprint check or anti-bot challenge). */
+    SITE_BLOCKED(75),
     GEO_BLOCKED(70),
     NOT_FOUND(60),
     STORAGE(55),

@@ -5,7 +5,12 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
-Nothing yet.
+### Errors: sites that block non-browser downloads are no longer called "private"
+
+- What: when yt-dlp warns "The extractor is attempting impersonation, but no impersonate target is available" and the download then fails (usually HTTP 403), or when the error names a Cloudflare anti-bot challenge, ALO now shows a new reason, "Site blocked the download", with a hint that this site only answers real browsers and that logging in won't help. Before, the 403 was labelled "Private or restricted content" with a "log in" hint. Warning lines are also no longer picked as the error message or used for classifying, so the card shows the real `ERROR:` line. Engine self-updates are not triggered for this reason, since an update can't fix it.
+- Why: Ryan's beta.11 screenshot showed a public video page failing this way with a misleading "log in" hint. The real cause is that the site checks whether the client looks like a browser (yt-dlp calls this impersonation), and ALO's yt-dlp has no impersonation backend.
+- Files: `core/src/main/kotlin/com/alo/downloader/core/model/DownloadError.kt` (new `FailureReason.SITE_BLOCKED`), `core/src/main/kotlin/com/alo/downloader/core/engine/ErrorClassifier.kt`, `core/src/main/kotlin/com/alo/downloader/core/update/SelfUpdatePolicy.kt`, `core/src/test/kotlin/com/alo/downloader/core/engine/ErrorClassifierTest.kt` (4 new tests), `app/src/main/java/com/alo/downloader/ui/common/Labels.kt`, `app/src/main/res/values/strings.xml`, `app/src/main/res/values-zh-rCN/strings.xml`.
+- Not done yet: real impersonation. yt-dlp needs the `curl_cffi` package for it, which is only published for Android on 64-bit ARM with Python 3.13 or newer, while ALO's yt-dlp runs on the Python bundled by youtubedl-android. Supporting it means running yt-dlp under ALO's own Python (Chaquopy) on 3.13 for arm64 phones.
 
 ## v0.1.0-beta.11 (released 2026-12-18)
 

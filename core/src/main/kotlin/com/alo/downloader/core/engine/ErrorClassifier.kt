@@ -36,6 +36,12 @@ object ErrorClassifier {
             rx("""\[twitter\]\[error\] '(Unavailable|Nsfw\w*|Protected)'"""),
             rx("""tweet unavailable \('(Nsfw\w*|Protected)'\)"""),
         ),
+        // Checked before PRIVATE_CONTENT: these sites answer "403 Forbidden" to clients that
+        // don't look like a browser, which is not about the content being private.
+        FailureReason.SITE_BLOCKED to listOf(
+            rx("""anti-bot challenge"""), rx("""cloudflare"""), rx("""--impersonate"""),
+            rx("""captcha"""), rx("""just a moment\.\.\."""),
+        ),
         FailureReason.PRIVATE_CONTENT to listOf(
             rx("""private (video|account|profile|post|channel|playlist)"""), rx("""this (video|account|post) is private"""),
             rx("""\b403\b"""), rx("""forbidden"""), rx("""CHANNEL_PRIVATE"""), rx("""CHAT_ACCESS_REQUIRED"""),
@@ -85,12 +91,30 @@ object ErrorClassifier {
      */
     fun classify(output: String, hasCookies: Boolean = false): FailureReason {
         // Look at error lines first, they carry the real cause; fall back to everything.
+        // Warnings are left out: yt-dlp's warnings often say "if you encounter errors".
         val errorLines = output.lineSequence()
-            .filter { it.contains("error", ignoreCase = true) || it.contains("exception", ignoreCase = true) }
+            .filter { !isWarning(it) && (it.contains("error", ignoreCase = true) || it.contains("exception", ignoreCase = true)) }
             .joinToString("\n")
-        val reason = match(errorLines) ?: match(output) ?: FailureReason.UNKNOWN
+        var reason = match(errorLines) ?: match(output) ?: FailureReason.UNKNOWN
+        // yt-dlp warns when a site wants a browser-like client and none is bundled; the
+        // failure that follows (usually HTTP 403) comes from that, not from the content.
+        if (reason in blockedLooksLike && needsImpersonation(output)) reason = FailureReason.SITE_BLOCKED
         return if (reason == FailureReason.LOGIN_REQUIRED && hasCookies) FailureReason.COOKIE_EXPIRED else reason
     }
+
+    private val blockedLooksLike = setOf(
+        FailureReason.PRIVATE_CONTENT, FailureReason.NETWORK, FailureReason.NO_MEDIA,
+        FailureReason.UNSUPPORTED_URL, FailureReason.UNKNOWN,
+    )
+
+    private val impersonationMissing = listOf(
+        rx("""no impersonate target is available"""), rx("""impersonate target .* is not available"""),
+    )
+
+    /** True when yt-dlp said the site needs impersonation and this build can't do it. */
+    fun needsImpersonation(output: String): Boolean = impersonationMissing.any { it.containsMatchIn(output) }
+
+    private fun isWarning(line: String) = line.trimStart().startsWith("WARNING", ignoreCase = true)
 
     private fun match(text: String): FailureReason? {
         if (text.isBlank()) return null
@@ -103,7 +127,7 @@ object ErrorClassifier {
 
     fun summarize(output: String, maxLength: Int = 400): String {
         val lines = output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        val errors = lines.filter { it.contains("error", ignoreCase = true) }
+        val errors = lines.filter { !isWarning(it) && it.contains("error", ignoreCase = true) }
         val picked = (errors.ifEmpty { lines }).takeLast(3).joinToString("\n")
         return if (picked.length > maxLength) picked.take(maxLength) + "…" else picked
     }

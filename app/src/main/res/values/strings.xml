@@ -342,4 +342,6 @@
     <string name="site_cookies">%1$d cookies, saved %2$s</string>
     <string name="site_login_saved">Saved %1$d cookies for %2$s</string>
     <string name="site_login_nothing">No cookies found for %1$s. Log in first, then tap Save.</string>
+    <string name="error_site_blocked">Site blocked the download</string>
+    <string name="hint_site_blocked">This site only answers real browsers, and ALO\'s downloader can\'t pretend to be one yet. It isn\'t about logging in.</string>
 </resources>
