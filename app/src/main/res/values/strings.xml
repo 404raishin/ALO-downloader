@@ -335,7 +335,7 @@
     <string name="login_problem_import_hint">If it still won\'t load, log in with a browser on a computer, export cookies.txt and import it under Accounts.</string>
     <string name="accounts_other_sites">Other websites</string>
     <string name="site_login">Log in to any website</string>
-    <string name="site_login_summary">Type a website address, log in there, and ALO keeps that site's cookies for downloads from it.</string>
+    <string name="site_login_summary">Type a website address, log in there, and ALO keeps that site\'s cookies for downloads from it.</string>
     <string name="site_address">Website address</string>
     <string name="site_address_invalid">Enter a website address, like example.com</string>
     <string name="site_open">Open</string>
