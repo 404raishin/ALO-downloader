@@ -42,7 +42,7 @@ class AccountsViewModel @Inject constructor(
                 val text = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 } ?: error("Cannot read file")
-                cookies.importCookiesTxt(text).also { require(it.total > 0) { "No cookies found in file" } }
+                cookies.importCookies(text).also { require(it.total > 0) { "No cookies found in file" } }
             }
             onDone(result)
         }

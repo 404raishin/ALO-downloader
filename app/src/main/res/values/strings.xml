@@ -219,9 +219,9 @@
     <string name="account_connected">Connected via %1$s · %2$s</string>
     <string name="account_cookies_only">%1$d cookies, not logged in</string>
     <string name="source_web_login">web login</string>
-    <string name="source_import">cookies.txt</string>
-    <string name="cookies_import">Import cookies.txt</string>
-    <string name="cookies_import_summary">Netscape format, e.g. exported by a browser extension</string>
+    <string name="source_import">Imported file</string>
+    <string name="cookies_import">Import cookies</string>
+    <string name="cookies_import_summary">cookies.txt (Netscape) or JSON, e.g. exported by Cookie-Editor or another browser extension</string>
     <string name="cookies_imported">Imported %1$d cookies for %2$s</string>
     <string name="cookies_import_failed">Import failed: %1$s</string>
     <string name="cookies_refresh">Refresh</string>

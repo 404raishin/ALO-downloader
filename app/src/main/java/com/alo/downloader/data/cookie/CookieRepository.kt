@@ -2,6 +2,7 @@ package com.alo.downloader.data.cookie
 
 import android.webkit.CookieManager
 import com.alo.downloader.core.cookie.CookieEntry
+import com.alo.downloader.core.cookie.CookieFiles
 import com.alo.downloader.core.cookie.NetscapeCookies
 import com.alo.downloader.core.model.Platform
 import kotlinx.coroutines.Dispatchers
@@ -63,8 +64,9 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
         File(dir, "cookies.txt").apply { writeText(NetscapeCookies.serialize(cookies)) }
     }
 
-    suspend fun importCookiesTxt(text: String): ImportResult = withContext(Dispatchers.IO) {
-        val parsed = NetscapeCookies.parse(text)
+    /** Imports a cookies.txt (Netscape) or a JSON cookie export; the format is detected from the content. */
+    suspend fun importCookies(text: String): ImportResult = withContext(Dispatchers.IO) {
+        val parsed = CookieFiles.parse(text)
         val groups = NetscapeCookies.groupByPlatform(parsed)
         groups.forEach { (platform, cookies) ->
             val merged = NetscapeCookies.merge(vault.get(platform)?.cookies.orEmpty(), cookies)

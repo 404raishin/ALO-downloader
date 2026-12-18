@@ -215,9 +215,9 @@
     <string name="account_connected">已通过%1$s连接 · %2$s</string>
     <string name="account_cookies_only">%1$d 个 Cookie，未登录</string>
     <string name="source_web_login">网页登录</string>
-    <string name="source_import">cookies.txt</string>
-    <string name="cookies_import">导入 cookies.txt</string>
-    <string name="cookies_import_summary">Netscape 格式，例如浏览器扩展导出的文件</string>
+    <string name="source_import">导入的文件</string>
+    <string name="cookies_import">导入 cookies</string>
+    <string name="cookies_import_summary">cookies.txt（Netscape 格式）或 JSON，例如 Cookie-Editor 等浏览器扩展导出的文件</string>
     <string name="cookies_imported">已为 %2$s 导入 %1$d 个 Cookie</string>
     <string name="cookies_import_failed">导入失败：%1$s</string>
     <string name="cookies_refresh">刷新</string>

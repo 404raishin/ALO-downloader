@@ -58,7 +58,8 @@ extended to many platforms. All code, the name and the logo are original.
 ### Private content
 - Built-in WebView login per platform; cookies are captured automatically once the session
   cookie appears
-- `cookies.txt` (Netscape format) import, split per platform automatically
+- Cookie import from `cookies.txt` (Netscape format) or JSON (Cookie-Editor, EditThisCookie,
+  Playwright/Puppeteer and similar exports), split per platform automatically
 - Per-platform storage with refresh and clear, encrypted with EncryptedSharedPreferences
   (AES-256, key in the Android Keystore); cookies are written to a short-lived file only
   while a download runs
@@ -169,7 +170,7 @@ an ALO bug.
 ### Project layout
 ```
 core/   pure Kotlin, no Android: models, EngineRouter, FallbackRunner, ErrorClassifier,
-        yt-dlp / gallery-dl argument builders, cookies.txt parser, command tokenizer,
+        yt-dlp / gallery-dl argument builders, cookies.txt and JSON cookie parsers, command tokenizer,
         yt-dlp JSON parser, queue planner, Telegram link/embed parsers, version helpers
 app/    Android app (MVVM + Hilt + Room + DataStore + Coroutines/Flow + WorkManager)
   data/        Room (tasks, files, templates), DataStore settings, encrypted cookie vault
@@ -198,10 +199,12 @@ streams, and so on. ALO uses *your* session cookies to fetch them.
    *“Logged in. Tap to save and close”*. Tap **Save** at any time to store the cookies.
 3. Retry the download.
 
-**Option B – import `cookies.txt`**
-1. On a computer, log in to the site and export cookies in **Netscape** format with an
-   extension such as *Get cookies.txt LOCALLY* (export only the sites you need).
-2. Copy the file to the phone, then Settings → **Accounts and cookies** → **Import cookies.txt**.
+**Option B – import cookies**
+1. On a computer, log in to the site and export its cookies with a browser extension, either
+   in **Netscape** format (`cookies.txt`, e.g. *Get cookies.txt LOCALLY*) or as **JSON**
+   (e.g. *Cookie-Editor* → Export → JSON). Export only the sites you need.
+2. Copy the file to the phone, then Settings → **Accounts and cookies** → **Import cookies**.
+   ALO tells the two formats apart by their content.
 3. Cookies are sorted to the right platform by domain; unknown domains go to *Other*.
 
 This is the recommended way for **YouTube**: Google often refuses sign-ins inside embedded
