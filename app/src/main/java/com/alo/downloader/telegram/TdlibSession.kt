@@ -209,23 +209,30 @@ class TdlibSession(
     private fun media(file: TdFile, name: String) = TelegramMedia(file.id, name, file.size.takeIf { it > 0 } ?: file.expectedSize)
 
     /**
-     * Downloads a file through TDLib and reports progress (0..1). Returns the local path of
-     * the finished file inside TDLib's cache.
+     * Downloads a file through TDLib and reports progress as (bytes done, total bytes).
+     * Returns the local path of the finished file inside TDLib's cache.
      */
-    suspend fun download(fileId: Int, onProgress: (Float) -> Unit): File {
+    suspend fun download(fileId: Int, onProgress: (Long, Long) -> Unit): File {
         val progressJob = scope.launch {
             client.fileUpdates.filter { it.file.id == fileId }.collect { u ->
                 val total = u.file.size.takeIf { it > 0 } ?: u.file.expectedSize
-                if (total > 0) onProgress(u.file.local.downloadedSize.toFloat() / total)
+                onProgress(u.file.local.downloadedSize, total)
             }
         }
         try {
-            val file = client.downloadFile(fileId, 1, 0, 0, true).getOrThrow()
+            // Priority 32 is TDLib's highest (1 is its lowest), so our files go ahead of
+            // anything TDLib fetches in the background, like chat photos and previews.
+            val file = client.downloadFile(fileId, DOWNLOAD_PRIORITY, 0, 0, true).getOrThrow()
             if (!file.local.isDownloadingCompleted) throw TelegramException(500, "Download incomplete")
             return File(file.local.path)
         } finally {
             progressJob.cancel()
         }
+    }
+
+    /** Drops a file from TDLib's cache once ALO has its own copy, so videos are not stored twice. */
+    suspend fun forgetCached(fileId: Int) {
+        client.deleteFile(fileId)
     }
 
     suspend fun cancelDownload(fileId: Int) {
@@ -243,5 +250,6 @@ class TdlibSession(
         const val TAG = "AloTelegram"
         const val HISTORY_PAGE = 50
         const val MAX_HISTORY_PAGES = 40
+        const val DOWNLOAD_PRIORITY = 32
     }
 }

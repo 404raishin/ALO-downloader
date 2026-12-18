@@ -12,6 +12,7 @@ import com.alo.downloader.download.DownloadManager
 import com.alo.downloader.update.EngineUpdateWorker
 import com.alo.downloader.download.DownloadNotifier
 import com.alo.downloader.engine.ytdlp.YtDlpRuntime
+import com.alo.downloader.telegram.TelegramRepository
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,7 @@ class AloApp : Application(), Configuration.Provider, SingletonImageLoader.Facto
     @Inject lateinit var downloadManager: DownloadManager
     @Inject lateinit var ytDlpRuntime: YtDlpRuntime
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var telegramRepository: TelegramRepository
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -40,6 +42,7 @@ class AloApp : Application(), Configuration.Provider, SingletonImageLoader.Facto
             ytDlpRuntime.ensureReady()
         }
         appScope.launch { downloadManager.recoverOnStart() }
+        telegramRepository.warmUp()
         appScope.launch {
             EngineUpdateWorker.schedule(this@AloApp, settingsRepository.current().autoUpdateEngines)
         }

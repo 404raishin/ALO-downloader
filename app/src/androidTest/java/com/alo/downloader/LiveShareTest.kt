@@ -86,13 +86,16 @@ class LiveShareTest {
     @Test fun telegramPublicPost() {
         val html = java.net.URL("https://t.me/s/telegram").openStream().bufferedReader().use { it.readText() }
         val blocks = Regex("""data-post="(telegram/\d+)"""").findAll(html).toList()
-        val withMedia = blocks.mapIndexedNotNull { k, m ->
+        val bodies = blocks.mapIndexed { k, m ->
             val end = blocks.getOrNull(k + 1)?.range?.first ?: html.length
-            val body = html.substring(m.range.last, end)
-            m.groupValues[1].takeIf { "tgme_widget_message_video" in body || "tgme_widget_message_photo_wrap" in body }
+            m.groupValues[1] to html.substring(m.range.last, end)
         }
-        assumeTrue("no public Telegram post with media found", withMedia.isNotEmpty())
-        share("Telegram public post", "https://t.me/${withMedia.last()}")
+        // A video when there is one, so the timing shows the download speed.
+        val withVideo = bodies.filter { "tgme_widget_message_video" in it.second }.map { it.first }
+        val withMedia = bodies.filter { "tgme_widget_message_video" in it.second || "tgme_widget_message_photo_wrap" in it.second }.map { it.first }
+        val post = withVideo.lastOrNull() ?: withMedia.lastOrNull()
+        assumeTrue("no public Telegram post with media found", post != null)
+        share("Telegram public post", "https://t.me/$post")
     }
 
     private companion object {
