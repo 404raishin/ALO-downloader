@@ -57,6 +57,7 @@ class ManifestSniffer @Inject constructor(
         val webView = WebView(context)
         var title: String? = null
         var rendererGone = false
+        var finished = false
         try {
             LoginWebView.configure(webView)
             with(webView.settings) {
@@ -117,6 +118,7 @@ class ManifestSniffer @Inject constructor(
                         // above cannot reach; open the biggest one as the page itself.
                         iframeTried = true
                         webView.evaluateJavascript(BIGGEST_IFRAME_JS) { raw ->
+                            if (finished) return@evaluateJavascript
                             val src = runCatching { JSONArray("[$raw]").optString(0) }.getOrNull()
                                 ?.takeIf { it.startsWith("http") }
                             if (src != null) {
@@ -130,13 +132,27 @@ class ManifestSniffer @Inject constructor(
             }
             if (!rendererGone) title = webView.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
         } finally {
-            if (!rendererGone) {
-                webView.stopLoading()
-                webView.loadUrl("about:blank")
-            }
-            webView.destroy()
+            finished = true
+            tearDown(webView, rendererGone)
         }
         SniffResult(seen.toList(), title).also { Log.i(TAG, "done: ${it.manifests.size} manifest(s)") }
+    }
+
+    /**
+     * Stops the page's media and destroys the WebView a moment later, once about:blank has
+     * replaced the page. Destroying it while a player is still decoding can crash the app.
+     */
+    private fun tearDown(webView: WebView, rendererGone: Boolean) {
+        if (rendererGone) {
+            webView.destroy()
+            return
+        }
+        runCatching {
+            webView.evaluateJavascript(STOP_JS, null)
+            webView.stopLoading()
+            webView.loadUrl("about:blank")
+        }
+        webView.postDelayed({ runCatching { webView.destroy() } }, DESTROY_DELAY_MS)
     }
 
     private fun sameSite(a: String, b: String): Boolean {
@@ -148,6 +164,11 @@ class ManifestSniffer @Inject constructor(
         private const val TAG = "ManifestSniffer"
         private const val TICK_MS = 1_500L
         private const val IFRAME_AFTER_MS = 9_000L
+        private const val DESTROY_DELAY_MS = 1_500L
+
+        /** Pauses every video/audio element and drops its source. */
+        private const val STOP_JS =
+            "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();m.removeAttribute('src');m.load();}catch(e){}});"
 
         /**
          * Mutes and plays every video/audio element (also in same-origin frames) and presses the
