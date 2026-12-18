@@ -7,4 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for p in cffi curl-cffi curl_cffi; do echo "== $p"; curl -sL "https://chaquo.com/pypi-13.1/$p/" | grep -o 'href="[^"]*"' | sed 's/href="//;s/"$//' | grep -E "android|whl" | tail -20; done
+          curl -sL "https://chaquo.com/pypi-13.1/cffi/" | grep -o 'cffi-[^"<]*\.whl' | sort -u | grep -E "cp31[3-5]"
+          echo == libffi; curl -sL "https://chaquo.com/pypi-13.1/" | grep -o 'href="[^"]*ffi[^"]*"'
+          pip download --no-deps --only-binary=:all: --platform android_24_arm64_v8a --python-version 3.15 --implementation cp --abi cp315 cffi 2>&1 | tail -3 || true
+          pip index versions cibuildwheel 2>/dev/null | head -2
