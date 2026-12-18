@@ -387,4 +387,6 @@
     <string name="error_hide_details">Hide</string>
     <string name="error_copy">Copy</string>
     <string name="error_copied">Error copied</string>
+    <string name="pref_play_to_find_qualities">Play to find higher qualities</string>
+    <string name="pref_play_to_find_qualities_summary">For general websites, play the video in a hidden browser first to find qualities that only load once it plays</string>
 </resources>

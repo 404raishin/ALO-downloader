@@ -131,6 +131,13 @@ fun DownloadSettingsScreen(
             onCheckedChange = { viewModel.set(SettingKeys.preferAv1, it) },
             icon = Icons.Outlined.Movie,
         )
+        SwitchPreference(
+            title = stringResource(R.string.pref_play_to_find_qualities),
+            summary = stringResource(R.string.pref_play_to_find_qualities_summary),
+            checked = s.playToFindQualities,
+            onCheckedChange = { viewModel.set(SettingKeys.playToFindQualities, it) },
+            icon = Icons.Outlined.HighQuality,
+        )
 
         PreferenceCategory(stringResource(R.string.pref_cat_subtitles))
         SwitchPreference(

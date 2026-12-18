@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>ALO play to find qualities test page</title></head>
+<body>
+<!-- Fixture for the "play to find qualities" test. Like many site players, this page has no
+     quality list until the video starts playing; only then does it request the HLS master. -->
+<video id="player" controls muted playsinline></video>
+<script>
+  var player = document.getElementById('player');
+  player.addEventListener('play', function () {
+    if (player.dataset.loaded) return;
+    player.dataset.loaded = '1';
+    fetch('alo-test-hls/master.m3u8').then(function (r) { return r.text(); }).catch(function () {});
+  });
+</script>
+</body>
+</html>
