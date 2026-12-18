@@ -98,7 +98,7 @@ class NativeTools(private val context: Context) {
         /** Several runtimes (the app's and tests') may prepare the same directories. */
         private val LOCK = Any()
 
-        /** Top-level `usr/lib/*.so*` of the zip, except the Python interpreter library itself. */
+        /** Shared libraries directly in the zip's `usr/lib` directory, except the Python interpreter library itself. */
         fun isSharedLib(name: String): Boolean {
             if (!name.startsWith("usr/lib/")) return false
             val file = name.removePrefix("usr/lib/")

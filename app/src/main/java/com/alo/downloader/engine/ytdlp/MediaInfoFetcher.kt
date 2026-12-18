@@ -2,6 +2,7 @@ package com.alo.downloader.engine.ytdlp
 
 import android.content.Context
 import com.alo.downloader.core.engine.ErrorClassifier
+import com.alo.downloader.core.engine.Impersonation
 import com.alo.downloader.core.engine.YtDlpArgs
 import com.alo.downloader.core.media.MediaInfo
 import com.alo.downloader.core.media.MediaInfoParser
@@ -43,7 +44,11 @@ class MediaInfoFetcher @Inject constructor(
             val fast = if (platform == Platform.YOUTUBE) YtDlpArgs.fastYoutubeArgs(options, cookieFile != null) else null
             // When the JS-free clients fail (non-zero exit or no usable JSON), use the defaults.
             val quick = fast?.let { query(url, options, cookieFile, it) }?.getOrNull()
-            quick?.let { Result.success(it) } ?: query(url, options, cookieFile, emptyList())
+            val result = quick?.let { Result.success(it) } ?: query(url, options, cookieFile, emptyList())
+            // A site that refuses non-browser clients: ask once more posing as a browser (arm64 builds).
+            val error = (result.exceptionOrNull() as? MediaInfoException)?.error
+            val retry = error?.let { Impersonation.retryArgs(it.log.ifBlank { it.message }) }
+            if (retry != null && runtime.canImpersonate()) query(url, options, cookieFile, retry) else result
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

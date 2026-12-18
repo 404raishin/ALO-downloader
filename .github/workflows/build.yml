@@ -67,6 +67,15 @@ jobs:
       - name: List APKs
         run: ls -la app/build/outputs/apk/debug/ app/build/outputs/apk/release/
 
+      # No arm64 emulator runs in CI, so prove from the APKs themselves that the arm64 build
+      # bundles yt-dlp and curl_cffi with its cffi backend (browser impersonation).
+      - name: Check the arm64 APKs bundle curl_cffi
+        run: |
+          for apk in app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk; do
+            echo "== $apk"
+            python3 tools/check_apk_python.py "$apk" --require yt_dlp --require yt_dlp_ejs --require gallery_dl --require mutagen --require curl_cffi --require _cffi_backend
+          done
+
       - name: Upload debug APKs
         uses: actions/upload-artifact@v4
         with:

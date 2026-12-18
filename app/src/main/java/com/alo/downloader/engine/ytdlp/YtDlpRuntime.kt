@@ -2,6 +2,8 @@ package com.alo.downloader.engine.ytdlp
 
 import android.content.Context
 import android.util.Log
+import com.alo.downloader.core.engine.ImpersonateTarget
+import com.alo.downloader.core.engine.Impersonation
 import com.alo.downloader.engine.python.EmbeddedPython
 import com.chaquo.python.PyObject
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -16,6 +18,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -105,19 +108,29 @@ class YtDlpRuntime @Inject constructor(@ApplicationContext private val context: 
         val bridge = module ?: error(initError ?: "yt-dlp is not ready")
         val argv = (baseArgs() + args).toTypedArray()
         running += callId
+        // Set once Python has returned, so finishing normally does not send a cancel.
+        val finished = AtomicBoolean(false)
+        val cancelSent = AtomicBoolean(false)
         try {
             return coroutineScope {
-                // The Python call blocks; a sibling coroutine turns cancellation into cancel().
+                // The Python call blocks its thread; a sibling coroutine turns cancellation into cancel().
                 val watcher = launch(Dispatchers.Default) {
                     try {
                         awaitCancellation()
                     } finally {
-                        cancel(callId)
+                        if (!finished.get()) {
+                            cancelSent.set(true)
+                            cancel(callId)
+                        }
                     }
                 }
                 try {
                     runInterruptible(Dispatchers.IO) {
-                        val result = bridge.callAttr("run", callId, argv, callback, collectOut, updateDir.absolutePath).asList()
+                        val result = try {
+                            bridge.callAttr("run", callId, argv, callback, collectOut, updateDir.absolutePath).asList()
+                        } finally {
+                            finished.set(true)
+                        }
                         YtDlpResponse(
                             exitCode = result[0].toInt(),
                             out = result[1].toString(),
@@ -131,6 +144,8 @@ class YtDlpRuntime @Inject constructor(@ApplicationContext private val context: 
             }
         } finally {
             running -= callId
+            // A cancel that reached Python before the run registered is kept there; drop it.
+            if (cancelSent.get()) runCatching { bridge.callAttr("forget", callId) }
         }
     }
 
@@ -146,6 +161,49 @@ class YtDlpRuntime @Inject constructor(@ApplicationContext private val context: 
         return runCatching { bridge.callAttr("version", updateDir.absolutePath).toString() }
             .onFailure { Log.w(TAG, "version failed", it) }
             .getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    @Volatile private var curlCffi: String? = null
+
+    /**
+     * Version of curl_cffi, the library behind yt-dlp's `--impersonate`, or null when this
+     * build has none (only arm64-v8a builds bundle it) or it fails to load.
+     */
+    fun curlCffiVersion(): String? {
+        curlCffi?.let { return it.ifEmpty { null } }
+        val bridge = module ?: return null
+        val version = runCatching { bridge.callAttr("curl_cffi_version").toString() }
+            .onFailure { Log.w(TAG, "curl_cffi check failed", it) }
+            .getOrNull() ?: return null
+        curlCffi = version
+        return version.ifEmpty { null }
+    }
+
+    /** What `yt-dlp --list-impersonate-targets` reports, available or not. */
+    suspend fun impersonateTargets(): List<ImpersonateTarget> {
+        val response = execute(listOf("--list-impersonate-targets"), collectOut = true)
+        if (response.exitCode != 0) Log.w(TAG, "--list-impersonate-targets failed: ${response.err}")
+        return Impersonation.parseTargets(response.out)
+    }
+
+    /** Last answer of [canImpersonate], with the yt-dlp copy it was asked of. */
+    @Volatile private var impersonation: Pair<String?, Boolean>? = null
+
+    /**
+     * True when yt-dlp can pose as a browser ([Impersonation.TARGET]): curl_cffi imports and
+     * yt-dlp lists its targets as available. Remembered until another yt-dlp copy is loaded.
+     */
+    suspend fun canImpersonate(): Boolean {
+        if (!ensureReady() || curlCffiVersion() == null) return false
+        val copy = loadedFrom()
+        impersonation?.takeIf { it.first == copy }?.let { return it.second }
+        val targets = runCatching { impersonateTargets() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrDefault(emptyList())
+        return Impersonation.canImpersonate(targets).also {
+            Log.i(TAG, "Browser impersonation ${if (it) "available" else "unavailable"}: ${targets.filter { t -> t.available }.size} targets")
+            impersonation = copy to it
+        }
     }
 
     /** "bundled" or the path of the in-app update yt-dlp is imported from. */

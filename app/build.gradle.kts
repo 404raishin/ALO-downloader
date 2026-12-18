@@ -58,6 +58,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += abis }
+        // Whether this build bundles curl_cffi (browser impersonation); read by the tests.
+        buildConfigField("boolean", "CURL_CFFI_BUNDLED", installCurlCffi.toString())
     }
 
     signingConfigs {

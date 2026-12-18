@@ -1,8 +1,10 @@
 package com.alo.downloader
 
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alo.downloader.core.engine.EngineResult
 import com.alo.downloader.core.engine.FallbackRunner
+import com.alo.downloader.core.engine.Impersonation
 import com.alo.downloader.core.engine.YtDlpArgs
 import com.alo.downloader.core.media.MediaInfoParser
 import com.alo.downloader.core.model.AudioFormat
@@ -21,7 +23,10 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -175,6 +180,33 @@ class EngineInstrumentedTest {
         }
         assertEquals(bundled, ytRuntime.version())
         assertEquals("bundled", ytRuntime.loadedFrom())
+    }
+
+    /**
+     * Browser impersonation: arm64 builds bundle curl_cffi, and yt-dlp must then list its
+     * Chrome targets as available. Builds without it (the x86_64 emulator's) skip this.
+     */
+    @Test
+    fun ytDlpListsImpersonateTargetsWhenCurlCffiIsBundled() = runBlocking {
+        assumeTrue("curl_cffi is not bundled in this ${Build.SUPPORTED_ABIS.first()} build", BuildConfig.CURL_CFFI_BUNDLED)
+        assertTrue("init failed: ${ytRuntime.initError}", ytRuntime.ensureReady())
+        assertNotNull("curl_cffi is bundled but does not import", ytRuntime.curlCffiVersion())
+        val targets = ytRuntime.impersonateTargets()
+        assertTrue(targets.toString(), targets.any { it.available && it.source == "curl_cffi" && it.client == Impersonation.TARGET })
+        assertTrue(ytRuntime.canImpersonate())
+    }
+
+    /** Without curl_cffi yt-dlp offers no target, so a blocked download is not retried as a browser. */
+    @Test
+    fun ytDlpHasNoImpersonationWithoutCurlCffi() = runBlocking {
+        assumeFalse("this build bundles curl_cffi", BuildConfig.CURL_CFFI_BUNDLED)
+        assertTrue("init failed: ${ytRuntime.initError}", ytRuntime.ensureReady())
+        assertNull(ytRuntime.curlCffiVersion())
+        val targets = ytRuntime.impersonateTargets()
+        // yt-dlp still names the targets curl_cffi would bring, marked unavailable.
+        assertTrue(targets.toString(), targets.any { it.client == Impersonation.TARGET && !it.available })
+        assertTrue(targets.toString(), targets.none { it.available })
+        assertFalse(ytRuntime.canImpersonate())
     }
 
     @Test

@@ -28,6 +28,8 @@ data class EngineVersions(
     /** Why an engine could not start, shown instead of a version. */
     val ytDlpError: String? = null,
     val galleryDlError: String? = null,
+    /** curl_cffi's version when yt-dlp can impersonate browsers (arm64 builds), else null. */
+    val curlCffi: String? = null,
 )
 
 sealed interface UpdateResult {
@@ -67,6 +69,7 @@ class EngineUpdater @Inject constructor(
             galleryDl = gdl,
             ytDlpError = if (yt == null) ytDlp.initError ?: "yt-dlp did not start" else null,
             galleryDlError = if (gdl == null) galleryDl.initError ?: "gallery-dl did not start" else null,
+            curlCffi = ytDlp.curlCffiVersion(),
         )
     }
 

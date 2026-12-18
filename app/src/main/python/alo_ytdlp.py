@@ -101,7 +101,7 @@ def _load(update_dir):
                 if wanted is None or _imports_from(wanted):
                     break
                 # Broken download: drop it and try the next copy (finally the bundled one).
-                sys.__stderr__.write("alo_ytdlp: cannot load %s\n" % wanted)
+                _log("cannot load %s" % wanted)
                 _set_path(None)
                 _remove(wanted)
             # Older zipapps are no longer imported from; remove them.
@@ -116,8 +116,18 @@ def _imports_from(path):
         yt_dlp = _import()[0]
         return os.path.abspath(yt_dlp.__file__).startswith(os.path.abspath(path) + os.sep)
     except Exception as exc:
-        sys.__stderr__.write("alo_ytdlp: import from %s failed: %r\n" % (path, exc))
+        _log("import from %s failed: %r" % (path, exc))
         return False
+
+
+def _log(message):
+    """Writes to the process log (logcat under Chaquopy), never into a call's output."""
+    stream = getattr(sys.stderr, "fallback", None) or sys.__stderr__ or sys.stderr
+    try:
+        stream.write("alo_ytdlp: %s\n" % message)
+        stream.flush()
+    except Exception:
+        pass
 
 
 def _remove(path):
@@ -131,6 +141,20 @@ def version(update_dir=None):
     _load(update_dir)
     from yt_dlp import version as v
     return v.__version__
+
+
+def curl_cffi_version():
+    """curl_cffi's version when it imports (yt-dlp's browser impersonation), else "".
+
+    ALO's arm64 builds bundle it; other builds do not, and yt-dlp then reports no
+    impersonate target as available.
+    """
+    try:
+        import curl_cffi
+        return str(curl_cffi.__version__)
+    except Exception as exc:  # ImportError, or its native library failing to load
+        _log("curl_cffi is not usable: %r" % (exc,))
+        return ""
 
 
 def loaded_from():

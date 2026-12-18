@@ -7,6 +7,7 @@ import com.alo.downloader.core.engine.EngineProgress
 import com.alo.downloader.core.engine.EngineResult
 import com.alo.downloader.core.engine.EngineStage
 import com.alo.downloader.core.engine.ErrorClassifier
+import com.alo.downloader.core.engine.Impersonation
 import com.alo.downloader.core.engine.OutputScanner
 import com.alo.downloader.core.engine.ProgressListener
 import com.alo.downloader.core.engine.YtDlpArgs
@@ -35,6 +36,25 @@ class YtDlpEngine @Inject constructor(private val runtime: YtDlpRuntime) : Downl
             )
         }
         job.workDir.mkdirs()
+        val result = downloadWithFallbacks(job, listener)
+        // Sites that refuse non-browser clients (Cloudflare and other anti-bot checks): try
+        // once more posing as a browser, when this build has curl_cffi (arm64 builds).
+        val failure = result as? EngineResult.Failure ?: return result
+        val retry = Impersonation.retryArgs(
+            failure.error.log.ifBlank { failure.error.message },
+            job.options.customArgsFor(EngineType.YT_DLP),
+        ) ?: return result
+        if (!runtime.canImpersonate()) {
+            Log.i(TAG, "${job.taskId}: site blocked the download; no browser impersonation in this build")
+            return result
+        }
+        Log.i(TAG, "${job.taskId}: site blocked the download, retrying with $retry: ${failure.error}")
+        listener.onProgress(EngineProgress(line = Impersonation.RETRY_LINE))
+        // aria2c would make the media requests without the browser fingerprint.
+        return attempt(job.copy(options = job.options.copy(useAria2c = false)), listener, retry)
+    }
+
+    private suspend fun downloadWithFallbacks(job: EngineJob, listener: ProgressListener): EngineResult {
         val fast = if (job.platform == Platform.YOUTUBE) YtDlpArgs.fastYoutubeArgs(job.options, job.cookieFile != null) else null
         if (fast != null) {
             val result = attempt(job, listener, fast)
