@@ -65,12 +65,15 @@ object Routes {
     const val ABOUT = "settings/about"
     const val DIAGNOSTICS = "settings/diagnostics"
     const val LOGIN = "login/{platform}"
+    const val SITE_LOGIN = "site-login?url={url}"
     const val TELEGRAM = "settings/telegram"
     const val VIEWER = "viewer/{fileId}"
 
     fun viewer(fileId: Long) = "viewer/$fileId"
 
     fun login(platform: Platform) = "login/${platform.id}"
+
+    fun siteLogin(url: String) = "site-login?url=${android.net.Uri.encode(url)}"
 }
 
 private data class TopLevel(val route: String, @StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -158,7 +161,12 @@ fun AloNavHost(pendingLogin: String?, onPendingLoginConsumed: () -> Unit) {
             }
             composable(Routes.NETWORK) { NetworkSettingsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.ACCOUNTS) {
-                AccountsScreen(onBack = { nav.popBackStack() }, onLogin = login, onTelegram = { nav.navigate(Routes.TELEGRAM) })
+                AccountsScreen(
+                    onBack = { nav.popBackStack() },
+                    onLogin = login,
+                    onTelegram = { nav.navigate(Routes.TELEGRAM) },
+                    onSiteLogin = { url -> nav.navigate(Routes.siteLogin(url)) },
+                )
             }
             composable(Routes.TELEGRAM) { TelegramLoginScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.ENGINES) { EnginesScreen(onBack = { nav.popBackStack() }) }
@@ -173,6 +181,13 @@ fun AloNavHost(pendingLogin: String?, onPendingLoginConsumed: () -> Unit) {
             composable(Routes.LOGIN, arguments = listOf(navArgument("platform") { type = NavType.StringType })) { entry ->
                 val platform = Platform.fromId(entry.arguments?.getString("platform"))
                 WebLoginScreen(platform = platform, onDone = { nav.popBackStack() })
+            }
+            composable(Routes.SITE_LOGIN, arguments = listOf(navArgument("url") { type = NavType.StringType; defaultValue = "" })) { entry ->
+                WebLoginScreen(
+                    platform = Platform.GENERIC,
+                    startUrl = entry.arguments?.getString("url").orEmpty(),
+                    onDone = { nav.popBackStack() },
+                )
             }
         }
     }

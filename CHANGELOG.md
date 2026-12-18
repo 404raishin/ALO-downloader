@@ -5,6 +5,12 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Cookies: log in to any website
+
+- What: Settings → Accounts and cookies has a new "Other websites" section. "Log in to any website" asks for a website address and opens it in the built-in browser, now with an address bar. Save keeps the cookies of the pages visited on that site only (same registrable site, e.g. `example.com`, `www.example.com`, `m.example.com`; `example.com.my` and `bbc.co.uk` style addresses are handled). The cookies are stored in the slot of the platform their domain belongs to, or *Other* for unknown sites, so downloads from that site use them automatically. Each saved site is listed with Log in and Clear. Typing a platform that already has a login (e.g. `instagram.com`, `t.me`) opens that platform's own login. The fixed platform entries stay as shortcuts. The Google sign-in guard now also works for any website.
+- Why: Ryan wants to log in to any site himself instead of only the fixed list (Twitch, Pixiv, Bilibili, Reddit, Instagram, YouTube…).
+- Files: new `core/src/main/kotlin/com/alo/downloader/core/login/SiteAddress.kt` (address cleanup and site grouping) with `core/src/test/kotlin/com/alo/downloader/core/login/SiteAddressTest.kt`; `app/src/main/java/com/alo/downloader/data/cookie/CookieRepository.kt` (`sites`, `captureSite`, `clearSite`), `app/src/main/java/com/alo/downloader/ui/accounts/AccountsViewModel.kt`, `app/src/main/java/com/alo/downloader/ui/accounts/AccountsScreen.kt` (Other websites section, address dialog), `app/src/main/java/com/alo/downloader/ui/accounts/WebLoginScreen.kt` (site mode with address bar), `app/src/main/java/com/alo/downloader/ui/navigation/AloNavHost.kt` (`site-login` route), `app/src/main/res/values/strings.xml`, `app/src/main/res/values-zh-rCN/strings.xml`, `README.md`.
+
 ### Cookies: JSON import
 
 - What: "Import cookies" (Settings → Accounts and cookies) now also reads JSON cookie exports, not only `cookies.txt`. Supported: Cookie-Editor and EditThisCookie arrays, Chrome DevTools / Puppeteer / Playwright / Selenium cookie lists (`expires` or `expiry`, -1 for session cookies, milliseconds too), lists wrapped as `{"cookies": [...]}` (Playwright storage state, J2TEAM Cookies) and Cookie Quick Manager (Firefox). The format is picked from the file's content. JSON cookies are split per platform by domain and stored exactly like imported `cookies.txt` cookies. The button and its hint now say "Import cookies" and mention both formats.

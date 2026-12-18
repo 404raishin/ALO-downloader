@@ -329,4 +329,13 @@
     <string name="login_try_other_way">换个方式试试</string>
     <string name="login_problem_google">Google 不允许在 App 里面用“使用 Google 登录”，所以这里登录不了。请改用 %1$s 的用户名或邮箱加密码登录。如果你的 %1$s 账号只用 Google 登录过，先设一个密码：在 %1$s 登录页点“忘记密码？”，输入你的 Gmail 地址。也可以在电脑浏览器登录后导出 cookies.txt，再在“账号”里导入。</string>
     <string name="login_problem_import_hint">如果还是打不开，可以在电脑浏览器里登录，导出 cookies.txt，再在“账号”里导入。</string>
+    <string name="accounts_other_sites">其他网站</string>
+    <string name="site_login">登录任何网站</string>
+    <string name="site_login_summary">输入网址，在那里登录，ALO 会保存该网站的 cookies，下载那个网站时使用。</string>
+    <string name="site_address">网址</string>
+    <string name="site_address_invalid">请输入网址，例如 example.com</string>
+    <string name="site_open">打开</string>
+    <string name="site_cookies">%1$d 个 cookies，保存于 %2$s</string>
+    <string name="site_login_saved">已为 %2$s 保存 %1$d 个 cookies</string>
+    <string name="site_login_nothing">%1$s 没有找到 cookies。请先登录，再点保存。</string>
 </resources>

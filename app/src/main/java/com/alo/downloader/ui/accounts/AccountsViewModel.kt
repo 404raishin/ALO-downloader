@@ -63,6 +63,16 @@ class AccountsViewModel @Inject constructor(
 
     fun webViewLoggedIn(platform: Platform) = cookies.webViewLoggedIn(platform)
 
+    val sites = cookies.sites
+
+    fun captureSite(hosts: Collection<String>, onDone: (Int) -> Unit) {
+        viewModelScope.launch { onDone(cookies.captureSite(hosts)) }
+    }
+
+    fun clearSite(site: String) {
+        viewModelScope.launch { cookies.clearSite(site) }
+    }
+
     fun markInstagramWarningShown() {
         viewModelScope.launch { settings.set(SettingKeys.instagramWarningShown, true) }
     }

@@ -4,6 +4,7 @@ import android.webkit.CookieManager
 import com.alo.downloader.core.cookie.CookieEntry
 import com.alo.downloader.core.cookie.CookieFiles
 import com.alo.downloader.core.cookie.NetscapeCookies
+import com.alo.downloader.core.login.SiteAddress
 import com.alo.downloader.core.model.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,9 @@ data class AccountStatus(
     val source: CookieSource?,
 )
 
+/** Cookies saved for one website outside the built-in login list, grouped by site (example.com). */
+data class SiteStatus(val site: String, val cookieCount: Int, val savedAt: Long?)
+
 data class ImportResult(val total: Int, val perPlatform: Map<Platform, Int>)
 
 @Singleton
@@ -32,7 +36,18 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
     private val _accounts = MutableStateFlow<List<AccountStatus>>(emptyList())
     val accounts: StateFlow<List<AccountStatus>> = _accounts.asStateFlow()
 
+    private val _sites = MutableStateFlow<List<SiteStatus>>(emptyList())
+    val sites: StateFlow<List<SiteStatus>> = _sites.asStateFlow()
+
     val encryptionAvailable: Boolean get() = vault.isAvailable
+
+    /**
+     * Slots that hold cookies of "other websites": the generic slot and the platforms ALO
+     * downloads from but has no built-in login for (DeviantArt, Imgur, ...). Downloads from
+     * each use their own slot, as with imported cookies.
+     */
+    private val sitePlatforms: List<Platform>
+        get() = Platform.entries.filter { !it.supportsWebLogin && it != Platform.TELEGRAM }
 
     suspend fun refreshStatus() = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis() / 1000
@@ -46,6 +61,11 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
                 source = stored?.source,
             )
         }
+        _sites.value = sitePlatforms
+            .flatMap { p -> vault.get(p)?.let { stored -> stored.cookies.map { it to stored.savedAt } }.orEmpty() }
+            .groupBy { SiteAddress.siteOf(it.first.domain) }
+            .map { (site, entries) -> SiteStatus(site, entries.size, entries.maxOf { it.second }) }
+            .sortedBy { it.site }
     }
 
     fun cookiesFor(platform: Platform): List<CookieEntry> {
@@ -97,6 +117,47 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
         loggedIn
     }
 
+    /**
+     * Saves the cookies the built-in browser holds for [hosts] (the pages visited while logging
+     * in to a website of the user's choice). Each cookie goes to the slot of the platform its
+     * domain belongs to, the generic slot for unknown sites. Returns how many were saved.
+     */
+    suspend fun captureSite(hosts: Collection<String>): Int = withContext(Dispatchers.Main) {
+        val manager = CookieManager.getInstance()
+        manager.flush()
+        val now = System.currentTimeMillis() / 1000
+        val captured = hosts.distinct().flatMap { host ->
+            NetscapeCookies.fromHeader(manager.getCookie("https://$host/"), host, now)
+        }
+        val unique = NetscapeCookies.merge(emptyList(), captured)
+        if (unique.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                NetscapeCookies.groupByPlatform(unique).forEach { (platform, cookies) ->
+                    vault.put(platform, NetscapeCookies.merge(vault.get(platform)?.cookies.orEmpty(), cookies), CookieSource.WEB_LOGIN)
+                }
+            }
+        }
+        refreshStatus()
+        unique.size
+    }
+
+    /** Forgets the saved cookies of one website ([site] as in [SiteStatus]) and logs the browser out of it. */
+    suspend fun clearSite(site: String) {
+        val hosts = withContext(Dispatchers.IO) {
+            sitePlatforms.flatMap { platform ->
+                val stored = vault.get(platform) ?: return@flatMap emptyList()
+                val (removed, kept) = stored.cookies.partition { SiteAddress.siteOf(it.domain) == site }
+                if (removed.isEmpty()) return@flatMap emptyList()
+                if (kept.isEmpty()) vault.clear(platform) else vault.put(platform, kept, stored.source)
+                removed.map { it.domain.trimStart('.') }
+            }
+        }
+        withContext(Dispatchers.Main) {
+            expireWebViewCookies((hosts + site + "www.$site").distinct())
+        }
+        refreshStatus()
+    }
+
     /** True when the WebView currently holds an auth cookie for [platform]. */
     fun webViewLoggedIn(platform: Platform): Boolean {
         val manager = CookieManager.getInstance()
@@ -108,13 +169,13 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
     /** Forgets the stored cookies and logs the WebView out of the platform. */
     suspend fun clear(platform: Platform) {
         withContext(Dispatchers.IO) { vault.clear(platform) }
-        withContext(Dispatchers.Main) { expireWebViewCookies(platform) }
+        withContext(Dispatchers.Main) { expireWebViewCookies(hostsFor(platform)) }
         refreshStatus()
     }
 
-    private suspend fun expireWebViewCookies(platform: Platform) {
+    private suspend fun expireWebViewCookies(hosts: List<String>) {
         val manager = CookieManager.getInstance()
-        for (host in hostsFor(platform)) {
+        for (host in hosts) {
             val header = manager.getCookie("https://$host/") ?: continue
             header.split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }.forEach { name ->
                 listOf(host, ".${host.removePrefix("www.")}").forEach { domain ->
