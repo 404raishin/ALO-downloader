@@ -35,6 +35,12 @@ data class DownloadOptions(
     val downloadPlaylist: Boolean = false,
     /** yt-dlp `--playlist-items` spec, e.g. "1,3,5-7". */
     val playlistItems: String? = null,
+    /**
+     * Set when [playlistItems] are items the user picked from this engine's own listing of the
+     * link (the media picker). The numbers only mean the same items for that engine, so the
+     * task then runs on this engine alone, with no fallback to the others.
+     */
+    val itemsEngine: EngineType? = null,
     val sponsorBlock: SponsorBlockMode = SponsorBlockMode.OFF,
     val sponsorBlockCategories: String = "sponsor,selfpromo,interaction",
     val useArchive: Boolean = true,

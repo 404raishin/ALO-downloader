@@ -8,7 +8,11 @@ import com.alo.downloader.core.engine.ErrorClassifier
 import com.alo.downloader.core.engine.ProgressListener
 import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.core.model.EngineType
+import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.FailureReason
+import com.alo.downloader.core.picker.MediaListing
+import com.alo.downloader.core.picker.MediaListings
+import com.alo.downloader.core.picker.PickerRules
 import com.alo.downloader.core.telegram.TelegramEmbed
 import com.alo.downloader.core.telegram.TelegramEmbedParser
 import com.alo.downloader.core.telegram.TelegramLink
@@ -74,7 +78,9 @@ class TelegramEngine @Inject constructor(
         val client = clientFor(job)
         val embed = runCatching { fetchEmbed(client, link) }.getOrNull()
         if (embed != null && embed.mediaUrls.isNotEmpty()) {
-            val files = fetchAll(client, embed.mediaUrls, "${link.username}_${link.messageId}", job, listener)
+            val urls = picked(embed.mediaUrls, job.options)
+            if (urls.isEmpty()) return failure(FailureReason.NO_MEDIA, "None of the picked items are in this post any more")
+            val files = fetchAll(client, urls, "${link.username}_${link.messageId}", job, listener)
             return EngineResult.Success(files, title = titleOf(embed, link))
         }
         // The preview hides documents and large videos; TDLib can still get them.
@@ -102,10 +108,12 @@ class TelegramEngine @Inject constructor(
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             TelegramEmbedParser.parse(response.body?.string().orEmpty())
         }
-        val urls = embed.mediaUrls.takeLast(limit)
-        if (urls.isEmpty()) {
+        val recent = embed.mediaUrls.takeLast(limit)
+        if (recent.isEmpty()) {
             return failure(FailureReason.LOGIN_REQUIRED, "The public preview of this channel shows no media. Log in to Telegram in ALO.")
         }
+        val urls = picked(recent, job.options)
+        if (urls.isEmpty()) return failure(FailureReason.NO_MEDIA, "None of the picked items are in this channel's preview any more")
         val files = fetchAll(client, urls, link.username, job, listener)
         return EngineResult.Success(files, title = embed.channelTitle ?: link.username)
     }
@@ -133,7 +141,7 @@ class TelegramEngine @Inject constructor(
         listener: ProgressListener,
         title: String?,
     ): EngineResult {
-        val media = messages.flatMap { session.mediaOf(it) }
+        val media = picked(messages.flatMap { session.mediaOf(it) }, job.options)
         if (media.isEmpty()) return failure(FailureReason.NO_MEDIA, "No downloadable media in this message")
         val progress = AlbumProgress(media.size, listener)
         // A few files at once: one TDLib download rarely fills the connection, and albums
@@ -386,6 +394,57 @@ class TelegramEngine @Inject constructor(
     private fun failure(reason: FailureReason, message: String) = EngineResult.Failure(DownloadError(reason, message, type))
 
     override fun cancel(taskId: String) = Unit // cancellation follows the coroutine
+
+    /** Keeps only the items picked in the media picker (1-based), or all of them. */
+    private fun <T> picked(items: List<T>, options: DownloadOptions): List<T> {
+        val keep = PickerRules.pickedIndices(options, type) ?: return items
+        return items.filterIndexed { i, _ -> (i + 1) in keep }
+    }
+
+    /**
+     * Lists the media a download of [url] would fetch, in the same order and from the same
+     * source (web preview or TDLib) the download uses, so picked numbers line up. Null when
+     * the link holds nothing ALO can list.
+     */
+    suspend fun list(url: String, options: DownloadOptions): MediaListing? = withContext(Dispatchers.IO) {
+        val link = TelegramLink.parse(url) ?: return@withContext null
+        val client = options.proxy?.let(::toProxy)?.let { http.newBuilder().proxy(it).build() } ?: http
+        when (link) {
+            is TelegramLink.PublicPost -> {
+                val embed = runCatching { fetchEmbed(client, link) }.getOrNull()
+                if (embed != null && embed.mediaUrls.isNotEmpty()) {
+                    MediaListings.fromTelegramPreview(embed.files, titleOf(embed, link))
+                } else {
+                    listWithTdlib { it.messagesForLink(url) }
+                }
+            }
+            is TelegramLink.PrivatePost -> listWithTdlib { it.messagesForLink(url) }
+            is TelegramLink.Channel -> {
+                val limit = options.maxItems.takeIf { it > 0 } ?: DEFAULT_CHANNEL_ITEMS
+                if (repository.readySession() != null) {
+                    listWithTdlib { it.recentMediaMessages(it.chatIdForUsername(link.username), limit) }
+                } else {
+                    val request = Request.Builder().url(TelegramEmbedParser.channelPreviewUrl(link.username)).header("User-Agent", USER_AGENT).build()
+                    val embed = client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) return@withContext null
+                        TelegramEmbedParser.parse(response.body?.string().orEmpty())
+                    }
+                    MediaListings.fromTelegramPreview(embed.files.takeLast(limit), embed.channelTitle ?: link.username)
+                }
+            }
+            is TelegramLink.Invite -> {
+                val limit = options.maxItems.takeIf { it > 0 } ?: DEFAULT_CHANNEL_ITEMS
+                listWithTdlib { s -> s.chatIdForInvite(url)?.let { s.recentMediaMessages(it, limit) }.orEmpty() }
+            }
+        }
+    }
+
+    private suspend fun listWithTdlib(messages: suspend (TdlibSession) -> List<dev.g000sha256.tdl.dto.Message>): MediaListing? {
+        val session = repository.readySession() ?: return null
+        val media = messages(session).flatMap { session.mediaOf(it) }
+        if (media.isEmpty()) return null
+        return MediaListings.fromTelegramFiles(media.map { MediaListings.NamedFile(it.fileName, it.size) }, null)
+    }
 
     private companion object {
         const val DEFAULT_CHANNEL_ITEMS = 30

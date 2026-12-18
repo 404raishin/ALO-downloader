@@ -36,7 +36,20 @@ data class MediaFormat(
     }.joinToString(" · ")
 }
 
-data class PlaylistEntry(val index: Int, val id: String?, val title: String?, val url: String?, val durationSeconds: Long?)
+data class PlaylistEntry(
+    val index: Int,
+    val id: String?,
+    val title: String?,
+    val url: String?,
+    val durationSeconds: Long?,
+    /** The entry's own `url` field: a direct media link for embedded files, else a page. */
+    val mediaUrl: String? = null,
+    val ext: String? = null,
+    val thumbnail: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val sizeBytes: Long? = null,
+)
 
 data class MediaInfo(
     val id: String?,
@@ -78,6 +91,12 @@ object MediaInfoParser {
                 title = eo.str("title"),
                 url = eo.str("webpage_url") ?: eo.str("url"),
                 durationSeconds = eo.double("duration")?.toLong(),
+                mediaUrl = eo.str("url"),
+                ext = eo.str("ext"),
+                thumbnail = eo.str("thumbnail") ?: eo.lastThumbnail(),
+                width = eo.long("width")?.toInt(),
+                height = eo.long("height")?.toInt(),
+                sizeBytes = eo.long("filesize") ?: eo.long("filesize_approx"),
             )
         }.orEmpty()
         val formats = (o["formats"] as? JsonArray)?.mapNotNull { f ->
@@ -98,8 +117,7 @@ object MediaInfoParser {
                 tbr = fo.double("tbr"),
             )
         }.orEmpty()
-        val thumbnail = o.str("thumbnail")
-            ?: (o["thumbnails"] as? JsonArray)?.lastOrNull()?.let { (it as? JsonObject)?.str("url") }
+        val thumbnail = o.str("thumbnail") ?: o.lastThumbnail()
         return MediaInfo(
             id = o.str("id"),
             title = o.str("title") ?: o.str("fulltitle"),
@@ -115,6 +133,9 @@ object MediaInfoParser {
             entries = entries,
         )
     }
+
+    private fun JsonObject.lastThumbnail(): String? =
+        (this["thumbnails"] as? JsonArray)?.lastOrNull()?.let { (it as? JsonObject)?.str("url") }
 
     private fun JsonObject.prim(key: String): JsonPrimitive? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }
     private fun JsonObject.str(key: String): String? = prim(key)?.contentOrNull?.takeIf { it.isNotBlank() }

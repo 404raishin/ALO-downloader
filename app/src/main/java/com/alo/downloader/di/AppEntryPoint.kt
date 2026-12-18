@@ -3,6 +3,8 @@ package com.alo.downloader.di
 import com.alo.downloader.data.db.FileDao
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.download.DownloadManager
+import com.alo.downloader.engine.gallerydl.GalleryDlLister
+import com.alo.downloader.picker.MediaLister
 import com.alo.downloader.telegram.TelegramRepository
 import com.alo.downloader.update.EngineUpdater
 import dagger.hilt.EntryPoint
@@ -21,4 +23,6 @@ interface AppEntryPoint {
     fun fileDao(): FileDao
     fun engineUpdater(): EngineUpdater
     fun telegramRepository(): TelegramRepository
+    fun mediaLister(): MediaLister
+    fun galleryDlLister(): GalleryDlLister
 }

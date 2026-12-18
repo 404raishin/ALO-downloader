@@ -9,6 +9,8 @@ import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.download.DownloadManager
 import com.alo.downloader.download.LiveStatus
+import com.alo.downloader.picker.MediaLister
+import com.alo.downloader.picker.MediaPickerFlow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,7 +26,11 @@ class HomeViewModel @Inject constructor(
     taskDao: TaskDao,
     settingsRepository: SettingsRepository,
     liveStatus: LiveStatus,
+    mediaLister: MediaLister,
 ) : ViewModel() {
+
+    /** Lists website and Telegram links first so the user can pick what to download. */
+    val picker = MediaPickerFlow(viewModelScope, mediaLister, downloadManager)
 
     val queue: StateFlow<List<TaskWithFiles>> = taskDao.observeUnfinished()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -62,8 +68,8 @@ class HomeViewModel @Inject constructor(
         val link = _clipboardLink.value ?: return
         dismissClipboard()
         viewModelScope.launch {
-            val ids = downloadManager.enqueue(listOf(DownloadManager.Request(link, options = downloadManager.defaultOptions())))
-            onQueued(ids.size)
+            val request = DownloadManager.Request(link, options = downloadManager.defaultOptions())
+            picker.submit(listOf(request)) { if (it > 0) onQueued(it) }
         }
     }
 
@@ -79,9 +85,9 @@ class HomeViewModel @Inject constructor(
             val options = downloadManager.defaultOptions().let { o ->
                 _audioOnly.value?.let { o.copy(audioOnly = it) } ?: o
             }
-            val ids = downloadManager.enqueue(links.map { DownloadManager.Request(it, options = options) })
             _input.value = ""
-            onQueued(ids.size)
+            // Nothing queued here means the user left every link out in the picker: no toast.
+            picker.submit(links.map { DownloadManager.Request(it, options = options) }) { if (it > 0) onQueued(it) }
         }
     }
 

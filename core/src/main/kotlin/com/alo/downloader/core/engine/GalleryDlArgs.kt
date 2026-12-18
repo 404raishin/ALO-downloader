@@ -39,6 +39,23 @@ object GalleryDlArgs {
         return args
     }
 
+    /**
+     * Arguments that make gallery-dl list what it would download for [url], one JSON message
+     * per line (`-j` with `output.jsonl`), without downloading. Same cookies, network options
+     * and custom arguments as [build], so filters in a template give the same numbering; no
+     * `--range`, because the listing is what a range is picked from.
+     */
+    fun listArgs(url: String, options: DownloadOptions, cookieFile: File? = null): List<String> {
+        val args = mutableListOf("-j", "-o", "output.jsonl=true", "-o", "sleep-429=0")
+        cookieFile?.let { args += listOf("--cookies", it.absolutePath) }
+        options.proxy?.takeIf { it.isNotBlank() }?.let { args += listOf("--proxy", it) }
+        if (options.requestSleepSeconds > 0) args += listOf("--sleep-request", trim(options.requestSleepSeconds))
+        if (options.forceIpv4) args += "--force-ipv4"
+        args += options.customArgsFor(EngineType.GALLERY_DL)
+        args += url
+        return args
+    }
+
     private fun trim(d: Double): String = if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()
 }
 

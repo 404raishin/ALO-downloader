@@ -12,6 +12,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -59,6 +60,13 @@ fun DownloadSettingsScreen(
             checked = s.configureBeforeDownload,
             onCheckedChange = { viewModel.set(SettingKeys.configureBeforeDownload, it) },
             icon = Icons.Outlined.Tune,
+        )
+        SwitchPreference(
+            title = stringResource(R.string.pref_pick_media),
+            summary = stringResource(R.string.pref_pick_media_summary),
+            checked = s.pickMediaItems,
+            onCheckedChange = { viewModel.set(SettingKeys.pickMediaItems, it) },
+            icon = Icons.Outlined.Collections,
         )
         SwitchPreference(
             title = stringResource(R.string.pref_clipboard),

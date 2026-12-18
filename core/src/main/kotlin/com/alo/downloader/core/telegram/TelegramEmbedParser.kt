@@ -1,5 +1,7 @@
 package com.alo.downloader.core.telegram
 
+import com.alo.downloader.core.picker.MediaListings
+
 /** Media found on the public web preview of a Telegram post. */
 data class TelegramEmbed(
     val mediaUrls: List<String>,
@@ -7,6 +9,8 @@ data class TelegramEmbed(
     val channelTitle: String?,
     /** True when the page says the media must be opened in the app (e.g. too large). */
     val needsApp: Boolean,
+    /** The same files as [mediaUrls], in the same order, with their type and preview picture. */
+    val files: List<MediaListings.WebFile> = mediaUrls.map { MediaListings.WebFile(it, isVideo = false) },
 )
 
 /**
@@ -29,26 +33,37 @@ object TelegramEmbedParser {
     fun channelPreviewUrl(username: String): String = "https://t.me/s/$username"
 
     fun parse(html: String): TelegramEmbed {
-        val media = mutableListOf<String>()
+        val media = mutableListOf<MediaListings.WebFile>()
+        // The still frame of a video comes just before its <video> tag.
+        var videoThumb: String? = null
         for (match in tag.findAll(html)) {
             val element = match.value
             val classes = classAttr.find(element)?.groupValues?.get(1).orEmpty()
             when {
                 match.groupValues[1].equals("video", true) &&
                     (classes.contains("message_video") || classes.contains("message_roundvideo")) ->
-                    srcAttr.find(element)?.groupValues?.get(1)?.let { media += decode(it) }
-                classes.contains("tgme_widget_message_photo_wrap") ->
-                    bgImage.find(element)?.groupValues?.get(1)?.let { media += decode(it) }
+                    srcAttr.find(element)?.groupValues?.get(1)?.let {
+                        media += MediaListings.WebFile(decode(it), isVideo = true, thumbnailUrl = videoThumb)
+                        videoThumb = null
+                    }
+                classes.contains("tgme_widget_message_video_thumb") || classes.contains("tgme_widget_message_roundvideo_thumb") ->
+                    videoThumb = bgImage.find(element)?.groupValues?.get(1)?.let(::decode)
+                classes.contains("tgme_widget_message_photo_wrap") -> {
+                    videoThumb = null
+                    bgImage.find(element)?.groupValues?.get(1)?.let { media += MediaListings.WebFile(decode(it), isVideo = false) }
+                }
             }
         }
-        val needsApp = html.contains("tgme_widget_message_video_player") && media.none { it.contains(".mp4") || it.contains("video") } ||
+        val files = media.distinctBy { it.url }.filter { it.url.startsWith("http") }
+        val needsApp = html.contains("tgme_widget_message_video_player") && media.none { it.url.contains(".mp4") || it.url.contains("video") } ||
             html.contains("Media is too big", ignoreCase = true) ||
             html.contains("tgme_widget_message_document", ignoreCase = true)
         return TelegramEmbed(
-            mediaUrls = media.distinct().filter { it.startsWith("http") },
+            mediaUrls = files.map { it.url },
             text = metaContent("og:description").find(html)?.groupValues?.get(1)?.let(::decode)?.takeIf { it.isNotBlank() },
             channelTitle = metaContent("og:title").find(html)?.groupValues?.get(1)?.let(::decode),
             needsApp = needsApp,
+            files = files,
         )
     }
 
