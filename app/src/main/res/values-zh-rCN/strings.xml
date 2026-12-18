@@ -327,5 +327,6 @@
     <string name="login_problem_network">页面没有加载出来：%1$s</string>
     <string name="login_problem_blank">登录页面是空白的。请点“换个方式试试”。</string>
     <string name="login_try_other_way">换个方式试试</string>
+    <string name="login_problem_google">Google 不允许在 App 里面用“使用 Google 登录”，所以这里登录不了。请改用 %1$s 的用户名或邮箱加密码登录。如果你的 %1$s 账号只用 Google 登录过，先设一个密码：在 %1$s 登录页点“忘记密码？”，输入你的 Gmail 地址。也可以在电脑浏览器登录后导出 cookies.txt，再在“账号”里导入。</string>
     <string name="login_problem_import_hint">如果还是打不开，可以在电脑浏览器里登录，导出 cookies.txt，再在“账号”里导入。</string>
 </resources>
