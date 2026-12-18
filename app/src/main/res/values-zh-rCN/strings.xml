@@ -340,4 +340,8 @@
     <string name="site_login_nothing">%1$s 没有找到 cookies。请先登录，再点保存。</string>
     <string name="error_site_blocked">网站挡住了下载</string>
     <string name="hint_site_blocked">这个网站只让真的浏览器访问，ALO 的下载引擎暂时还不能伪装成浏览器。这和登录无关。</string>
+    <string name="error_show_details">展开完整错误</string>
+    <string name="error_hide_details">收起</string>
+    <string name="error_copy">复制</string>
+    <string name="error_copied">已复制错误</string>
 </resources>

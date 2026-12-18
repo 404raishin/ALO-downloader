@@ -9,6 +9,7 @@ import com.alo.downloader.core.engine.EngineProgress
 import com.alo.downloader.core.engine.EngineResult
 import com.alo.downloader.core.engine.FallbackRunner
 import com.alo.downloader.core.engine.ProgressListener
+import com.alo.downloader.core.model.ErrorLog
 import com.alo.downloader.core.model.DownloadOptionsCodec
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.EngineType
@@ -174,6 +175,7 @@ class DownloadExecutor @Inject constructor(
             startedAt = System.currentTimeMillis(),
             errorReason = null,
             errorMessage = null,
+            errorLog = null,
             progress = -1f,
         )
         taskDao.update(current)
@@ -247,6 +249,7 @@ class DownloadExecutor @Inject constructor(
                 status = DownloadStatus.FAILED,
                 errorReason = error.reason,
                 errorMessage = error.message,
+                errorLog = error.log.ifBlank { null },
                 attempts = outcome.attempts.joinToString(" → "),
                 finishedAt = System.currentTimeMillis(),
             )
@@ -285,6 +288,7 @@ class DownloadExecutor @Inject constructor(
                 status = DownloadStatus.FAILED,
                 errorReason = FailureReason.STORAGE,
                 errorMessage = e.message ?: e.toString(),
+                errorLog = ErrorLog.cap(Log.getStackTraceString(e)),
                 finishedAt = System.currentTimeMillis(),
             )
             taskDao.update(failed)

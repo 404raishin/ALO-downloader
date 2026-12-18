@@ -64,7 +64,7 @@ interface TaskDao {
     suspend fun setFailed(id: String, reason: FailureReason, message: String, at: Long)
 
     @Query(
-        "UPDATE tasks SET status = 'QUEUED', errorReason = NULL, errorMessage = NULL, progress = -1, " +
+        "UPDATE tasks SET status = 'QUEUED', errorReason = NULL, errorMessage = NULL, errorLog = NULL, progress = -1, " +
             "speed = NULL, etaSeconds = NULL, finishedAt = NULL WHERE id = :id",
     )
     suspend fun requeue(id: String)

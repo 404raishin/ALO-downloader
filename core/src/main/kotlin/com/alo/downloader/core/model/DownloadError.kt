@@ -29,6 +29,8 @@ data class DownloadError(
     /** Last meaningful line(s) of engine output. */
     val message: String,
     val engine: EngineType? = null,
+    /** The engine's whole output (the last [ErrorLog.MAX_CHARS] characters), for the user to copy. */
+    val log: String = "",
 ) {
     companion object {
         /** Picks the most actionable error out of several failed attempts. */

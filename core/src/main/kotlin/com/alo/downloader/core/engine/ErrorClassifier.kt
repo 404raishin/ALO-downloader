@@ -123,7 +123,7 @@ object ErrorClassifier {
 
     /** Builds a [DownloadError] with a short, readable message out of a noisy log. */
     fun toError(output: String, engine: EngineType, hasCookies: Boolean = false): DownloadError =
-        DownloadError(classify(output, hasCookies), summarize(output), engine)
+        DownloadError(classify(output, hasCookies), summarize(output), engine, ErrorLog.cap(output))
 
     fun summarize(output: String, maxLength: Int = 400): String {
         val lines = output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()

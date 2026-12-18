@@ -5,6 +5,12 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Errors: expand the full error and copy it
+
+- What: a failed task's red error panel now has "Show full error" and "Copy". Show full error (or tapping the short message) expands the whole output of every engine that was tried, each under a `=== engine: REASON ===` header, in a scrollable, selectable monospace box. Copy puts a report on the clipboard: ALO version, the link, the failure reason, the attempts and the full log. The log keeps the last 16,000 characters. Storage failures keep their stack trace. The database moves to version 2 with a migration that adds the `errorLog` column, so existing downloads are kept.
+- Why: Ryan wants to copy the whole error and paste it to Claude instead of retyping a cut-off message from a screenshot.
+- Files: new `core/src/main/kotlin/com/alo/downloader/core/model/ErrorLog.kt` with `core/src/test/kotlin/com/alo/downloader/core/model/ErrorLogTest.kt`; `core/src/main/kotlin/com/alo/downloader/core/model/DownloadError.kt` (`log` field), `core/src/main/kotlin/com/alo/downloader/core/engine/ErrorClassifier.kt`, `core/src/main/kotlin/com/alo/downloader/core/engine/FallbackRunner.kt` (combines the engines' logs), `app/src/main/java/com/alo/downloader/data/db/Entities.kt` (`errorLog`), `app/src/main/java/com/alo/downloader/data/db/AloDatabase.kt` (version 2, `MIGRATION_1_2`), `app/src/main/java/com/alo/downloader/data/db/Daos.kt`, `app/src/main/java/com/alo/downloader/di/AppModule.kt`, `app/src/main/java/com/alo/downloader/download/DownloadExecutor.kt`, `app/src/main/java/com/alo/downloader/ui/common/TaskCard.kt` (`ErrorPanel`), `app/src/main/res/values/strings.xml`, `app/src/main/res/values-zh-rCN/strings.xml`.
+
 ### Errors: sites that block non-browser downloads are no longer called "private"
 
 - What: when yt-dlp warns "The extractor is attempting impersonation, but no impersonate target is available" and the download then fails (usually HTTP 403), or when the error names a Cloudflare anti-bot challenge, ALO now shows a new reason, "Site blocked the download", with a hint that this site only answers real browsers and that logging in won't help. Before, the 403 was labelled "Private or restricted content" with a "log in" hint. Warning lines are also no longer picked as the error message or used for classifying, so the card shows the real `ERROR:` line. Engine self-updates are not triggered for this reason, since an update can't fix it.
