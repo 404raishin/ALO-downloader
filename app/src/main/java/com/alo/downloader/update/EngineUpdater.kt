@@ -122,9 +122,11 @@ class EngineUpdater @Inject constructor(
     }
 
     /** Removes in-app updates and returns to the yt-dlp version bundled with the APK. */
-    fun resetYtDlp() {
+    suspend fun resetYtDlp() = withContext(Dispatchers.IO) {
         ytDlp.updateDir.listFiles()?.forEach { it.delete() }
+        // Asking for the version makes the bridge drop the removed zipapp and load the bundled copy.
         ytDlp.version()
+        Unit
     }
 
     private fun head(file: File): ByteArray {

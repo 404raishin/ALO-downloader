@@ -120,6 +120,8 @@
   generic:impersonate` when yt-dlp suggests it). `YtDlpEngine` and `MediaInfoFetcher` retry once
   when `YtDlpRuntime.canImpersonate()`; x86_64 builds have no curl_cffi and never retry.
 - Diagnostics report and engine versions show the curl_cffi version.
+- Settings > Engines has "Restore bundled yt-dlp": it deletes downloaded zipapps and reloads
+  the yt-dlp inside the APK (`EngineUpdater.resetYtDlp`, now run off the main thread).
 - The "site blocked" hint now says ALO already retried as a browser (English and Chinese).
 ### Tests and CI
 - Core: `ImpersonationTest`, `GitHubReleaseTest`, `YtDlpOutputTest` additions.
@@ -141,7 +143,7 @@
 `app/src/main/python/alo_ytdlp.py`, `alo_streams.py`, `alo_gallerydl.py`;
 `app/src/main/java/com/alo/downloader/engine/python/EmbeddedPython.kt`;
 `engine/ytdlp/{YtDlpRuntime,YtDlpEngine,MediaInfoFetcher,NativeTools}.kt`;
-`update/EngineUpdater.kt`; `ui/settings/DiagnosticsScreen.kt`;
+`update/EngineUpdater.kt`; `ui/settings/{DiagnosticsScreen,EnginesScreen}.kt`;
 `core/.../engine/{Impersonation,YtDlpArgs,YtDlpOutput}.kt`; `core/.../update/GitHubRelease.kt`;
 `app/build.gradle.kts`; `.github/workflows/build.yml`; `tools/check_apk_python.py`;
 `tools/arm64/{run-bionic-check.sh,launcher.c,bionic_check.py}`; README; strings.

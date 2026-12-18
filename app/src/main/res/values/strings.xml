@@ -281,6 +281,8 @@
     <string name="engine_updated">%1$s updated to %2$s</string>
     <string name="engine_up_to_date">%1$s is up to date (%2$s)</string>
     <string name="engine_update_failed">%1$s update failed: %2$s</string>
+    <string name="engine_reset_ytdlp">Restore bundled yt-dlp</string>
+    <string name="engine_reset_ytdlp_summary">Remove in-app updates if a new version misbehaves</string>
     <string name="engine_reset_gallerydl">Restore bundled gallery-dl</string>
     <string name="engine_reset_gallerydl_summary">Remove in-app updates if a new version misbehaves</string>
     <string name="pref_cat_updates">Updates</string>

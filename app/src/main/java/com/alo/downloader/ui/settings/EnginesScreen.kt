@@ -80,6 +80,11 @@ class EnginesViewModel @Inject constructor(
         refresh()
     }
 
+    fun resetYtDlp() = viewModelScope.launch {
+        updater.resetYtDlp()
+        refresh()
+    }
+
     fun resetGalleryDl() = viewModelScope.launch {
         updater.resetGalleryDl()
         refresh()
@@ -151,6 +156,12 @@ fun EnginesScreen(onBack: () -> Unit, viewModel: EnginesViewModel = hiltViewMode
             checked = s.autoUpdateEngines,
             onCheckedChange = { viewModel.setAutoUpdate(it) },
             icon = Icons.Outlined.Autorenew,
+        )
+        PreferenceItem(
+            title = stringResource(R.string.engine_reset_ytdlp),
+            summary = stringResource(R.string.engine_reset_ytdlp_summary),
+            icon = Icons.Outlined.RestartAlt,
+            onClick = if (state.updatingYtDlp) null else { { viewModel.resetYtDlp() } },
         )
         PreferenceItem(
             title = stringResource(R.string.engine_reset_gallerydl),
