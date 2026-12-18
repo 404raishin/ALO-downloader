@@ -6,11 +6,12 @@ lock. Output is forwarded line by line to a Java callback object with two method
 """
 
 import ctypes
-import io
 import logging
 import os
 import sys
 import threading
+
+import alo_streams
 
 # TODO: run gallery-dl in a separate Python sub-interpreter/process to allow parallel jobs.
 _lock = threading.Lock()
@@ -39,32 +40,6 @@ def version(wheel_dir=None):
     return v.__version__
 
 
-class _LineWriter(io.TextIOBase):
-    def __init__(self, callback, stream):
-        self._cb = callback
-        self._stream = stream
-        self._buf = ""
-
-    def writable(self):
-        return True
-
-    def write(self, text):
-        self._buf += text
-        while True:
-            idx = min((i for i in (self._buf.find("\n"), self._buf.find("\r")) if i >= 0), default=-1)
-            if idx < 0:
-                break
-            line, self._buf = self._buf[:idx], self._buf[idx + 1:]
-            if line.strip():
-                self._cb.onLine(self._stream, line)
-        return len(text)
-
-    def flush(self):
-        if self._buf.strip():
-            self._cb.onLine(self._stream, self._buf)
-        self._buf = ""
-
-
 def run(args, callback, wheel_dir=None):
     """Runs gallery-dl with ``args`` (list of str). Returns gallery-dl's exit code."""
     with _lock:
@@ -73,11 +48,13 @@ def run(args, callback, wheel_dir=None):
         from gallery_dl import config
 
         callback.onThread(threading.get_ident())
-        saved = sys.argv, sys.stdout, sys.stderr
-        out = _LineWriter(callback, "out")
-        err = _LineWriter(callback, "err")
+        saved_argv = sys.argv
+        out = alo_streams.LineWriter(lambda line: callback.onLine("out", line))
+        err = alo_streams.LineWriter(lambda line: callback.onLine("err", line))
         sys.argv = ["gallery-dl"] + [str(a) for a in args]
-        sys.stdout, sys.stderr = out, err
+        # Output is routed per thread, so yt-dlp downloads running at the same time keep theirs.
+        routing = alo_streams.route(out, err)
+        routing.__enter__()
         root = logging.getLogger()
         for handler in list(root.handlers):
             root.removeHandler(handler)
@@ -94,9 +71,8 @@ def run(args, callback, wheel_dir=None):
             err.write("[gallery-dl][error] %s: %s\n" % (type(exc).__name__, exc))
             code = 1
         finally:
-            out.flush()
-            err.flush()
-            sys.argv, sys.stdout, sys.stderr = saved
+            routing.__exit__(None, None, None)
+            sys.argv = saved_argv
         return int(code or 0)
 
 

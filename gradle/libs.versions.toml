@@ -5,7 +5,7 @@ kotlin = "2.2.21"
 ksp = "2.2.21-2.0.4"
 hilt = "2.57.2"
 androidxHilt = "1.2.0"
-chaquopy = "17.1.0"
+chaquopy = "17.2.0"
 
 coreKtx = "1.16.0"
 appcompat = "1.7.1"

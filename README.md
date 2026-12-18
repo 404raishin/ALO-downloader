@@ -77,7 +77,9 @@ extended to many platforms. All code, the name and the logo are original.
   database is encrypted with a random key stored in the encrypted vault
 
 ### Engine updates
-- One-tap update of **yt-dlp** (stable or nightly channel) through youtubedl-android
+- One-tap update of **yt-dlp** (stable or nightly channel): the official zipapp is downloaded
+  from yt-dlp's GitHub release, its SHA-256 is verified and the embedded Python imports it ahead
+  of the bundled copy (a copy that does not import is dropped)
 - One-tap update of **gallery-dl**: the newest wheel is downloaded from PyPI, its SHA-256 is
   verified and the embedded Python loads it ahead of the bundled copy (can be reverted)
 - Optional weekly automatic update on Wi-Fi (the first check runs 15 minutes after the
@@ -103,10 +105,11 @@ Download the APK from [Releases](https://github.com/404raishin/ALO-downloader/re
 
 | APK | Devices |
 |---|---|
-| `…-arm64-v8a-release.apk` | almost all phones from the last ~8 years |
-| `…-armeabi-v7a-release.apk` | older 32-bit phones |
-| `…-x86_64-release.apk` | emulators, Chromebooks |
-| `…-universal-release.apk` | any device (much larger) |
+| `…-arm64-v8a-release.apk` | 64-bit ARM phones and tablets (almost all from the last ~8 years) |
+
+The app is **64-bit ARM (arm64-v8a) only**: it embeds Python 3.15 through Chaquopy, which has
+no 32-bit ARM build, and curl_cffi (browser impersonation) only ships for arm64. Older 32-bit
+phones (armeabi-v7a) are no longer supported; they can keep using an older release.
 
 Requires Android 7.0 (API 24) or newer. Every push to the repository also produces debug
 APKs as a workflow artifact on the [Actions](https://github.com/404raishin/ALO-downloader/actions) tab.
@@ -115,8 +118,15 @@ APKs as a workflow artifact on the [Actions](https://github.com/404raishin/ALO-d
 
 ## Building
 
-Requirements: JDK 17, Android SDK with platform 36, and **Python 3.11 on `PATH`** (Chaquopy
-uses it at build time to `pip install` gallery-dl into the APK).
+Requirements: JDK 17, Android SDK with platform 36, and **Python 3.15 on `PATH`** (Chaquopy
+17.2 embeds Python 3.15 and uses the matching host Python at build time to `pip install`
+packages into the APK).
+
+The build is arm64-v8a only by default. Pick other ABIs with the `alo.abis` Gradle property
+(a comma-separated subset of `arm64-v8a,x86_64`), e.g. for the x86_64 emulator:
+`./gradlew -Palo.abis=x86_64 assembleDebug`. curl_cffi is only bundled when the ABIs are
+exactly `arm64-v8a` and a cp315 arm64 `cffi` wheel is in `app/wheels/`; otherwise the build
+skips it with a warning.
 
 ```bash
 ./gradlew :core:test          # fast JVM unit tests (engine args, router, cookies, queue, …)
@@ -127,10 +137,10 @@ python3 tools/check_strings.py  # English / Chinese strings stay in sync
 
 ### CI
 `.github/workflows/build.yml` runs on every push and pull request: string check, unit tests,
-`assembleDebug`, and uploads the debug APKs as an artifact. A second job boots an API 34
-emulator and runs the instrumented tests, which download the tiny fixtures in `testdata/`
-with the real bundled yt-dlp, ffmpeg and gallery-dl. Pushing a tag `v*` additionally
-builds `assembleRelease` and creates a GitHub Release with per-ABI APKs and `SHA256SUMS.txt`.
+arm64 `assembleDebug` and `assembleRelease`, and uploads the debug APK as an artifact. A second
+job builds with `-Palo.abis=x86_64`, boots an API 34 x86_64 emulator and runs the instrumented
+tests, which download the tiny fixtures in `testdata/` with the real bundled yt-dlp, ffmpeg and gallery-dl. Pushing a tag `v*` additionally
+builds `assembleRelease` and creates a GitHub Release with the arm64-v8a APK and `SHA256SUMS.txt`.
 You can also publish a release without pushing a tag: **Actions → Build → Run workflow**, enter
 a tag such as `v0.1.0-beta.2` in *release_tag* (a `-` in the tag marks it as a pre-release).
 
@@ -175,13 +185,15 @@ core/   pure Kotlin, no Android: models, EngineRouter, FallbackRunner, ErrorClas
 app/    Android app (MVVM + Hilt + Room + DataStore + Coroutines/Flow + WorkManager)
   data/        Room (tasks, files, templates), DataStore settings, encrypted cookie vault
   download/    DownloadManager (API), DownloadExecutor (queue), worker, notifications, storage
-  engine/      yt-dlp (youtubedl-android) and gallery-dl (Chaquopy) engines, EngineRegistry
+  engine/      yt-dlp and gallery-dl engines, both in Chaquopy's Python; ffmpeg, aria2c and
+               QuickJS come from youtubedl-android; EngineRegistry
   telegram/    TDLib session, Telegram engine and repository
   update/      engine updater and weekly worker
   share/       share-sheet / clipboard entry point
   shortcut/    Quick Settings tile and home screen widget
   ui/          Jetpack Compose screens (home, library, viewer, settings, accounts, …)
   src/main/python/alo_gallerydl.py   bridge between Kotlin and gallery-dl
+  src/main/python/alo_ytdlp.py       bridge between Kotlin and yt-dlp (runs, progress, cancel, updates)
 ```
 
 ---
@@ -313,8 +325,9 @@ They are not being fixed for now.
 ### Known issues
 - **Not yet verified on a physical phone with a home or mobile connection.** YouTube,
   Reddit and TikTok could only be tested from GitHub's data centre, which those sites block.
-- APKs are large because they embed two Python runtimes (youtubedl-android's and
-  Chaquopy's), FFmpeg, aria2c and TDLib. Install the per-ABI APK, not the universal one.
+- APKs are large because they embed Python 3.15 (Chaquopy), FFmpeg, aria2c, curl_cffi and
+  TDLib. youtubedl-android's own Python archive is still packaged; ALO only takes the shared
+  libraries of FFmpeg and aria2c and the CA bundle from it.
 - Google sign-in (YouTube) usually refuses embedded browsers; use cookies.txt import.
 - Android's WebView does not expose cookie expiry dates, so captured cookies get a 180-day
   lifetime; real expiry is detected when a site rejects them (*Login expired*).
@@ -322,9 +335,11 @@ They are not being fixed for now.
   queues may be paused by the system and resume later.
 - Instagram and X change their APIs often. ALO now updates the engines by itself when a
   download fails (see *Engine updates*); a manual update is in Settings → Download engines.
-- Some yt-dlp extractors (TikTok, Reddit, Vimeo) prefer browser impersonation through
-  `curl_cffi`, which youtubedl-android does not ship, so they warn about it and may fail more
-  often than desktop yt-dlp.
+- Browser impersonation (`curl_cffi`) is bundled in the arm64 APKs only. When a site blocks
+  the download as a non-browser client (a Cloudflare or other anti-bot 403, or yt-dlp finding
+  no impersonate target), ALO retries once with `--impersonate chrome`. CI checks this with
+  the arm64 APK's packages on Android's libc in a Termux container; it is not yet verified on
+  a phone.
 - Prebuilt binaries inside youtubedl-android, Chaquopy and TDLib may need extra work to
   satisfy F-Droid's reproducible-build policy.
 - On Android 12 and older the in-app language switch relies on AppCompat's stored locale

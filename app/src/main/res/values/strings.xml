@@ -281,6 +281,8 @@
     <string name="engine_updated">%1$s updated to %2$s</string>
     <string name="engine_up_to_date">%1$s is up to date (%2$s)</string>
     <string name="engine_update_failed">%1$s update failed: %2$s</string>
+    <string name="engine_reset_ytdlp">Restore bundled yt-dlp</string>
+    <string name="engine_reset_ytdlp_summary">Remove in-app updates if a new version misbehaves</string>
     <string name="engine_reset_gallerydl">Restore bundled gallery-dl</string>
     <string name="engine_reset_gallerydl_summary">Remove in-app updates if a new version misbehaves</string>
     <string name="pref_cat_updates">Updates</string>
@@ -343,7 +345,7 @@
     <string name="site_login_saved">Saved %1$d cookies for %2$s</string>
     <string name="site_login_nothing">No cookies found for %1$s. Log in first, then tap Save.</string>
     <string name="error_site_blocked">Site blocked the download</string>
-    <string name="hint_site_blocked">This site only answers real browsers, and ALO\'s downloader can\'t pretend to be one yet. It isn\'t about logging in.</string>
+    <string name="hint_site_blocked">This site only answers real browsers. ALO already tried again posing as one (on 64-bit ARM phones), and the site still refused. It isn\'t about logging in.</string>
     <string name="error_show_details">Show full error</string>
     <string name="error_hide_details">Hide</string>
     <string name="error_copy">Copy</string>

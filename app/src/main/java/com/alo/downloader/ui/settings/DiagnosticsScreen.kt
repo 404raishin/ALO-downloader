@@ -77,6 +77,7 @@ class DiagnosticsViewModel @Inject constructor(
         val v = updater.versions()
         appendLine("yt-dlp: ${v.ytDlp ?: "NOT STARTED — ${v.ytDlpError}"}")
         appendLine("gallery-dl: ${v.galleryDl ?: "NOT STARTED — ${v.galleryDlError}"}")
+        appendLine("Browser impersonation: ${v.curlCffi?.let { "curl_cffi $it" } ?: "not available in this build"}")
         appendLine()
         appendLine("Queue: " + taskDao.statusCounts().joinToString { "${it.status.name.lowercase()}=${it.count}" }.ifEmpty { "empty" })
         val failed = taskDao.recentFailed(5)

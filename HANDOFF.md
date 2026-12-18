@@ -100,3 +100,50 @@
 - Blocked from CI only: YouTube bot check, Reddit 403, TikTok IP block. Vimeo needs login.
 - Links with `| ^ { } \ space` are percent-encoded instead of dropped.
 - Speed: no CPU hot path in ALO's code (see README); a Rust rewrite was considered and not done.
+
+## yt-dlp inside Chaquopy, Python 3.15 and browser impersonation (December 2026, branch `claude/py315-engine`)
+### What changed and why
+- yt-dlp now runs in the app's own Chaquopy Python 3.15 (`app/src/main/python/alo_ytdlp.py`,
+  per-thread output routing in `alo_streams.py`) instead of youtubedl-android's Python 3.12
+  child process. youtubedl-android stays only as the source of ffmpeg, aria2c and QuickJS
+  (`engine/ytdlp/NativeTools.kt` unpacks their shared libraries and CA bundle).
+- `YtDlpRuntime`: runs, progress hook, cancel (async KeyboardInterrupt plus killing child
+  processes), cookies and proxy via the usual options, `--cache-dir`, `--ffmpeg-location`,
+  `--js-runtimes quickjs:<libqjs.so>`. A cancel is only sent to Python when the coroutine was
+  cancelled before the run returned.
+- In-app yt-dlp updates download the official zipapp (`core/update/GitHubRelease.kt`,
+  `update/EngineUpdater.kt`); Python imports the newest zipapp and falls back to the bundled copy.
+- Browser impersonation: arm64 builds bundle curl_cffi 0.17.1 with our own cffi 2.1.1 wheel
+  (`app/wheels/`). `core/engine/Impersonation.kt` parses `--list-impersonate-targets` and,
+  for failures the classifier calls SITE_BLOCKED (no impersonate target, Cloudflare/anti-bot
+  403), gives the retry options `--impersonate chrome` (plus `--extractor-args
+  generic:impersonate` when yt-dlp suggests it). `YtDlpEngine` and `MediaInfoFetcher` retry once
+  when `YtDlpRuntime.canImpersonate()`; x86_64 builds have no curl_cffi and never retry.
+- Diagnostics report and engine versions show the curl_cffi version.
+- Settings > Engines has "Restore bundled yt-dlp": it deletes downloaded zipapps and reloads
+  the yt-dlp inside the APK (`EngineUpdater.resetYtDlp`, now run off the main thread).
+- The "site blocked" hint now says ALO already retried as a browser (English and Chinese).
+### Tests and CI
+- Core: `ImpersonationTest`, `GitHubReleaseTest`, `YtDlpOutputTest` additions.
+- Instrumented: the engine tests run the in-process yt-dlp (parallel runs, cancel, zipapp
+  updates, QuickJS self check, media info). `ytDlpListsImpersonateTargetsWhenCurlCffiIsBundled`
+  runs only when `BuildConfig.CURL_CFFI_BUNDLED` (arm64) and is skipped on the x86_64 emulator;
+  `ytDlpHasNoImpersonationWithoutCurlCffi` covers the x86_64 side.
+- `tools/check_apk_python.py` runs in the build job on the arm64 APKs: it proves yt-dlp,
+  curl_cffi, `curl_cffi.libs` and `_cffi_backend` are bundled, are AArch64 ELF files and need
+  only libraries the APK or Android provides. No arm64 emulator runs in CI, so curl_cffi is
+  never imported for real there.
+- The instrumented job prints the engines' logcat lines after the tests.
+- `arm64-python` job (GitHub arm64 runner): `tools/arm64/run-bionic-check.sh` runs the arm64
+  debug APK's Python packages with Chaquopy's Python 3.15 for arm64-v8a inside a Termux
+  container (Android's libc, no emulator). Through `alo_ytdlp.py` it checks that curl_cffi
+  imports, yt-dlp lists Chrome targets, a fake Cloudflare challenge blocks a plain download
+  but not one with ALO's retry options, and an HTTPS download as Chrome works.
+### Files
+`app/src/main/python/alo_ytdlp.py`, `alo_streams.py`, `alo_gallerydl.py`;
+`app/src/main/java/com/alo/downloader/engine/python/EmbeddedPython.kt`;
+`engine/ytdlp/{YtDlpRuntime,YtDlpEngine,MediaInfoFetcher,NativeTools}.kt`;
+`update/EngineUpdater.kt`; `ui/settings/{DiagnosticsScreen,EnginesScreen}.kt`;
+`core/.../engine/{Impersonation,YtDlpArgs,YtDlpOutput}.kt`; `core/.../update/GitHubRelease.kt`;
+`app/build.gradle.kts`; `.github/workflows/build.yml`; `tools/check_apk_python.py`;
+`tools/arm64/{run-bionic-check.sh,launcher.c,bionic_check.py}`; README; strings.

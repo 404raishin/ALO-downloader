@@ -11,3 +11,5 @@ build/
 *.jks
 !debug.keystore
 .kotlin/
+__pycache__/
+*.pyc
