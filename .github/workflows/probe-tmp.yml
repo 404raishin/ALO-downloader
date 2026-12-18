@@ -1,0 +1,10 @@
+name: probe-tmp
+on:
+  push:
+    branches: [claude/py315-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for p in cffi curl-cffi curl_cffi; do echo "== $p"; curl -sL "https://chaquo.com/pypi-13.1/$p/" | grep -o 'href="[^"]*"' | sed 's/href="//;s/"$//' | grep -E "android|whl" | tail -20; done
