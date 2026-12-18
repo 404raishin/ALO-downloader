@@ -103,10 +103,11 @@ Download the APK from [Releases](https://github.com/404raishin/ALO-downloader/re
 
 | APK | Devices |
 |---|---|
-| `…-arm64-v8a-release.apk` | almost all phones from the last ~8 years |
-| `…-armeabi-v7a-release.apk` | older 32-bit phones |
-| `…-x86_64-release.apk` | emulators, Chromebooks |
-| `…-universal-release.apk` | any device (much larger) |
+| `…-arm64-v8a-release.apk` | 64-bit ARM phones and tablets (almost all from the last ~8 years) |
+
+The app is **64-bit ARM (arm64-v8a) only**: it embeds Python 3.15 through Chaquopy, which has
+no 32-bit ARM build, and curl_cffi (browser impersonation) only ships for arm64. Older 32-bit
+phones (armeabi-v7a) are no longer supported; they can keep using an older release.
 
 Requires Android 7.0 (API 24) or newer. Every push to the repository also produces debug
 APKs as a workflow artifact on the [Actions](https://github.com/404raishin/ALO-downloader/actions) tab.
@@ -115,8 +116,15 @@ APKs as a workflow artifact on the [Actions](https://github.com/404raishin/ALO-d
 
 ## Building
 
-Requirements: JDK 17, Android SDK with platform 36, and **Python 3.11 on `PATH`** (Chaquopy
-uses it at build time to `pip install` gallery-dl into the APK).
+Requirements: JDK 17, Android SDK with platform 36, and **Python 3.15 on `PATH`** (Chaquopy
+17.2 embeds Python 3.15 and uses the matching host Python at build time to `pip install`
+packages into the APK).
+
+The build is arm64-v8a only by default. Pick other ABIs with the `alo.abis` Gradle property
+(a comma-separated subset of `arm64-v8a,x86_64`), e.g. for the x86_64 emulator:
+`./gradlew -Palo.abis=x86_64 assembleDebug`. curl_cffi is only bundled when the ABIs are
+exactly `arm64-v8a` and a cp315 arm64 `cffi` wheel is in `app/wheels/`; otherwise the build
+skips it with a warning.
 
 ```bash
 ./gradlew :core:test          # fast JVM unit tests (engine args, router, cookies, queue, …)
@@ -127,10 +135,10 @@ python3 tools/check_strings.py  # English / Chinese strings stay in sync
 
 ### CI
 `.github/workflows/build.yml` runs on every push and pull request: string check, unit tests,
-`assembleDebug`, and uploads the debug APKs as an artifact. A second job boots an API 34
-emulator and runs the instrumented tests, which download the tiny fixtures in `testdata/`
-with the real bundled yt-dlp, ffmpeg and gallery-dl. Pushing a tag `v*` additionally
-builds `assembleRelease` and creates a GitHub Release with per-ABI APKs and `SHA256SUMS.txt`.
+arm64 `assembleDebug` and `assembleRelease`, and uploads the debug APK as an artifact. A second
+job builds with `-Palo.abis=x86_64`, boots an API 34 x86_64 emulator and runs the instrumented
+tests, which download the tiny fixtures in `testdata/` with the real bundled yt-dlp, ffmpeg and gallery-dl. Pushing a tag `v*` additionally
+builds `assembleRelease` and creates a GitHub Release with the arm64-v8a APK and `SHA256SUMS.txt`.
 You can also publish a release without pushing a tag: **Actions → Build → Run workflow**, enter
 a tag such as `v0.1.0-beta.2` in *release_tag* (a `-` in the tag marks it as a pre-release).
 
@@ -314,7 +322,7 @@ They are not being fixed for now.
 - **Not yet verified on a physical phone with a home or mobile connection.** YouTube,
   Reddit and TikTok could only be tested from GitHub's data centre, which those sites block.
 - APKs are large because they embed two Python runtimes (youtubedl-android's and
-  Chaquopy's), FFmpeg, aria2c and TDLib. Install the per-ABI APK, not the universal one.
+  Chaquopy's), FFmpeg, aria2c and TDLib.
 - Google sign-in (YouTube) usually refuses embedded browsers; use cookies.txt import.
 - Android's WebView does not expose cookie expiry dates, so captured cookies get a 180-day
   lifetime; real expiry is detected when a site rejects them (*Login expired*).

@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.io.File
 
 plugins {
     alias(libs.plugins.android.application)
@@ -16,7 +17,33 @@ val keystoreProps = Properties().apply {
 fun signingValue(key: String, env: String): String? =
     keystoreProps.getProperty(key) ?: System.getenv(env)?.takeIf { it.isNotBlank() }
 
-val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+// ABIs to build, e.g. `./gradlew assembleDebug -Palo.abis=x86_64` for the x86_64 emulator.
+// Published APKs are 64-bit ARM only: Chaquopy's Python 3.15 has no 32-bit ARM build, and
+// curl_cffi (browser impersonation) ships an Android wheel for arm64-v8a only.
+val supportedAbis = setOf("arm64-v8a", "x86_64")
+val abis: List<String> = (findProperty("alo.abis") as String? ?: "arm64-v8a")
+    .split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+require(abis.isNotEmpty() && abis.all { it in supportedAbis }) {
+    "alo.abis must be a comma-separated subset of $supportedAbis, got '${findProperty("alo.abis")}'"
+}
+
+// curl_cffi 0.17.1 only has an Android wheel for cp315 arm64-v8a, and it needs cffi>=2.1.1,
+// which is not on PyPI for Android: we build it ourselves and keep the wheel in app/wheels/.
+// Chaquopy installs the same requirements for every ABI in a build, so curl_cffi is only
+// added when the build is arm64-v8a alone and the cffi wheel is present.
+val wheelsDir = file("wheels")
+val cffiWheel: File? = wheelsDir.listFiles()
+    ?.filter { it.name.startsWith("cffi-") && it.name.endsWith(".whl") && "cp315" in it.name && "arm64_v8a" in it.name }
+    ?.maxByOrNull { it.name }
+val installCurlCffi = abis == listOf("arm64-v8a") && cffiWheel != null
+val cffiVersion: String? = cffiWheel?.name?.split("-")?.getOrNull(1)
+if (!installCurlCffi) {
+    logger.warn(
+        "ALO: skipping curl_cffi (browser impersonation): " +
+            if (abis != listOf("arm64-v8a")) "ABIs are $abis, curl_cffi needs exactly [arm64-v8a]"
+            else "no cp315 arm64_v8a cffi wheel in ${wheelsDir.path}",
+    )
+}
 
 android {
     namespace = "com.alo.downloader"
@@ -61,12 +88,24 @@ android {
         }
     }
 
+    // Several ABIs: one APK per ABI plus a universal one. A single ABI (the default arm64-v8a)
+    // needs no splits (AGP also refuses splits without a universal APK while ndk.abiFilters is
+    // set, and Chaquopy reads abiFilters), so it builds one APK named like a split one below.
     splits {
         abi {
-            isEnable = true
+            isEnable = abis.size > 1
             reset()
             include(*abis.toTypedArray())
             isUniversalApk = true
+        }
+    }
+    if (abis.size == 1) {
+        applicationVariants.all {
+            val buildTypeName = buildType.name
+            outputs.all {
+                (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
+                    "app-${abis.single()}-$buildTypeName.apk"
+            }
         }
     }
 
@@ -98,8 +137,9 @@ android {
 
 chaquopy {
     defaultConfig {
-        // 3.11 is the newest Python Chaquopy still ships for 32-bit ARM.
-        version = "3.11"
+        // Python 3.15 (Chaquopy 17.2): 64-bit only (arm64-v8a, x86_64); the build machine needs a
+        // matching Python 3.15 on PATH.
+        version = "3.15"
         pip {
             install("gallery-dl==1.32.22")
             // SOCKS proxy support for gallery-dl's requests session.
@@ -113,6 +153,12 @@ chaquopy {
             install("yt-dlp-ejs==0.9.0")
             // Embeds thumbnails into m4a/mp3/opus files.
             install("mutagen==1.48.1")
+            if (installCurlCffi) {
+                // Lets pip find our own cffi wheel next to the ones on PyPI.
+                options("--find-links", wheelsDir.absolutePath)
+                install("cffi==$cffiVersion")
+                install("curl_cffi==0.17.1")
+            }
         }
     }
 }
