@@ -2,6 +2,7 @@ package com.alo.downloader.core.engine
 
 import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.core.model.EngineType
+import com.alo.downloader.core.model.ErrorLog
 import com.alo.downloader.core.model.FailureReason
 
 /**
