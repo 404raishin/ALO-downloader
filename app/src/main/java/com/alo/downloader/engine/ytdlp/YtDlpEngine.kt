@@ -9,6 +9,7 @@ import com.alo.downloader.core.engine.EngineStage
 import com.alo.downloader.core.engine.ErrorClassifier
 import com.alo.downloader.core.engine.Impersonation
 import com.alo.downloader.core.engine.OutputScanner
+import com.alo.downloader.core.engine.PlayCapture
 import com.alo.downloader.core.engine.ProgressListener
 import com.alo.downloader.core.engine.YtDlpArgs
 import com.alo.downloader.core.engine.YtDlpOutput
@@ -24,7 +25,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class YtDlpEngine @Inject constructor(private val runtime: YtDlpRuntime) : DownloadEngine {
+class YtDlpEngine @Inject constructor(
+    private val runtime: YtDlpRuntime,
+    /** Finds higher qualities that only load once a general website's player starts; null in tests. */
+    private val playCapture: PlayCaptureStep? = null,
+) : DownloadEngine {
     override val type = EngineType.YT_DLP
 
     override suspend fun isAvailable(): Boolean = runtime.ensureReady()
@@ -36,7 +41,33 @@ class YtDlpEngine @Inject constructor(private val runtime: YtDlpRuntime) : Downl
             )
         }
         job.workDir.mkdirs()
-        val result = downloadWithFallbacks(job, listener)
+        val outcome = playCapture?.takeIf { it.applies(job) }?.let { step ->
+            listener.onProgress(EngineProgress(line = PlayCapture.PROGRESS_LINE))
+            try {
+                step.run(job)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "${job.taskId}: play-to-find-qualities failed", e)
+                null
+            }
+        }
+        outcome?.let { listener.onProgress(EngineProgress(line = it.summary)) }
+        val plan = outcome?.plan
+        if (plan != null) {
+            Log.i(TAG, "${job.taskId}: downloading the quality list the page's player loaded")
+            val result = downloadPage(job.copy(url = plan.url), listener, plan.extraArgs)
+            if (result is EngineResult.Success || result.reason in FINAL) return result
+            Log.i(TAG, "${job.taskId}: the quality list failed, downloading the page itself: $result")
+            listener.onProgress(EngineProgress(line = PlayCapture.FALLBACK_LINE))
+            job.workDir.listFiles()?.filter { it.name != ".meta" }?.forEach { it.deleteRecursively() }
+        }
+        return downloadPage(job, listener).withNote(outcome?.summary)
+    }
+
+    /** The page download with its fallbacks, then once more as a browser if the site refused us. */
+    private suspend fun downloadPage(job: EngineJob, listener: ProgressListener, baseArgs: List<String> = emptyList()): EngineResult {
+        val result = downloadWithFallbacks(job, listener, baseArgs)
         // Sites that refuse non-browser clients (Cloudflare and other anti-bot checks): try
         // once more posing as a browser, when this build has curl_cffi (arm64 builds).
         val failure = result as? EngineResult.Failure ?: return result
@@ -51,25 +82,31 @@ class YtDlpEngine @Inject constructor(private val runtime: YtDlpRuntime) : Downl
         Log.i(TAG, "${job.taskId}: site blocked the download, retrying with $retry: ${failure.error}")
         listener.onProgress(EngineProgress(line = Impersonation.RETRY_LINE))
         // aria2c would make the media requests without the browser fingerprint.
-        return attempt(job.copy(options = job.options.copy(useAria2c = false)), listener, retry)
+        return attempt(job.copy(options = job.options.copy(useAria2c = false)), listener, baseArgs + retry)
     }
 
-    private suspend fun downloadWithFallbacks(job: EngineJob, listener: ProgressListener): EngineResult {
+    /** Puts the quality summary at the top of a failure's log, so copying the error includes it. */
+    private fun EngineResult.withNote(note: String?): EngineResult {
+        if (note == null || this !is EngineResult.Failure) return this
+        return EngineResult.Failure(error.copy(log = (note + "\n" + error.log).trim()))
+    }
+
+    private suspend fun downloadWithFallbacks(job: EngineJob, listener: ProgressListener, baseArgs: List<String> = emptyList()): EngineResult {
         val fast = if (job.platform == Platform.YOUTUBE) YtDlpArgs.fastYoutubeArgs(job.options, job.cookieFile != null) else null
         if (fast != null) {
-            val result = attempt(job, listener, fast)
+            val result = attempt(job, listener, baseArgs + fast)
             if (result is EngineResult.Success || result.reason in FINAL || result.reason in NOT_CLIENT_SPECIFIC) return result
             Log.i(TAG, "${job.taskId}: JS-free YouTube clients failed, retrying with the defaults: $result")
             listener.onProgress(EngineProgress(line = RETRY_DEFAULT_CLIENTS))
         }
-        val result = attempt(job, listener)
+        val result = attempt(job, listener, baseArgs)
         // aria2c can fail where yt-dlp's own downloader works (TLS, server quirks); try once without it.
         if (job.options.useAria2c && result is EngineResult.Failure && result.reason !in FINAL &&
             result.error.message.contains("aria2", ignoreCase = true)
         ) {
             Log.i(TAG, "${job.taskId}: aria2c failed, retrying with yt-dlp's downloader: ${result.error}")
             listener.onProgress(EngineProgress(line = RETRY_WITHOUT_ARIA2C))
-            return attempt(job.copy(options = job.options.copy(useAria2c = false)), listener)
+            return attempt(job.copy(options = job.options.copy(useAria2c = false)), listener, baseArgs)
         }
         return result
     }

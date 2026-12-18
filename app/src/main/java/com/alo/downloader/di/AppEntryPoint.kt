@@ -4,6 +4,8 @@ import com.alo.downloader.data.db.FileDao
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.download.DownloadManager
 import com.alo.downloader.engine.gallerydl.GalleryDlLister
+import com.alo.downloader.engine.ytdlp.ManifestSniffer
+import com.alo.downloader.engine.ytdlp.MediaInfoFetcher
 import com.alo.downloader.picker.MediaLister
 import com.alo.downloader.telegram.TelegramRepository
 import com.alo.downloader.update.EngineUpdater
@@ -25,4 +27,6 @@ interface AppEntryPoint {
     fun telegramRepository(): TelegramRepository
     fun mediaLister(): MediaLister
     fun galleryDlLister(): GalleryDlLister
+    fun manifestSniffer(): ManifestSniffer
+    fun mediaInfoFetcher(): MediaInfoFetcher
 }

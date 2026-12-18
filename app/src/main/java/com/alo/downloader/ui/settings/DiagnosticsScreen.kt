@@ -35,6 +35,7 @@ import com.alo.downloader.R
 import com.alo.downloader.core.util.FileNames
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.update.EngineUpdater
+import com.alo.downloader.engine.ytdlp.QualityNotes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +52,7 @@ class DiagnosticsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val updater: EngineUpdater,
     private val taskDao: TaskDao,
+    private val qualityNotes: QualityNotes,
 ) : ViewModel() {
     private val _report = MutableStateFlow<String?>(null)
     val report: StateFlow<String?> = _report.asStateFlow()
@@ -90,6 +92,12 @@ class DiagnosticsViewModel @Inject constructor(
                 appendLine("  ${t.errorReason}  [${t.attempts ?: t.engine}]")
                 t.errorMessage?.lineSequence()?.take(6)?.forEach { appendLine("  $it") }
             }
+        }
+        val qualities = qualityNotes.recent()
+        if (qualities.isNotEmpty()) {
+            appendLine()
+            appendLine("Recent quality checks (general websites, since the app started):")
+            qualities.forEach { appendLine("• $it") }
         }
     }
 }
