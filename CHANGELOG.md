@@ -5,7 +5,16 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
-Nothing yet.
+### Telegram: faster downloads
+
+- What: Telegram downloads go faster and show their speed and time left.
+  - Public posts: files of 4 MB or more now download in 4 parts at once (HTTP ranges), then are joined. Paused parts resume where they stopped. If the server refuses ranges, ALO falls back to one connection.
+  - Logged-in downloads (TDLib: private chats, channels, big public videos): files are requested at TDLib's highest priority (32) instead of its lowest (1), up to 3 files of an album or channel batch download at once, and the finished file is moved out of TDLib's cache instead of copied (copied only when the two folders are on different storage), then dropped from the cache so it is not stored twice.
+  - TDLib starts in the background when the app opens and Telegram is set up, so the first download does not wait for it to start.
+  - The download list now shows speed and time left for Telegram, like the other engines.
+- Why: Ryan reported that Telegram videos download slowly from both public and private channels.
+- Limit: downloads through a Telegram account (private chats, and public videos too big for the web preview) also depend on Telegram's own speed limit for accounts without Telegram Premium. ALO cannot change that.
+- Files: `app/src/main/java/com/alo/downloader/telegram/TelegramEngine.kt`, `app/src/main/java/com/alo/downloader/telegram/TdlibSession.kt`, `app/src/main/java/com/alo/downloader/telegram/TelegramRepository.kt`, `app/src/main/java/com/alo/downloader/AloApp.kt`, new `core/src/main/kotlin/com/alo/downloader/core/util/TransferMeter.kt` with `core/src/test/kotlin/com/alo/downloader/core/util/TransferMeterTest.kt`, and `app/src/androidTest/java/com/alo/downloader/LiveShareTest.kt` (the live Telegram check now picks a video post when there is one).
 
 ## v0.1.0-beta.10 (released 2026-12-18)
 

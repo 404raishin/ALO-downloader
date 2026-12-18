@@ -13,9 +13,15 @@ import com.alo.downloader.core.telegram.TelegramEmbed
 import com.alo.downloader.core.telegram.TelegramEmbedParser
 import com.alo.downloader.core.telegram.TelegramLink
 import com.alo.downloader.core.util.FileNames
+import com.alo.downloader.core.util.TransferMeter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -25,6 +31,7 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URI
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
@@ -128,25 +135,83 @@ class TelegramEngine @Inject constructor(
     ): EngineResult {
         val media = messages.flatMap { session.mediaOf(it) }
         if (media.isEmpty()) return failure(FailureReason.NO_MEDIA, "No downloadable media in this message")
-        val files = media.mapIndexed { i, m ->
-            coroutineContext.ensureActive()
-            val cached = try {
-                session.download(m.fileId) { p ->
-                    listener.onProgress(EngineProgress(percent = (i + p) * 100f / media.size, filesDone = i))
+        val progress = AlbumProgress(media.size, listener)
+        // A few files at once: one TDLib download rarely fills the connection, and albums
+        // and channel batches are often many small files.
+        val slots = Semaphore(PARALLEL_FILES)
+        val files = coroutineScope {
+            media.mapIndexed { i, m ->
+                async {
+                    slots.withPermit {
+                        val cached = try {
+                            session.download(m.fileId) { done, total -> progress.update(i, done, total) }
+                        } catch (e: CancellationException) {
+                            withContext(NonCancellable) { session.cancelDownload(m.fileId) }
+                            throw e
+                        }
+                        progress.finish(i)
+                        keepCopy(session, m.fileId, cached, FileNames.sanitize(m.fileName), job.workDir)
+                    }
                 }
-            } catch (e: CancellationException) {
-                withContext(NonCancellable) { session.cancelDownload(m.fileId) }
-                throw e
-            }
-            val name = FileNames.sanitize(m.fileName)
-            val existing = File(job.workDir, name)
-            // Same file already copied before a pause: keep it instead of duplicating.
-            if (existing.exists() && existing.length() == cached.length()) return@mapIndexed existing
-            val target = uniqueFile(job.workDir, name)
-            cached.copyTo(target)
-            target
+            }.awaitAll()
         }
         return EngineResult.Success(files, title = title ?: media.first().fileName.substringBeforeLast('.'))
+    }
+
+    /**
+     * Moves the finished file out of TDLib's cache into the task folder (copying when the two
+     * folders are on different storage), then drops TDLib's copy so it is not kept twice.
+     */
+    private suspend fun keepCopy(session: TdlibSession, fileId: Int, cached: File, name: String, dir: File): File {
+        val existing = File(dir, name)
+        // Same file already copied before a pause: keep it instead of duplicating.
+        if (existing.exists() && existing.length() == cached.length()) return existing
+        val target = synchronized(this) { uniqueFile(dir, name).also { it.createNewFile() } }
+        if (!cached.renameTo(target)) cached.copyTo(target, overwrite = true)
+        runCatching { session.forgetCached(fileId) }
+        return target
+    }
+
+    /** Progress of several files downloading at once, as one percent, speed and time left. */
+    private class AlbumProgress(private val count: Int, private val listener: ProgressListener) {
+        private val done = LongArray(count)
+        private val total = LongArray(count)
+        private val finished = BooleanArray(count)
+        private val meter = TransferMeter()
+
+        @Synchronized
+        fun update(index: Int, doneBytes: Long, totalBytes: Long) {
+            done[index] = doneBytes
+            if (totalBytes > 0) total[index] = totalBytes
+            report()
+        }
+
+        @Synchronized
+        fun finish(index: Int) {
+            finished[index] = true
+            if (total[index] > 0) done[index] = total[index]
+            report()
+        }
+
+        private fun report() {
+            val fraction = (0 until count).sumOf { i ->
+                when {
+                    finished[i] -> 1.0
+                    total[i] > 0 -> done[i].toDouble() / total[i]
+                    else -> 0.0
+                }
+            }
+            val allTotals = total.all { it > 0 }
+            val reading = meter.update(done.sum(), if (allTotals) total.sum() else -1)
+            listener.onProgress(
+                EngineProgress(
+                    percent = (fraction * 100 / count).toFloat(),
+                    speed = reading.speed,
+                    etaSeconds = reading.etaSeconds,
+                    filesDone = finished.count { it },
+                ),
+            )
+        }
     }
 
     private fun uniqueFile(dir: File, name: String): File {
@@ -156,15 +221,27 @@ class TelegramEngine @Inject constructor(
         return file
     }
 
-    private suspend fun fetchAll(client: OkHttpClient, urls: List<String>, base: String, job: EngineJob, listener: ProgressListener): List<File> =
-        urls.mapIndexed { i, url ->
+    private suspend fun fetchAll(client: OkHttpClient, urls: List<String>, base: String, job: EngineJob, listener: ProgressListener): List<File> {
+        val meter = TransferMeter()
+        var finishedBytes = 0L
+        return urls.mapIndexed { i, url ->
             val ext = URI(url).path.orEmpty().substringAfterLast('.', "").takeIf { it.length in 2..4 }
                 ?: if (url.contains("video") || url.contains(".mp4")) "mp4" else "jpg"
             val name = if (urls.size == 1) "$base.$ext" else "${base}_${i + 1}.$ext"
-            fetchFile(client, url, File(job.workDir, name)) { p ->
-                listener.onProgress(EngineProgress(percent = (i + p) * 100f / urls.size, filesDone = i))
-            }
+            fetchFile(client, url, File(job.workDir, name)) { done, total ->
+                val p = if (total > 0) done.toFloat() / total else 0f
+                val reading = meter.update(finishedBytes + done, if (urls.size == 1) total else -1)
+                listener.onProgress(
+                    EngineProgress(
+                        percent = (i + p) * 100f / urls.size,
+                        speed = reading.speed,
+                        etaSeconds = reading.etaSeconds,
+                        filesDone = i,
+                    ),
+                )
+            }.also { finishedBytes += it.length() }
         }
+    }
 
     private fun fetchEmbed(client: OkHttpClient, link: TelegramLink.PublicPost): TelegramEmbed {
         val request = Request.Builder().url(TelegramEmbedParser.embedUrl(link)).header("User-Agent", USER_AGENT).build()
@@ -174,10 +251,89 @@ class TelegramEngine @Inject constructor(
         }
     }
 
-    /** Downloads [url] to [target], resuming a `.part` file left by a paused task (HTTP Range). */
-    private suspend fun fetchFile(client: OkHttpClient, url: String, target: File, onProgress: (Float) -> Unit): File {
+    /**
+     * Downloads [url] to [target]. Big files come in [PARALLEL_PARTS] HTTP ranges at once,
+     * because Telegram's file servers send each connection slower than a phone can take.
+     * Partial files survive a pause, and a resumed task carries on from them.
+     */
+    private suspend fun fetchFile(client: OkHttpClient, url: String, target: File, onBytes: (Long, Long) -> Unit): File {
         if (target.exists() && target.length() > 0) return target
         target.parentFile?.mkdirs()
+        if (!File(target.path + ".part").exists()) {
+            val size = runCatching { rangeSize(client, url) }.getOrNull()
+            if (size != null && size >= PARALLEL_MIN_BYTES) {
+                try {
+                    return fetchInParts(client, url, target, size, onBytes)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IOException) {
+                    // The server would not serve ranges after all: start over on one connection.
+                    partFiles(target).forEach { it.delete() }
+                }
+            }
+        }
+        return fetchWhole(client, url, target, onBytes)
+    }
+
+    /** Size of [url] when its server answers range requests, else null. */
+    private fun rangeSize(client: OkHttpClient, url: String): Long? {
+        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Range", "bytes=0-0").build()
+        client.newCall(request).execute().use { response ->
+            if (response.code != 206) return null
+            return response.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+        }
+    }
+
+    private fun partFiles(target: File) = (0 until PARALLEL_PARTS).map { File("${target.path}.part$it") }
+
+    private suspend fun fetchInParts(client: OkHttpClient, url: String, target: File, size: Long, onBytes: (Long, Long) -> Unit): File {
+        val parts = partFiles(target)
+        val chunk = (size + PARALLEL_PARTS - 1) / PARALLEL_PARTS
+        val ranges = parts.indices.map { i -> i * chunk to minOf(size, (i + 1) * chunk) - 1 }
+        val done = AtomicLong(parts.sumOf { it.length() })
+        coroutineScope {
+            parts.mapIndexed { i, part ->
+                async(Dispatchers.IO) {
+                    val (start, end) = ranges[i]
+                    val expected = end - start + 1
+                    if (part.length() > expected) part.delete()
+                    if (part.length() == expected) return@async
+                    val request = Request.Builder().url(url).header("User-Agent", USER_AGENT)
+                        .header("Range", "bytes=${start + part.length()}-$end").build()
+                    client.newCall(request).execute().use { response ->
+                        if (response.code != 206) throw IOException("HTTP ${response.code} for a range")
+                        val body = response.body ?: throw IOException("Empty response")
+                        body.byteStream().use { input ->
+                            java.io.FileOutputStream(part, true).use { output ->
+                                val buffer = ByteArray(BUFFER_BYTES)
+                                while (true) {
+                                    coroutineContext.ensureActive()
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    output.write(buffer, 0, n)
+                                    onBytes(done.addAndGet(n.toLong()), size)
+                                }
+                            }
+                        }
+                    }
+                    if (part.length() != expected) throw IOException("Range ended early")
+                }
+            }.awaitAll()
+        }
+        val joined = File(target.path + ".joining")
+        java.io.FileOutputStream(joined).channel.use { out ->
+            parts.forEach { part -> java.io.FileInputStream(part).channel.use { it.transferTo(0, it.size(), out) } }
+        }
+        if (joined.length() != size || !joined.renameTo(target)) {
+            joined.delete()
+            throw IOException("Cannot write ${target.name}")
+        }
+        parts.forEach { it.delete() }
+        return target
+    }
+
+    /** One connection, resuming a `.part` file left by a paused task (HTTP Range). */
+    private suspend fun fetchWhole(client: OkHttpClient, url: String, target: File, onBytes: (Long, Long) -> Unit): File {
         val partial = File(target.path + ".part")
         val offset = partial.length()
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT)
@@ -196,7 +352,7 @@ class TelegramEngine @Inject constructor(
             val total = body.contentLength().let { if (it > 0) it + start else -1L }
             body.byteStream().use { input ->
                 java.io.FileOutputStream(partial, resumed).use { output ->
-                    val buffer = ByteArray(64 * 1024)
+                    val buffer = ByteArray(BUFFER_BYTES)
                     var read = start
                     while (true) {
                         coroutineContext.ensureActive()
@@ -204,7 +360,7 @@ class TelegramEngine @Inject constructor(
                         if (n < 0) break
                         output.write(buffer, 0, n)
                         read += n
-                        if (total > 0) onProgress(read.toFloat() / total)
+                        onBytes(read, total)
                     }
                 }
             }
@@ -233,6 +389,10 @@ class TelegramEngine @Inject constructor(
 
     private companion object {
         const val DEFAULT_CHANNEL_ITEMS = 30
+        const val PARALLEL_FILES = 3
+        const val PARALLEL_PARTS = 4
+        const val PARALLEL_MIN_BYTES = 4L * 1024 * 1024
+        const val BUFFER_BYTES = 64 * 1024
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
     }
 }

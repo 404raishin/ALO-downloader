@@ -96,6 +96,14 @@ class TelegramRepository @Inject constructor(
     suspend fun sendCode(code: String) = ensureSession()?.sendCode(code)
     suspend fun sendPassword(password: String) = ensureSession()?.sendPassword(password)
 
+    /**
+     * Starts TDLib in the background when Telegram is set up, so it has opened its database
+     * and connected before the first download needs it.
+     */
+    fun warmUp() {
+        if (isConfigured) scope.launch { ensureSession() }
+    }
+
     /** Ready session or null when the user is not logged in. */
     suspend fun readySession(): TdlibSession? {
         if (!isConfigured) return null
