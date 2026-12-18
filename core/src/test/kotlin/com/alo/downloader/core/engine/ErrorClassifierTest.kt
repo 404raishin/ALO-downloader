@@ -93,4 +93,34 @@ class ErrorClassifierTest {
         val out = "[info] foo\n[download] 10%\nERROR: boom\n"
         assertEquals("ERROR: boom", ErrorClassifier.summarize(out))
     }
+
+    @Test
+    fun `403 after the impersonation warning is a blocked site, not private content`() {
+        val out = """
+            WARNING: [PornHub] The extractor is attempting impersonation, but no impersonate target is available. If you encounter errors, then see https://github.com/yt-dlp/yt-dlp#impersonation for information on installing the required dependencies
+            ERROR: [PornHub] abc: Unable to download webpage: HTTP Error 403: Forbidden (caused by <HTTPError 403: Forbidden>)
+        """.trimIndent()
+        assertEquals(FailureReason.SITE_BLOCKED, ErrorClassifier.classify(out))
+        assertEquals(false, FailureReason.SITE_BLOCKED.needsLogin)
+        // The shown message is the real error, not the warning.
+        assertEquals(true, ErrorClassifier.summarize(out).startsWith("ERROR: [PornHub] abc"))
+    }
+
+    @Test
+    fun `cloudflare challenge is a blocked site`() {
+        val out = "ERROR: [generic] Got HTTP Error 403 caused by Cloudflare anti-bot challenge; try again with --impersonate=chrome"
+        assertEquals(FailureReason.SITE_BLOCKED, ErrorClassifier.classify(out))
+    }
+
+    @Test
+    fun `impersonation warning does not hide a real login or not found error`() {
+        val warn = "WARNING: [x] The extractor is attempting impersonation, but no impersonate target is available. If you encounter errors, see the docs\n"
+        assertEquals(FailureReason.LOGIN_REQUIRED, ErrorClassifier.classify(warn + "ERROR: [x] abc: This video requires login"))
+        assertEquals(FailureReason.NOT_FOUND, ErrorClassifier.classify(warn + "ERROR: [x] abc: HTTP Error 404: Not Found"))
+    }
+
+    @Test
+    fun `plain 403 without the warning stays private`() {
+        assertEquals(FailureReason.PRIVATE_CONTENT, ErrorClassifier.classify("ERROR: [x] abc: HTTP Error 403: Forbidden"))
+    }
 }

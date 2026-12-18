@@ -44,9 +44,9 @@ object YtDlpArgs {
     /**
      * @param aria2cBinary name of the bundled aria2c executable (youtubedl-android ships it as
      *   `libaria2c.so`), only used when [DownloadOptions.useAria2c] is set.
-     * @param aria2cCaCertificate CA bundle for aria2c. yt-dlp keeps only the last
-     *   `--external-downloader-args aria2c:…`, so ours must repeat the library's
-     *   `--ca-certificate` or aria2c cannot verify any HTTPS server (errorCode=1).
+     * @param aria2cCaCertificate CA bundle for aria2c, which does not use Android's
+     *   certificate store; without `--ca-certificate` it cannot verify any HTTPS server
+     *   (errorCode=1). yt-dlp keeps only the last `--external-downloader-args aria2c:…`.
      */
     fun build(
         options: DownloadOptions,
@@ -92,7 +92,7 @@ object YtDlpArgs {
         if (options.restrictFilenames) opt("--restrict-filenames")
         if (options.useAria2c) {
             opt("--downloader", aria2cBinary)
-            // Without a CA path, leave the arguments to the library, whose own include it.
+            // Without a CA path (not unpacked yet) aria2c keeps its defaults.
             aria2cCaCertificate?.let { opt("--external-downloader-args", "aria2c:--summary-interval=1 --ca-certificate=${shellQuote(it)}") }
         } else if (options.concurrentFragments > 1) {
             opt("-N", options.concurrentFragments.toString())

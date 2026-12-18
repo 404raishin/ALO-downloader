@@ -11,6 +11,7 @@ import sys
 import threading
 
 import alo_gallerydl as base
+import alo_streams
 
 BUSY = -2
 
@@ -45,12 +46,14 @@ def list_items(args, callback, wheel_dir=None, wait_seconds=5.0):
         from gallery_dl import config, job
 
         callback.onThread(threading.get_ident())
-        saved = sys.argv, sys.stdout, sys.stderr
-        out = base._LineWriter(callback, "out")
-        err = base._LineWriter(callback, "err")
+        saved_argv = sys.argv
+        out = alo_streams.LineWriter(lambda line: callback.onLine("out", line))
+        err = alo_streams.LineWriter(lambda line: callback.onLine("err", line))
         original_init = _redirect_data_job(job, out)
         sys.argv = ["gallery-dl"] + [str(a) for a in args]
-        sys.stdout, sys.stderr = out, err
+        # Output is routed per thread, so yt-dlp downloads running at the same time keep theirs.
+        routing = alo_streams.route(out, err)
+        routing.__enter__()
         root = logging.getLogger()
         for handler in list(root.handlers):
             root.removeHandler(handler)
@@ -70,7 +73,8 @@ def list_items(args, callback, wheel_dir=None, wait_seconds=5.0):
             job.DataJob.__init__ = original_init
             out.flush()
             err.flush()
-            sys.argv, sys.stdout, sys.stderr = saved
+            routing.__exit__(None, None, None)
+            sys.argv = saved_argv
         return int(code or 0)
     finally:
         base._lock.release()

@@ -1,6 +1,7 @@
 package com.alo.downloader.core.engine
 
 import com.alo.downloader.core.model.DownloadError
+import com.alo.downloader.core.model.ErrorLog
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.router.EngineRouter
 
@@ -36,7 +37,7 @@ object FallbackRunner {
                 }
             }
         }
-        val error = DownloadError.mostRelevant(errors)
+        val error = DownloadError.mostRelevant(errors)?.copy(log = ErrorLog.combine(errors))
             ?: DownloadError(FailureReason.ENGINE_UNAVAILABLE, "No engine can handle this link")
         return FallbackOutcome(EngineResult.Failure(error), attempts, null)
     }

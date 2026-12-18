@@ -277,6 +277,8 @@
     <string name="engine_updated">%1$s 已更新到 %2$s</string>
     <string name="engine_up_to_date">%1$s 已是最新版本（%2$s）</string>
     <string name="engine_update_failed">%1$s 更新失败：%2$s</string>
+    <string name="engine_reset_ytdlp">恢复内置 yt-dlp</string>
+    <string name="engine_reset_ytdlp_summary">新版本出现问题时移除应用内更新</string>
     <string name="engine_reset_gallerydl">恢复内置 gallery-dl</string>
     <string name="engine_reset_gallerydl_summary">新版本出现问题时移除应用内更新</string>
     <string name="pref_cat_updates">更新</string>
@@ -369,4 +371,10 @@
     <plurals name="picker_other">
         <item quantity="other">%d 个其他文件</item>
     </plurals>
+    <string name="error_site_blocked">网站挡住了下载</string>
+    <string name="hint_site_blocked">这个网站只让真的浏览器访问。ALO 已经伪装成浏览器重试过（64 位 ARM 手机上），网站还是拒绝了。这和登录无关。</string>
+    <string name="error_show_details">展开完整错误</string>
+    <string name="error_hide_details">收起</string>
+    <string name="error_copy">复制</string>
+    <string name="error_copied">已复制错误</string>
 </resources>

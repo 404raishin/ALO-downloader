@@ -13,6 +13,7 @@ fun failureReasonText(reason: FailureReason): Int = when (reason) {
     FailureReason.COOKIE_EXPIRED -> R.string.error_cookie_expired
     FailureReason.PRIVATE_CONTENT -> R.string.error_private
     FailureReason.RATE_LIMITED -> R.string.error_rate_limited
+    FailureReason.SITE_BLOCKED -> R.string.error_site_blocked
     FailureReason.GEO_BLOCKED -> R.string.error_geo_blocked
     FailureReason.NOT_FOUND -> R.string.error_not_found
     FailureReason.STORAGE -> R.string.error_storage
@@ -29,6 +30,7 @@ fun failureHintText(reason: FailureReason): Int? = when (reason) {
     FailureReason.LOGIN_REQUIRED, FailureReason.PRIVATE_CONTENT -> R.string.hint_login
     FailureReason.COOKIE_EXPIRED -> R.string.hint_cookie_expired
     FailureReason.RATE_LIMITED -> R.string.hint_rate_limited
+    FailureReason.SITE_BLOCKED -> R.string.hint_site_blocked
     FailureReason.NETWORK -> R.string.hint_network
     FailureReason.ENGINE_UNAVAILABLE, FailureReason.UNSUPPORTED_URL, FailureReason.NO_MEDIA -> R.string.hint_update_engines
     else -> null

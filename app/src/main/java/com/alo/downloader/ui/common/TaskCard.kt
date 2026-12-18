@@ -1,6 +1,20 @@
 package com.alo.downloader.ui.common
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import com.alo.downloader.BuildConfig
+import com.alo.downloader.core.model.ErrorLog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -165,7 +179,7 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                 DownloadStatus.FAILED -> {
                     task.errorReason?.let { reason ->
                         Spacer(Modifier.height(10.dp))
-                        ErrorPanel(reason, task.errorMessage, task.attempts, platform, actions.onLogin)
+                        ErrorPanel(reason, task.errorMessage, task.attempts, platform, actions.onLogin, url = task.url, log = task.errorLog)
                     }
                 }
                 DownloadStatus.SCHEDULED -> task.scheduledAt?.let {
@@ -279,12 +293,18 @@ fun ErrorPanel(
     attempts: String?,
     platform: Platform,
     onLogin: (Platform) -> Unit,
+    url: String = "",
+    log: String? = null,
 ) {
+    val context = LocalContext.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val fullText = log?.takeIf { it.isNotBlank() } ?: message.orEmpty()
     Column(
         Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.errorContainer)
+            .animateContentSize()
             .padding(14.dp),
     ) {
         Text(
@@ -296,7 +316,20 @@ fun ErrorPanel(
             Spacer(Modifier.height(2.dp))
             Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
         }
-        if (!message.isNullOrBlank()) {
+        if (expanded && fullText.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            SelectionContainer {
+                Text(
+                    fullText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                )
+            }
+        } else if (!message.isNullOrBlank()) {
             Spacer(Modifier.height(6.dp))
             Text(
                 message,
@@ -304,11 +337,33 @@ fun ErrorPanel(
                 color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable { expanded = true },
             )
         }
         if (!attempts.isNullOrBlank()) {
             Spacer(Modifier.height(4.dp))
             Text(attempts, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f))
+        }
+        if (fullText.isNotBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(if (expanded) R.string.error_hide_details else R.string.error_show_details))
+                }
+                TextButton(
+                    onClick = {
+                        val report = ErrorLog.report(url, reason, attempts, message, log, BuildConfig.VERSION_NAME)
+                        context.getSystemService(ClipboardManager::class.java)
+                            ?.setPrimaryClip(ClipData.newPlainText("ALO error", report))
+                        Toast.makeText(context, R.string.error_copied, Toast.LENGTH_SHORT).show()
+                    },
+                ) {
+                    Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.error_copy))
+                }
+            }
         }
         // Sites like Instagram rate-limit anonymous visitors far sooner than logged-in ones.
         val loginHelps = reason.needsLogin && (platform.supportsWebLogin || platform == Platform.TELEGRAM) ||

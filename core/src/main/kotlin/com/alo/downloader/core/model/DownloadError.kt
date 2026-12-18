@@ -11,6 +11,8 @@ enum class FailureReason(
     COOKIE_EXPIRED(95, needsLogin = true),
     PRIVATE_CONTENT(90, needsLogin = true),
     RATE_LIMITED(80),
+    /** The site refused a non-browser client (TLS fingerprint check or anti-bot challenge). */
+    SITE_BLOCKED(75),
     GEO_BLOCKED(70),
     NOT_FOUND(60),
     STORAGE(55),
@@ -27,6 +29,8 @@ data class DownloadError(
     /** Last meaningful line(s) of engine output. */
     val message: String,
     val engine: EngineType? = null,
+    /** The engine's whole output (the last [ErrorLog.MAX_CHARS] characters), for the user to copy. */
+    val log: String = "",
 ) {
     companion object {
         /** Picks the most actionable error out of several failed attempts. */

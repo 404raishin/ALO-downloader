@@ -7,6 +7,7 @@ import com.alo.downloader.core.engine.EngineProgress
 import com.alo.downloader.core.engine.EngineResult
 import com.alo.downloader.core.engine.EngineStage
 import com.alo.downloader.core.engine.ErrorClassifier
+import com.alo.downloader.core.engine.Impersonation
 import com.alo.downloader.core.engine.OutputScanner
 import com.alo.downloader.core.engine.ProgressListener
 import com.alo.downloader.core.engine.YtDlpArgs
@@ -15,16 +16,10 @@ import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLException
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,6 +36,25 @@ class YtDlpEngine @Inject constructor(private val runtime: YtDlpRuntime) : Downl
             )
         }
         job.workDir.mkdirs()
+        val result = downloadWithFallbacks(job, listener)
+        // Sites that refuse non-browser clients (Cloudflare and other anti-bot checks): try
+        // once more posing as a browser, when this build has curl_cffi (arm64 builds).
+        val failure = result as? EngineResult.Failure ?: return result
+        val retry = Impersonation.retryArgs(
+            failure.error.log.ifBlank { failure.error.message },
+            job.options.customArgsFor(EngineType.YT_DLP),
+        ) ?: return result
+        if (!runtime.canImpersonate()) {
+            Log.i(TAG, "${job.taskId}: site blocked the download; no browser impersonation in this build")
+            return result
+        }
+        Log.i(TAG, "${job.taskId}: site blocked the download, retrying with $retry: ${failure.error}")
+        listener.onProgress(EngineProgress(line = Impersonation.RETRY_LINE))
+        // aria2c would make the media requests without the browser fingerprint.
+        return attempt(job.copy(options = job.options.copy(useAria2c = false)), listener, retry)
+    }
+
+    private suspend fun downloadWithFallbacks(job: EngineJob, listener: ProgressListener): EngineResult {
         val fast = if (job.platform == Platform.YOUTUBE) YtDlpArgs.fastYoutubeArgs(job.options, job.cookieFile != null) else null
         if (fast != null) {
             val result = attempt(job, listener, fast)
@@ -60,86 +74,101 @@ class YtDlpEngine @Inject constructor(private val runtime: YtDlpRuntime) : Downl
         return result
     }
 
+    /** taskId -> id of the yt-dlp run currently working on it, for [cancel]. */
+    private val calls = ConcurrentHashMap<String, String>()
+
     private suspend fun attempt(job: EngineJob, listener: ProgressListener, extraArgs: List<String> = emptyList()): EngineResult {
         val metaFile = File(job.workDir, ".meta/info.tsv").apply { parentFile?.mkdirs(); delete() }
         val args = YtDlpArgs.build(job.options, job.workDir, job.cookieFile, job.archiveFile, aria2cCaCertificate = runtime.caCertificate) +
-            extraArgs + listOf("--print-to-file", "video:%(title)s\t%(thumbnail)s", metaFile.absolutePath)
-        val request = YoutubeDLRequest(job.url).addCommands(args).withCacheDir(runtime)
+            extraArgs + listOf("--print-to-file", "video:%(title)s\t%(thumbnail)s", metaFile.absolutePath) + job.url
         val log = OutputTail()
-        var title: String? = null
-        var lastMetaCheck = 0L
-        var stage: EngineStage? = null
-        var percent: Float? = null
+        val callback = ProgressCallback(listener, log, metaFile)
+        val callId = job.taskId + "/" + UUID.randomUUID()
+        calls[job.taskId] = callId
 
-        return coroutineScope {
-            // execute() blocks; kill the yt-dlp process as soon as the coroutine is cancelled.
-            val watcher = launch(Dispatchers.Default) {
-                try {
-                    awaitCancellation()
-                } finally {
-                    YoutubeDL.getInstance().destroyProcessById(job.taskId)
-                }
-            }
-            try {
-                val response = runInterruptible(Dispatchers.IO) {
-                    YoutubeDL.getInstance().execute(request, job.taskId, false) { progress, eta, line ->
-                        log.add(line)
-                        val now = System.currentTimeMillis()
-                        if (title == null && now - lastMetaCheck > 1000) {
-                            lastMetaCheck = now
-                            title = readTitle(metaFile)
-                        }
-                        YtDlpOutput.stage(line)?.let {
-                            if (it != stage) percent = null
-                            stage = it
-                        }
-                        // Keep the last percentage between download lines so the bar does not flicker.
-                        (progress.takeIf { it >= 0 } ?: YtDlpOutput.percent(line))?.let { percent = it }
-                        listener.onProgress(
-                            EngineProgress(
-                                percent = percent,
-                                etaSeconds = eta.takeIf { it >= 0 },
-                                speed = SPEED.find(line)?.groupValues?.get(1),
-                                title = title,
-                                line = line,
-                                stage = stage,
-                            ),
-                        )
-                    }
-                }
-                val output = response.out + "\n" + response.err
-                val files = OutputScanner.scan(job.workDir)
-                val alreadyDone = ALREADY.containsMatchIn(output)
-                when {
-                    files.isNotEmpty() || alreadyDone ->
-                        EngineResult.Success(files, title ?: readTitle(metaFile), alreadyDownloaded = files.isEmpty())
-                    else -> EngineResult.Failure(
-                        ErrorClassifier.toError(output, type, job.cookieFile != null).let {
-                            if (it.reason == FailureReason.UNKNOWN) it.copy(reason = FailureReason.NO_MEDIA) else it
-                        },
-                    )
-                }
-            } catch (e: YoutubeDL.CanceledException) {
-                EngineResult.Failure(DownloadError(FailureReason.CANCELED, "Canceled", type))
-            } catch (e: CancellationException) {
-                YoutubeDL.getInstance().destroyProcessById(job.taskId)
-                throw e
-            } catch (e: InterruptedException) {
-                YoutubeDL.getInstance().destroyProcessById(job.taskId)
-                EngineResult.Failure(DownloadError(FailureReason.CANCELED, "Interrupted", type))
-            } catch (e: YoutubeDLException) {
-                val text = (e.message.orEmpty() + "\n" + log.text()).trim()
-                EngineResult.Failure(ErrorClassifier.toError(text, type, job.cookieFile != null))
-            } catch (e: Exception) {
-                EngineResult.Failure(DownloadError(FailureReason.UNKNOWN, e.message ?: e.toString(), type))
-            } finally {
-                watcher.cancel()
-            }
+        val response = try {
+            runtime.execute(args, callId, callback)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return EngineResult.Failure(DownloadError(FailureReason.UNKNOWN, e.message ?: e.toString(), type))
+        } finally {
+            calls.remove(job.taskId, callId)
+        }
+        if (response.canceled) return EngineResult.Failure(DownloadError(FailureReason.CANCELED, "Canceled", type))
+
+        val title = callback.title ?: readTitle(metaFile)
+        if (response.exitCode != 0) {
+            val text = (response.err + "\n" + log.text()).trim().ifEmpty { "yt-dlp exited with code ${response.exitCode}" }
+            return EngineResult.Failure(ErrorClassifier.toError(text, type, job.cookieFile != null))
+        }
+        val files = OutputScanner.scan(job.workDir)
+        return when {
+            files.isNotEmpty() || callback.alreadyDone ->
+                EngineResult.Success(files, title, alreadyDownloaded = files.isEmpty())
+            else -> EngineResult.Failure(
+                ErrorClassifier.toError(log.text() + "\n" + response.err, type, job.cookieFile != null).let {
+                    if (it.reason == FailureReason.UNKNOWN) it.copy(reason = FailureReason.NO_MEDIA) else it
+                },
+            )
         }
     }
 
     override fun cancel(taskId: String) {
-        runCatching { YoutubeDL.getInstance().destroyProcessById(taskId) }
+        calls[taskId]?.let(runtime::cancel)
+    }
+
+    /** Turns yt-dlp's output lines and progress hook into [EngineProgress] updates. */
+    private inner class ProgressCallback(
+        private val listener: ProgressListener,
+        private val log: OutputTail,
+        private val metaFile: File,
+    ) : YtDlpCallback {
+        @Volatile var title: String? = null
+        @Volatile var alreadyDone = false
+        private var lastMetaCheck = 0L
+        private var stage: EngineStage? = null
+        private var percent: Float? = null
+        @Volatile private var hookPercent: Float? = null
+        @Volatile private var hookEta: Long? = null
+        @Volatile private var hookSpeed: Double? = null
+
+        override fun onProgress(percent: Double, etaSeconds: Long, speed: Double) {
+            hookPercent = percent.takeIf { it >= 0 }?.toFloat()
+            hookEta = etaSeconds.takeIf { it >= 0 }
+            hookSpeed = speed.takeIf { it >= 0 }
+        }
+
+        @Synchronized
+        override fun onLine(stream: String, line: String) {
+            if (ALREADY.containsMatchIn(line)) alreadyDone = true
+            // Errors and warnings come back with the result; the task card shows progress lines.
+            if (stream != "out") return
+            log.add(line)
+            val now = System.currentTimeMillis()
+            if (title == null && now - lastMetaCheck > 1000) {
+                lastMetaCheck = now
+                title = readTitle(metaFile)
+            }
+            val lineStage = YtDlpOutput.stage(line)
+            lineStage?.let {
+                if (it != stage) percent = null
+                stage = it
+            }
+            val downloading = lineStage == EngineStage.DOWNLOADING
+            // Keep the last percentage between download lines so the bar does not flicker.
+            (YtDlpOutput.percent(line) ?: hookPercent.takeIf { downloading })?.let { percent = it }
+            listener.onProgress(
+                EngineProgress(
+                    percent = percent,
+                    etaSeconds = YtDlpOutput.etaSeconds(line) ?: hookEta.takeIf { downloading },
+                    speed = SPEED.find(line)?.groupValues?.get(1) ?: hookSpeed.takeIf { downloading }?.let(YtDlpOutput::formatSpeed),
+                    title = title,
+                    line = line,
+                    stage = stage,
+                ),
+            )
+        }
     }
 
     private fun readTitle(file: File): String? = runCatching {

@@ -45,10 +45,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # Chaquopy needs a build-time Python matching the embedded one (3.11) to pip install gallery-dl.
+      # Chaquopy needs a build-time Python matching the embedded one (3.15) to pip install packages.
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.15"
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -58,8 +58,26 @@ jobs:
       - name: Unit tests
         run: ./gradlew --stacktrace :core:test :app:testDebugUnitTest
 
-      - name: Assemble debug APK
-        run: ./gradlew --stacktrace :app:assembleDebug
+      # Published APKs are arm64-v8a only (the default ABI list); building debug and release here
+      # proves the arm64 Python packages (gallery-dl, curl_cffi when its cffi wheel is present)
+      # install and that R8 is happy.
+      - name: Assemble arm64 debug and release APKs
+        run: ./gradlew --stacktrace :app:assembleDebug :app:assembleRelease
+
+      - name: List APKs
+        run: ls -la app/build/outputs/apk/debug/ app/build/outputs/apk/release/
+
+      # No arm64 emulator runs in CI, so prove from the APKs themselves that the arm64 build
+      # bundles yt-dlp and curl_cffi with its cffi backend (browser impersonation), built for
+      # arm64 and with every library they need inside the APK.
+      - name: Check the arm64 APKs bundle curl_cffi
+        run: |
+          for apk in app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk; do
+            echo "== $apk"
+            python3 tools/check_apk_python.py "$apk" --abi arm64-v8a \
+              --require yt_dlp --require yt_dlp_ejs --require gallery_dl --require mutagen \
+              --require curl_cffi --require curl_cffi.libs --require _cffi_backend
+          done
 
       - name: Upload debug APKs
         uses: actions/upload-artifact@v4
@@ -78,6 +96,28 @@ jobs:
             app/build/reports/tests/
           if-no-files-found: ignore
 
+  # No arm64 Android emulator runs on GitHub's runners. Instead, on an arm64 runner, a Termux
+  # container provides Android's libc and Chaquopy's arm64 Python 3.15 runs the arm64 APK's
+  # packages: curl_cffi must import and a fake Cloudflare check must let yt-dlp through
+  # once it poses as a browser.
+  arm64-python:
+    name: arm64 Python packages on Android libc (Termux)
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: alo-debug-${{ github.sha }}
+          path: apk
+
+      - name: Import curl_cffi and download as a browser
+        env:
+          ALO_HTTPS_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/testdata/alo-test-clip.mp4
+        run: bash tools/arm64/run-bionic-check.sh apk/app-arm64-v8a-debug.apk
+
   instrumented:
     name: Instrumented tests (emulator)
     if: github.event_name != 'workflow_dispatch' || !inputs.release_check
@@ -93,7 +133,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.15"
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -103,8 +143,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # The emulator is x86_64, so these builds use -Palo.abis=x86_64 (no curl_cffi there).
       - name: Build test APKs
-        run: ./gradlew --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --stacktrace -Palo.abis=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -117,8 +158,14 @@ jobs:
           disk-size: 8000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
-          # Tests download small fixtures from testdata/ at exactly this commit.
-          script: ./gradlew --stacktrace :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.fixtureBase=https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/testdata
+          # Tests download small fixtures from testdata/ at exactly this commit. The engines'
+          # log lines (yt-dlp runtime, native tools, Python) are printed whatever the result.
+          script: |
+            adb logcat -c || true
+            ./gradlew --stacktrace -Palo.abis=x86_64 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.fixtureBase=https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/testdata || touch tests-failed
+            adb logcat -d -s YtDlpRuntime:V NativeTools:V EmbeddedPython:V YtDlpEngine:V GalleryDlRuntime:V python.stderr:V python.stdout:V > engine-logcat.txt || true
+            tail -n 300 engine-logcat.txt || true
+            test ! -f tests-failed
 
       - name: Upload instrumented test reports
         if: always()
@@ -128,6 +175,7 @@ jobs:
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
+            engine-logcat.txt
           if-no-files-found: ignore
 
   live-sites:
@@ -147,7 +195,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.15"
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -162,8 +210,9 @@ jobs:
           pip install --quiet -U yt-dlp
           tools/live-probe.sh
 
+      # The emulator is x86_64, so these builds use -Palo.abis=x86_64 (no curl_cffi there).
       - name: Build test APKs
-        run: ./gradlew --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --stacktrace -Palo.abis=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Download from real sites
         uses: reactivecircus/android-emulator-runner@v2
@@ -177,7 +226,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
           script: |
-            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=${{ inputs.live_tests }} -Pandroid.testInstrumentationRunnerArguments.liveSites=true || echo "LIVE SITE TESTS FAILED"
+            ./gradlew -Palo.abis=x86_64 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=${{ inputs.live_tests }} -Pandroid.testInstrumentationRunnerArguments.liveSites=true || echo "LIVE SITE TESTS FAILED"
             adb logcat -d -s ALO-LIVE:I YtDlpEngine:I GalleryDlEngine:I DownloadExecutor:I WebLogin:I > live-logcat.txt || true
             adb pull /sdcard/Download/ALO-shots live-shots || true
             grep -h '#####' live-logcat.txt || true
@@ -210,7 +259,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.15"
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -220,8 +269,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # x86_64 to match the emulator; the published arm64 release is assembled in the build job.
       - name: Build release APK
-        run: ./gradlew --stacktrace :app:assembleRelease
+        run: ./gradlew --stacktrace -Palo.abis=x86_64 :app:assembleRelease
 
       - name: Share links to the release build
         uses: reactivecircus/android-emulator-runner@v2
@@ -259,7 +309,7 @@ jobs:
           java-version: "17"
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.15"
       - uses: gradle/actions/setup-gradle@v4
       - name: Assemble release APK
         run: ./gradlew --stacktrace :app:assembleRelease
@@ -287,7 +337,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.15"
 
       - uses: gradle/actions/setup-gradle@v4
 
