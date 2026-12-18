@@ -13,6 +13,7 @@ import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.DownloadOptionsCodec
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.EngineType
+import com.alo.downloader.core.picker.PickerRules
 import com.alo.downloader.core.router.PlatformResolver
 import com.alo.downloader.data.db.DownloadTaskEntity
 import com.alo.downloader.data.db.FileDao
@@ -65,6 +66,7 @@ class DownloadManager @Inject constructor(
             val platform = PlatformResolver.resolve(r.url)
             val options = r.options ?: defaults
             val scheduled = r.scheduledAt?.takeIf { it > System.currentTimeMillis() }
+            val (engine, fallback) = PickerRules.engineRouting(options, r.forcedEngine, settings.engineFallback)
             DownloadTaskEntity(
                 id = UUID.randomUUID().toString(),
                 url = r.url,
@@ -73,7 +75,7 @@ class DownloadManager @Inject constructor(
                 platform = platform.id,
                 status = if (scheduled != null) DownloadStatus.SCHEDULED else DownloadStatus.QUEUED,
                 forcedEngine = r.forcedEngine?.id,
-                plannedEngine = engines.plan(r.url, platform, r.forcedEngine, settings.engineFallback).firstOrNull()?.type?.id,
+                plannedEngine = engines.plan(r.url, platform, engine, fallback).firstOrNull()?.type?.id,
                 optionsJson = DownloadOptionsCodec.encode(options),
                 scheduledAt = scheduled,
                 priority = r.priority,

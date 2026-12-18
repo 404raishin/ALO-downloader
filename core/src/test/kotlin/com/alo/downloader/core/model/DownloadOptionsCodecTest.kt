@@ -14,6 +14,7 @@ class DownloadOptionsCodecTest {
             formatId = "251",
             subtitles = true,
             playlistItems = "1-3",
+            itemsEngine = EngineType.TELEGRAM,
             sponsorBlock = SponsorBlockMode.MARK,
             proxy = "http://p:8080",
             rateLimit = "500K",

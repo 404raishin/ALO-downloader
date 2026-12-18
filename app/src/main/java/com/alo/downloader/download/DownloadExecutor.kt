@@ -15,6 +15,7 @@ import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
+import com.alo.downloader.core.picker.PickerRules
 import com.alo.downloader.core.queue.QueueEntry
 import com.alo.downloader.core.queue.QueuePlanner
 import com.alo.downloader.data.db.DownloadTaskEntity
@@ -167,8 +168,9 @@ class DownloadExecutor @Inject constructor(
         val platform = Platform.fromId(task.platform)
         val options = DownloadOptionsCodec.decode(task.optionsJson)
         val workDir = storage.workDir(id).apply { mkdirs() }
-        val forced = EngineType.fromId(task.forcedEngine)
-        val plan = engines.plan(task.url, platform, forced, settings.engineFallback)
+        // Items picked in the media picker only make sense to the engine that listed them.
+        val (forced, fallback) = PickerRules.engineRouting(options, EngineType.fromId(task.forcedEngine), settings.engineFallback)
+        val plan = engines.plan(task.url, platform, forced, fallback)
 
         var current = task.copy(
             status = DownloadStatus.PREPARING,

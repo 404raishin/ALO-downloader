@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -14,8 +15,10 @@ import com.alo.downloader.core.link.LinkExtractor
 import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.download.DownloadManager
+import com.alo.downloader.picker.MediaPickerViewModel
 import com.alo.downloader.ui.configure.ConfigureSheet
 import com.alo.downloader.ui.home.clipboardText
+import com.alo.downloader.ui.picker.MediaPickerHost
 import com.alo.downloader.ui.theme.AloTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -30,6 +33,7 @@ import javax.inject.Inject
 class ShareActivity : AppCompatActivity() {
     @Inject lateinit var downloadManager: DownloadManager
     @Inject lateinit var settingsRepository: SettingsRepository
+    private val picker: MediaPickerViewModel by viewModels()
 
     private var handled = false
 
@@ -81,9 +85,28 @@ class ShareActivity : AppCompatActivity() {
     }
 
     private suspend fun queue(links: List<String>) {
-        val ids = downloadManager.enqueue(links.map { DownloadManager.Request(it, priority = 1) })
+        val requests = links.map { DownloadManager.Request(it, priority = 1) }
+        if (picker.flow.needsListing(requests)) {
+            // A website or Telegram link: show what it holds and let the user pick.
+            showPicker()
+            picker.flow.submit(requests) { count ->
+                if (count > 0) Toast.makeText(this, resources.getQuantityString(R.plurals.queued_count, count, count), Toast.LENGTH_SHORT).show()
+                finish()
+            }
+            return
+        }
+        val ids = downloadManager.enqueue(requests)
         Toast.makeText(this, resources.getQuantityString(R.plurals.queued_count, ids.size, ids.size), Toast.LENGTH_SHORT).show()
         finish()
+    }
+
+    private fun showPicker() {
+        setContent {
+            val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+            AloTheme(settings) {
+                MediaPickerHost(picker.flow)
+            }
+        }
     }
 
     companion object {

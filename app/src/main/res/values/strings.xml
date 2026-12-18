@@ -344,6 +344,43 @@
     <string name="site_cookies">%1$d cookies, saved %2$s</string>
     <string name="site_login_saved">Saved %1$d cookies for %2$s</string>
     <string name="site_login_nothing">No cookies found for %1$s. Log in first, then tap Save.</string>
+    <string name="picker_checking">Looking for media…</string>
+    <string name="picker_download_all">Download all</string>
+    <string name="picker_title">Choose what to download</string>
+    <string name="picker_selected_count">%1$d of %2$d selected</string>
+    <string name="picker_small">Small, likely an icon</string>
+    <string name="picker_small_item">Small · %1$s</string>
+    <string name="picker_kind_video">Video</string>
+    <string name="picker_kind_gif">GIF</string>
+    <string name="picker_kind_image">Image</string>
+    <string name="picker_kind_audio">Audio</string>
+    <string name="picker_kind_other">File</string>
+    <string name="pref_pick_media">Choose items on websites and Telegram</string>
+    <string name="pref_pick_media_summary">When a website or Telegram link holds several videos, GIFs or images, show them first and download only the ones you tick. Instagram, X and other known sites still download everything.</string>
+    <plurals name="picker_download_count">
+        <item quantity="one">Download %d item</item>
+        <item quantity="other">Download %d items</item>
+    </plurals>
+    <plurals name="picker_videos">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d videos</item>
+    </plurals>
+    <plurals name="picker_gifs">
+        <item quantity="one">%d GIF</item>
+        <item quantity="other">%d GIFs</item>
+    </plurals>
+    <plurals name="picker_images">
+        <item quantity="one">%d image</item>
+        <item quantity="other">%d images</item>
+    </plurals>
+    <plurals name="picker_audio">
+        <item quantity="one">%d audio file</item>
+        <item quantity="other">%d audio files</item>
+    </plurals>
+    <plurals name="picker_other">
+        <item quantity="one">%d other file</item>
+        <item quantity="other">%d other files</item>
+    </plurals>
     <string name="error_site_blocked">Site blocked the download</string>
     <string name="hint_site_blocked">This site only answers real browsers. ALO already tried again posing as one (on 64-bit ARM phones), and the site still refused. It isn\'t about logging in.</string>
     <string name="error_show_details">Show full error</string>

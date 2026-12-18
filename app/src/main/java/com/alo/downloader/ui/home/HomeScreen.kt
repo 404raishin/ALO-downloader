@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.TextButton
 import com.alo.downloader.ui.configure.ConfigureSheet
+import com.alo.downloader.ui.picker.MediaPickerHost
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -165,6 +166,7 @@ fun HomeScreen(
     configureText?.let { text ->
         ConfigureSheet(text = text, onDismiss = { configureText = null })
     }
+    MediaPickerHost(viewModel.picker)
 }
 
 @Composable

@@ -39,6 +39,7 @@ object DownloadOptionsCodec {
         put("cropAudioThumbnail", o.cropAudioThumbnail)
         put("downloadPlaylist", o.downloadPlaylist)
         o.playlistItems?.let { put("playlistItems", it) }
+        o.itemsEngine?.let { put("itemsEngine", it.id) }
         put("sponsorBlock", o.sponsorBlock.name)
         put("sponsorBlockCategories", o.sponsorBlockCategories)
         put("useArchive", o.useArchive)
@@ -78,6 +79,7 @@ object DownloadOptionsCodec {
             cropAudioThumbnail = obj.bool("cropAudioThumbnail") ?: d.cropAudioThumbnail,
             downloadPlaylist = obj.bool("downloadPlaylist") ?: d.downloadPlaylist,
             playlistItems = obj.str("playlistItems"),
+            itemsEngine = EngineType.fromId(obj.str("itemsEngine")),
             sponsorBlock = obj.enum("sponsorBlock", d.sponsorBlock),
             sponsorBlockCategories = obj.str("sponsorBlockCategories") ?: d.sponsorBlockCategories,
             useArchive = obj.bool("useArchive") ?: d.useArchive,

@@ -37,6 +37,8 @@ data class AppSettings(
     val pureBlack: Boolean = false,
     // Download behaviour
     val configureBeforeDownload: Boolean = false,
+    /** List the media behind website and Telegram links first and ask which ones to download. */
+    val pickMediaItems: Boolean = true,
     val clipboardDetection: Boolean = true,
     val audioOnly: Boolean = false,
     val audioFormat: AudioFormat = AudioFormat.BEST,
@@ -123,6 +125,7 @@ object SettingKeys {
     val seedColor = intPreferencesKey("seed_color")
     val pureBlack = booleanPreferencesKey("pure_black")
     val configureBeforeDownload = booleanPreferencesKey("configure_before_download")
+    val pickMediaItems = booleanPreferencesKey("pick_media_items")
     val clipboardDetection = booleanPreferencesKey("clipboard_detection")
     val audioOnly = booleanPreferencesKey("audio_only")
     val audioFormat = stringPreferencesKey("audio_format")
@@ -189,6 +192,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             seedColor = this[k.seedColor] ?: d.seedColor,
             pureBlack = this[k.pureBlack] ?: d.pureBlack,
             configureBeforeDownload = this[k.configureBeforeDownload] ?: d.configureBeforeDownload,
+            pickMediaItems = this[k.pickMediaItems] ?: d.pickMediaItems,
             clipboardDetection = this[k.clipboardDetection] ?: d.clipboardDetection,
             audioOnly = this[k.audioOnly] ?: d.audioOnly,
             audioFormat = enumOf(this[k.audioFormat], d.audioFormat),
