@@ -13,7 +13,7 @@ set -euo pipefail
 LIBFFI_VERSION="3.5.2"
 LIBFFI_SHA256="f3a3082a23b37c293a4fcd1053147b371f2ff91fa7ea1b2a52e335676bac82dc"
 
-: "${CIBW_HOST_TRIPLET:?must run inside cibuildwheel's Android build environment}"
+: "${CIBW_HOST_TRIPLET:?must run inside the cibuildwheel Android build environment}"
 : "${PKG_CONFIG_LIBDIR:?}"
 : "${CC:?}"
 
