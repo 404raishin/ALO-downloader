@@ -68,12 +68,15 @@ jobs:
         run: ls -la app/build/outputs/apk/debug/ app/build/outputs/apk/release/
 
       # No arm64 emulator runs in CI, so prove from the APKs themselves that the arm64 build
-      # bundles yt-dlp and curl_cffi with its cffi backend (browser impersonation).
+      # bundles yt-dlp and curl_cffi with its cffi backend (browser impersonation), built for
+      # arm64 and with every library they need inside the APK.
       - name: Check the arm64 APKs bundle curl_cffi
         run: |
           for apk in app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk; do
             echo "== $apk"
-            python3 tools/check_apk_python.py "$apk" --require yt_dlp --require yt_dlp_ejs --require gallery_dl --require mutagen --require curl_cffi --require _cffi_backend
+            python3 tools/check_apk_python.py "$apk" --abi arm64-v8a \
+              --require yt_dlp --require yt_dlp_ejs --require gallery_dl --require mutagen \
+              --require curl_cffi --require curl_cffi.libs --require _cffi_backend
           done
 
       - name: Upload debug APKs
@@ -133,8 +136,14 @@ jobs:
           disk-size: 8000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
-          # Tests download small fixtures from testdata/ at exactly this commit.
-          script: ./gradlew --stacktrace -Palo.abis=x86_64 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.fixtureBase=https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/testdata
+          # Tests download small fixtures from testdata/ at exactly this commit. The engines'
+          # log lines (yt-dlp runtime, native tools, Python) are printed whatever the result.
+          script: |
+            adb logcat -c || true
+            ./gradlew --stacktrace -Palo.abis=x86_64 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.fixtureBase=https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/testdata || touch tests-failed
+            adb logcat -d -s YtDlpRuntime:V NativeTools:V EmbeddedPython:V YtDlpEngine:V GalleryDlRuntime:V python.stderr:V python.stdout:V > engine-logcat.txt || true
+            tail -n 300 engine-logcat.txt || true
+            test ! -f tests-failed
 
       - name: Upload instrumented test reports
         if: always()
@@ -144,6 +153,7 @@ jobs:
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
+            engine-logcat.txt
           if-no-files-found: ignore
 
   live-sites:
