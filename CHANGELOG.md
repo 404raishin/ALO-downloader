@@ -5,6 +5,10 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.1.0-beta.10 (released 2026-12-18)
+
 ### X login: "Sign in with Google" now explains itself instead of a blank screen
 - **Problem:** in the built-in X login, tapping "Sign in with Google" left a blank screen with
   no explanation.
