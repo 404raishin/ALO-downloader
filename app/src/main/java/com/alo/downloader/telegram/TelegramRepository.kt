@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +40,9 @@ class TelegramRepository @Inject constructor(
     )
     private val mutex = Mutex()
     private var session: TdlibSession? = null
+    // Copies the running session's login state into [auth]; cancelled before that session
+    // is closed, so its "closing" states never replace the new session's state.
+    private var sessionStateJob: Job? = null
     private val _auth = MutableStateFlow<TelegramAuth>(TelegramAuth.NotConfigured)
     val auth: StateFlow<TelegramAuth> = _auth.asStateFlow()
 
@@ -68,7 +72,7 @@ class TelegramRepository @Inject constructor(
             return@withLock null
         }
         session = created
-        scope.launch { created.auth.collectLatest { _auth.value = it } }
+        sessionStateJob = scope.launch { created.auth.collectLatest { _auth.value = it } }
         created
     }
 
@@ -84,6 +88,7 @@ class TelegramRepository @Inject constructor(
         vault.putSecret(KEY_API_ID, apiId.trim())
         vault.putSecret(KEY_API_HASH, apiHash.trim())
         restart()
+        _auth.value = TelegramAuth.Starting
         ensureSession()
     }
 
@@ -119,6 +124,8 @@ class TelegramRepository @Inject constructor(
     }
 
     private suspend fun restart() = mutex.withLock {
+        sessionStateJob?.cancel()
+        sessionStateJob = null
         session?.close()
         session = null
     }

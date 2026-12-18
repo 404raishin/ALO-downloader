@@ -5,6 +5,22 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Telegram: entering the API keys again no longer leaves the screen stuck on "closing"
+- **Problem:** after saving new API keys over old ones (for example to fix a typo), the
+  Telegram screen could show the old session's "closing" state instead of the phone-number
+  step. The CI emulator caught it: `TelegramSetupTest` got `Unsupported(AuthorizationStateClosing)`
+  where it expected the phone-number step.
+- **Root cause:** `TelegramRepository` copied each session's login state into the screen's
+  state with a coroutine that was never stopped. When the old session was closed for the new
+  keys, its last states ("closing", "closed") could arrive after the new session's state and
+  overwrite it.
+- **Fix:** that coroutine is cancelled before the old session is closed, and saving keys
+  sets the state to "starting" until the new session reports in.
+- **Files:** `app/src/main/java/com/alo/downloader/telegram/TelegramRepository.kt`,
+  `CHANGELOG.md`.
+
+## v0.1.0-beta.8 (released 2026-12-17)
+
 ### Telegram: the app no longer crashes right after the API keys are saved
 - **Problem:** after entering the API ID and API hash in the Telegram screen, the app closed
   itself. Any Telegram download that needed the Telegram session (private posts, channels,
