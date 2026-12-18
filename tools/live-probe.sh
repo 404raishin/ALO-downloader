@@ -54,28 +54,3 @@ for v in 1.32.17 latest; do
   ver=$("/tmp/gdl-$v/bin/gallery-dl" --version)
   probe_x "gallery-dl $ver" "/tmp/gdl-$v/bin/gallery-dl" --config-ignore -g
 done
-
-# Telegram public video speed: one connection vs four HTTP ranges at once (temporary diagnostic).
-tg_probe() {
-  local page urls best=0 url=""
-  for ch in telegram durov tginfo; do
-    page=$(curl -s -A "Mozilla/5.0" "https://t.me/s/$ch")
-    urls+=" $(grep -oE 'https://cdn[0-9]*\.(telesco\.pe|cdn-telegram\.org)/file/[^"'"'"' ]+\.mp4[^"'"'"' ]*' <<<"$page" | sort -u | head -8)"
-  done
-  for u in $urls; do
-    len=$(curl -sI -A "Mozilla/5.0" "$u" | grep -i '^content-length' | tr -dc 0-9)
-    [ -n "$len" ] && [ "$len" -gt "$best" ] && best=$len && url=$u
-  done
-  echo "PROBE-TG largest=$best bytes ranges=$(curl -sI -A 'Mozilla/5.0' "$url" | grep -i '^accept-ranges' | tr -d '\r')"
-  [ -z "$url" ] && return
-  t0=$(date +%s.%N); curl -s -A "Mozilla/5.0" -o /tmp/tg1 "$url"; t1=$(date +%s.%N)
-  echo "PROBE-TG one-connection $(stat -c %s /tmp/tg1) bytes in $(echo "$t1 - $t0" | bc) s"
-  part=$(( (best + 3) / 4 ))
-  t0=$(date +%s.%N)
-  for i in 0 1 2 3; do s=$((i * part)); e=$((s + part - 1)); curl -s -A "Mozilla/5.0" -r "$s-$e" -o "/tmp/tg4.$i" "$url" & done; wait
-  t1=$(date +%s.%N)
-  cat /tmp/tg4.0 /tmp/tg4.1 /tmp/tg4.2 /tmp/tg4.3 > /tmp/tg4
-  echo "PROBE-TG four-ranges $(stat -c %s /tmp/tg4) bytes in $(echo "$t1 - $t0" | bc) s same=$(cmp -s /tmp/tg1 /tmp/tg4 && echo yes || echo no)"
-  rm -f /tmp/tg1 /tmp/tg4 /tmp/tg4.*
-}
-tg_probe
