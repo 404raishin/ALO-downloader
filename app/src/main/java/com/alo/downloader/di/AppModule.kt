@@ -23,6 +23,7 @@ object AppModule {
     @Singleton
     fun database(@ApplicationContext context: Context): AloDatabase =
         Room.databaseBuilder(context, AloDatabase::class.java, "alo.db")
+            .addMigrations(AloDatabase.MIGRATION_1_2)
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 

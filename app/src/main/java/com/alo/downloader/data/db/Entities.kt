@@ -30,6 +30,8 @@ data class DownloadTaskEntity(
     val filesDone: Int = 0,
     val errorReason: FailureReason? = null,
     val errorMessage: String? = null,
+    /** Whole output of the failed engines, shown when the error is expanded. */
+    val errorLog: String? = null,
     /** Human readable list of attempts, e.g. "yt-dlp ✗ → gallery-dl ✓". */
     val attempts: String? = null,
     val alreadyDownloaded: Boolean = false,

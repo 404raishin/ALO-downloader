@@ -20,6 +20,7 @@ object SelfUpdatePolicy {
         FailureReason.STORAGE,
         FailureReason.NETWORK,
         FailureReason.GEO_BLOCKED,
+        FailureReason.SITE_BLOCKED,
         FailureReason.COOKIE_EXPIRED,
     )
 
