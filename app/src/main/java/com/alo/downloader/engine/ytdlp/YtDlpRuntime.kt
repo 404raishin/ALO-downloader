@@ -93,6 +93,10 @@ class YtDlpRuntime @Inject constructor(@ApplicationContext private val context: 
         "--cache-dir", cacheDir.apply { mkdirs() }.absolutePath,
         "--ffmpeg-location", tools.ffmpeg.absolutePath,
         "--js-runtimes", "quickjs:" + tools.quickJs.absolutePath,
+        // An in-app yt-dlp update may expect a newer challenge solver script than the bundled
+        // yt-dlp-ejs package; yt-dlp then fetches the matching one from its GitHub release
+        // (checked against the hashes yt-dlp knows) and caches it. Unused otherwise.
+        "--remote-components", "ejs:github",
     )
 
     /**
