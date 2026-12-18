@@ -33,4 +33,15 @@ class LoginPageRulesTest {
         assertNull(LoginPageRules.intentFallbackUrl("intent://x#Intent;S.browser_fallback_url=javascript%3Aalert(1);end"))
         assertNull(LoginPageRules.intentFallbackUrl("https://example.com"))
     }
+
+    @Test
+    fun googleSignInFromOtherSites() {
+        val x = listOf("x.com", "twitter.com")
+        assertTrue(LoginPageRules.isGoogleSignInFromOtherSite("https://accounts.google.com/o/oauth2/v2/auth?client_id=1", x))
+        assertTrue(LoginPageRules.isGoogleSignInFromOtherSite("https://accounts.google.com/gsi/select?client_id=1", x))
+        assertFalse(LoginPageRules.isGoogleSignInFromOtherSite("https://x.com/i/flow/login", x))
+        assertFalse(LoginPageRules.isGoogleSignInFromOtherSite("https://accounts.google.com.evil.example/", x))
+        // YouTube logs in through Google's own page.
+        assertFalse(LoginPageRules.isGoogleSignInFromOtherSite("https://accounts.google.com/ServiceLogin", listOf("youtube.com", "youtu.be")))
+    }
 }

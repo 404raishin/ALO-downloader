@@ -5,6 +5,28 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### X login: "Sign in with Google" now explains itself instead of a blank screen
+- **Problem:** in the built-in X login, tapping "Sign in with Google" left a blank screen with
+  no explanation.
+- **Root cause:** Google does not allow its sign-in inside an app's built-in browser (WebView).
+  It answers with a "disallowed_useragent" error or an empty page, whatever the app does; this
+  is Google's policy, not an app bug, so "Sign in with Google" cannot work in ALO's login
+  screen. The same applies to TikTok, Pinterest and other sites that offer Google sign-in.
+- **Fix:** when a site's login page (any platform except YouTube, which logs in through
+  Google's own page) sends the built-in browser to accounts.google.com, the app stops, goes
+  back to the site's own login form and shows a note: log in with username or email and
+  password instead; if the account only ever used Google, set a password first with the
+  site's "Forgot password?" and the Gmail address; or import cookies.txt from a computer
+  browser.
+- **Files:** `core/src/main/kotlin/com/alo/downloader/core/login/LoginPageRules.kt` (new
+  `GOOGLE_SIGN_IN` problem and `isGoogleSignInFromOtherSite()`),
+  `core/src/test/kotlin/com/alo/downloader/core/login/LoginPageRulesTest.kt`,
+  `app/src/main/java/com/alo/downloader/ui/accounts/WebLoginScreen.kt`,
+  `app/src/main/res/values/strings.xml`, `app/src/main/res/values-zh-rCN/strings.xml`
+  (new `login_problem_google`), `CHANGELOG.md`.
+
+## v0.1.0-beta.9 (released 2026-12-18)
+
 ### Telegram: entering the API keys again no longer leaves the screen stuck on "closing"
 - **Problem:** after saving new API keys over old ones (for example to fix a typo), the
   Telegram screen could show the old session's "closing" state instead of the phone-number

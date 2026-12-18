@@ -1,9 +1,10 @@
 package com.alo.downloader.core.login
 
+import java.net.URI
 import java.net.URLDecoder
 
 /** What went wrong on a login page, so the screen can say it instead of staying blank. */
-enum class LoginProblem { RATE_LIMITED, BLOCKED, SERVER_ERROR, HTTP_ERROR, NETWORK, BLANK }
+enum class LoginProblem { RATE_LIMITED, BLOCKED, SERVER_ERROR, HTTP_ERROR, NETWORK, BLANK, GOOGLE_SIGN_IN }
 
 object LoginPageRules {
     /** A page with less visible text than this and no input field counts as blank. */
@@ -32,5 +33,17 @@ object LoginPageRules {
             ?.substringAfter('=') ?: return null
         val url = runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrNull() ?: return null
         return url.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    }
+
+    /**
+     * True when a login page for another site (X, TikTok, Pinterest...) sends the built-in
+     * browser to Google's sign-in. Google refuses sign-in inside an app's built-in browser
+     * (it answers "disallowed_useragent" or shows nothing), so "Sign in with Google" on such
+     * a site can never finish here. YouTube's own login is Google's page and is left alone.
+     */
+    fun isGoogleSignInFromOtherSite(url: String, platformDomains: List<String>): Boolean {
+        if (platformDomains.any { it == "youtube.com" || it == "google.com" }) return false
+        val host = runCatching { URI(url).host }.getOrNull()?.lowercase() ?: return false
+        return host == "accounts.google.com" || host.endsWith(".accounts.google.com")
     }
 }

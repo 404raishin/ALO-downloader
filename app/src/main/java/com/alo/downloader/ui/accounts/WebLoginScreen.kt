@@ -127,6 +127,7 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
                         LoginProblem.HTTP_ERROR -> stringResource(R.string.login_problem_http, platform.displayName, detail.toIntOrNull() ?: 0)
                         LoginProblem.NETWORK -> stringResource(R.string.login_problem_network, detail)
                         LoginProblem.BLANK -> stringResource(R.string.login_problem_blank)
+                        LoginProblem.GOOGLE_SIGN_IN -> stringResource(R.string.login_problem_google, platform.displayName)
                     },
                     showImportHint = triedOtherWay,
                     onReload = { problem = null; problemUrl = null; webView?.reload() },
@@ -159,8 +160,21 @@ fun WebLoginScreen(platform: Platform, onDone: () -> Unit, viewModel: AccountsVi
                         }
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                if (url != null && LoginPageRules.isGoogleSignInFromOtherSite(url, platform.domains)) {
+                                    // "Sign in with Google" on X and others: Google refuses
+                                    // sign-in inside an app's browser and the page stays blank.
+                                    // Go back to the site's own form and say why.
+                                    Log.w(TAG, "Google sign-in refused in WebView, back to ${platform.displayName} login")
+                                    view?.stopLoading()
+                                    if (view?.canGoBack() == true) view.goBack() else view?.loadUrl(platform.loginUrl ?: "about:blank")
+                                    problem = LoginProblem.GOOGLE_SIGN_IN to ""
+                                    problemUrl = platform.loginUrl
+                                    return
+                                }
                                 loading = true
-                                if (url == null || url != problemUrl) {
+                                // The Google note stays until Reload: going back to the
+                                // site's form must not hide the reason it came back.
+                                if ((url == null || url != problemUrl) && problem?.first != LoginProblem.GOOGLE_SIGN_IN) {
                                     problem = null
                                     problemUrl = null
                                 }
