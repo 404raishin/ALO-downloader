@@ -5,6 +5,12 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Cookies: JSON import
+
+- What: "Import cookies" (Settings → Accounts and cookies) now also reads JSON cookie exports, not only `cookies.txt`. Supported: Cookie-Editor and EditThisCookie arrays, Chrome DevTools / Puppeteer / Playwright / Selenium cookie lists (`expires` or `expiry`, -1 for session cookies, milliseconds too), lists wrapped as `{"cookies": [...]}` (Playwright storage state, J2TEAM Cookies) and Cookie Quick Manager (Firefox). The format is picked from the file's content. JSON cookies are split per platform by domain and stored exactly like imported `cookies.txt` cookies. The button and its hint now say "Import cookies" and mention both formats.
+- Why: Ryan's browser extension exports cookies as JSON, and ALO only accepted Netscape `cookies.txt`.
+- Files: new `core/src/main/kotlin/com/alo/downloader/core/cookie/JsonCookies.kt` (`JsonCookies` reader and `CookieFiles` format detection) with `core/src/test/kotlin/com/alo/downloader/core/cookie/JsonCookiesTest.kt`; `app/src/main/java/com/alo/downloader/data/cookie/CookieRepository.kt` (`importCookiesTxt` renamed to `importCookies`), `app/src/main/java/com/alo/downloader/ui/accounts/AccountsViewModel.kt`, `app/src/main/java/com/alo/downloader/ui/accounts/AccountsScreen.kt` (file picker also offers JSON files), `app/src/main/res/values/strings.xml`, `app/src/main/res/values-zh-rCN/strings.xml`, `README.md`.
+
 ### Telegram: faster downloads
 
 - What: Telegram downloads go faster and show their speed and time left.

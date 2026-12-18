@@ -91,7 +91,7 @@ fun AccountsScreen(
             title = stringResource(R.string.cookies_import),
             summary = stringResource(R.string.cookies_import_summary),
             icon = Icons.Outlined.FileOpen,
-            onClick = { importLauncher.launch(arrayOf("text/plain", "text/*", "application/octet-stream", "*/*")) },
+            onClick = { importLauncher.launch(arrayOf("text/plain", "text/*", "application/json", "application/octet-stream", "*/*")) },
         )
         PreferenceItem(
             title = stringResource(R.string.telegram_account),
