@@ -3,6 +3,7 @@ package com.alo.downloader.di
 import com.alo.downloader.data.db.FileDao
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.download.DownloadManager
+import com.alo.downloader.engine.browser.BackgroundBrowserClient
 import com.alo.downloader.engine.gallerydl.GalleryDlLister
 import com.alo.downloader.engine.ytdlp.ManifestSniffer
 import com.alo.downloader.engine.ytdlp.MediaInfoFetcher
@@ -28,5 +29,6 @@ interface AppEntryPoint {
     fun mediaLister(): MediaLister
     fun galleryDlLister(): GalleryDlLister
     fun manifestSniffer(): ManifestSniffer
+    fun backgroundBrowser(): BackgroundBrowserClient
     fun mediaInfoFetcher(): MediaInfoFetcher
 }

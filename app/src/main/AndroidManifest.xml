@@ -99,6 +99,14 @@
                 android:resource="@xml/download_widget_info" />
         </receiver>
 
+        <!-- The background browser (hidden WebView that plays pages to find their quality lists)
+             runs in its own process, so a crash there, or of Google Play services whose font
+             service WebView uses, ends only that process and not the app. -->
+        <service
+            android:name=".engine.browser.BackgroundBrowserService"
+            android:exported="false"
+            android:process=":browser" />
+
         <!-- WorkManager is initialised on demand with the Hilt worker factory. -->
         <provider
             android:name="androidx.startup.InitializationProvider"
