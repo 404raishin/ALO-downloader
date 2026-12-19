@@ -1,5 +1,7 @@
 package com.alo.downloader.engine.browser
 
+import com.alo.downloader.engine.page.PageScanRaw
+import com.alo.downloader.engine.page.PageScanWork
 import android.app.Service
 import android.content.Intent
 import android.os.Bundle
@@ -87,6 +89,20 @@ class BackgroundBrowserService : Service() {
                 putStringArrayList(P.KEY_MANIFESTS, ArrayList(result.manifests))
                 putString(P.KEY_TITLE, result.pageTitle)
             }
+        }
+        P.OP_SCAN -> {
+            fun bundle(raw: PageScanRaw) = Bundle().apply {
+                putString(P.KEY_SCAN_JSON, raw.script)
+                putStringArrayList(P.KEY_NETWORK, ArrayList(raw.network))
+            }
+            val raw = PageScanWork(this).run(
+                pageUrl = requireNotNull(request.getString(P.KEY_PAGE_URL)) { "no page address" },
+                html = request.getString(P.KEY_HTML),
+                timeoutMs = request.getLong(P.KEY_TIMEOUT_MS, 25_000),
+                // Hand over what was found so far: if this process dies, the app keeps it.
+                onProgress = { progress(replyTo, bundle(it)) },
+            )
+            bundle(raw)
         }
         P.OP_DEBUG_READ_COOKIES -> {
             check(BuildConfig.DEBUG) { "debug builds only" }

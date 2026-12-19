@@ -72,6 +72,8 @@ import com.alo.downloader.core.engine.EngineStage
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.Platform
+import com.alo.downloader.core.picker.PageMedia
+import androidx.compose.material.icons.outlined.ImageSearch
 import com.alo.downloader.data.db.TaskWithFiles
 import com.alo.downloader.download.DownloadNotifier
 import com.alo.downloader.download.LiveStatus
@@ -88,6 +90,11 @@ data class TaskActions(
     val onCopyLink: (String) -> Unit = {},
     val onOpenLink: (String) -> Unit = {},
     val onOpen: (TaskWithFiles) -> Unit = {},
+    /**
+     * Looks through the page of a failed website download in the background browser (the last
+     * fallback). Null where that is not offered (page scan switched off, or the screen has no picker).
+     */
+    val onFindInPage: ((TaskWithFiles) -> Unit)? = null,
 )
 
 @Composable
@@ -180,6 +187,15 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                     task.errorReason?.let { reason ->
                         Spacer(Modifier.height(10.dp))
                         ErrorPanel(reason, task.errorMessage, task.attempts, platform, actions.onLogin, url = task.url, log = task.errorLog)
+                        val findInPage = actions.onFindInPage
+                        if (findInPage != null && PageMedia.offerAfterFailure(platform, reason)) {
+                            Spacer(Modifier.height(8.dp))
+                            FilledTonalButton(onClick = { findInPage(item) }) {
+                                Icon(Icons.Outlined.ImageSearch, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.action_find_in_page))
+                            }
+                        }
                     }
                 }
                 DownloadStatus.SCHEDULED -> task.scheduledAt?.let {

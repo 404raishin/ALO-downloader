@@ -20,6 +20,7 @@ fun failureReasonText(reason: FailureReason): Int = when (reason) {
     FailureReason.NETWORK -> R.string.error_network
     FailureReason.NO_MEDIA -> R.string.error_no_media
     FailureReason.ENGINE_UNAVAILABLE -> R.string.error_engine_unavailable
+    FailureReason.METHODS_OFF -> R.string.error_methods_off
     FailureReason.UNSUPPORTED_URL -> R.string.error_unsupported
     FailureReason.CANCELED -> R.string.status_canceled
     FailureReason.UNKNOWN -> R.string.error_unknown
@@ -32,6 +33,7 @@ fun failureHintText(reason: FailureReason): Int? = when (reason) {
     FailureReason.RATE_LIMITED -> R.string.hint_rate_limited
     FailureReason.SITE_BLOCKED -> R.string.hint_site_blocked
     FailureReason.NETWORK -> R.string.hint_network
+    FailureReason.METHODS_OFF -> R.string.hint_methods_off
     FailureReason.ENGINE_UNAVAILABLE, FailureReason.UNSUPPORTED_URL, FailureReason.NO_MEDIA -> R.string.hint_update_engines
     else -> null
 }

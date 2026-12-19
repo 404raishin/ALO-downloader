@@ -41,6 +41,15 @@ object BackgroundBrowserProtocol {
     /** In a [MSG_PROGRESS] of [OP_SNIFF]: one quality list just seen. */
     const val KEY_MANIFEST = "manifest"
 
+    /**
+     * List every picture and video on a page (the page-scan fallback for unsupported websites).
+     * Takes [KEY_PAGE_URL], [KEY_HTML] and [KEY_TIMEOUT_MS]; answers, and sends as progress, the
+     * page script's JSON ([KEY_SCAN_JSON]) and the media requests seen ([KEY_NETWORK]).
+     */
+    const val OP_SCAN = "scan"
+    const val KEY_SCAN_JSON = "scanJson"
+    const val KEY_NETWORK = "network"
+
     /** Debug builds only (tests): the browser's cookies for [KEY_PAGE_URL] ([KEY_COOKIE_HEADER]) and its [KEY_PID]. */
     const val OP_DEBUG_READ_COOKIES = "debugReadCookies"
     const val KEY_COOKIE_HEADER = "cookieHeader"

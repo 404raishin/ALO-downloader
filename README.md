@@ -50,6 +50,14 @@ extended to many platforms. All code, the name and the logo are original.
 | Anything else | yt-dlp | gallery-dl |
 
 - Automatic fallback; the error shown is the most actionable one across engines
+- Last layers for general websites nobody supports: gallery-dl's generic extractor (reads the
+  page's HTML for pictures and media files), then the **page scan**: ALO opens the page in its
+  background browser (with your ALO logins), collects every picture and video it shows or loads
+  and lets you tick the ones to download. Page-scan results may be lower quality than the
+  originals. It runs automatically in the item picker, or from "Find media in page" on a failed
+  task card.
+- Settings > Engines > Download methods: switch yt-dlp, gallery-dl and the page scan on or off;
+  a method that is off is skipped (all on by default)
 - One unified queue for every engine (Room database + foreground WorkManager worker)
 - Per-platform folders: `Download/ALO/Instagram`, `ALO/X`, `ALO/YouTube`, … via MediaStore
   (Android 10+), the public Download folder (Android 7–9), or any folder chosen with the

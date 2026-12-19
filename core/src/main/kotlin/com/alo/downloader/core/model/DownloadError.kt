@@ -18,6 +18,8 @@ enum class FailureReason(
     STORAGE(55),
     NETWORK(50),
     NO_MEDIA(30),
+    /** The user turned off every download method this link could use (Settings > Engines). */
+    METHODS_OFF(25),
     ENGINE_UNAVAILABLE(20),
     UNSUPPORTED_URL(10),
     CANCELED(0),

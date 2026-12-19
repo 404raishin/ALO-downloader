@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Collections
+import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.SmartDisplay
@@ -90,6 +91,10 @@ class EnginesViewModel @Inject constructor(
         refresh()
     }
 
+    /** Turns one of the download methods on or off (see [com.alo.downloader.core.router.EngineSwitches]). */
+    fun setMethod(key: androidx.datastore.preferences.core.Preferences.Key<Boolean>, enabled: Boolean) =
+        viewModelScope.launch { repository.set(key, enabled) }
+
     fun setChannel(channel: UpdateChannel) = viewModelScope.launch { repository.setEnum(SettingKeys.updateChannel, channel) }
 
     fun setAutoUpdate(enabled: Boolean) = viewModelScope.launch {
@@ -138,6 +143,36 @@ fun EnginesScreen(onBack: () -> Unit, viewModel: EnginesViewModel = hiltViewMode
         )
         state.message?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        }
+        PreferenceCategory(stringResource(R.string.pref_cat_methods))
+        SwitchPreference(
+            title = stringResource(R.string.pref_use_ytdlp),
+            summary = stringResource(R.string.pref_use_ytdlp_summary),
+            checked = s.useYtDlp,
+            onCheckedChange = { viewModel.setMethod(SettingKeys.useYtDlp, it) },
+            icon = Icons.Outlined.SmartDisplay,
+        )
+        SwitchPreference(
+            title = stringResource(R.string.pref_use_gallerydl),
+            summary = stringResource(R.string.pref_use_gallerydl_summary),
+            checked = s.useGalleryDl,
+            onCheckedChange = { viewModel.setMethod(SettingKeys.useGalleryDl, it) },
+            icon = Icons.Outlined.Collections,
+        )
+        SwitchPreference(
+            title = stringResource(R.string.pref_use_page_scan),
+            summary = stringResource(R.string.pref_use_page_scan_summary),
+            checked = s.usePageScan,
+            onCheckedChange = { viewModel.setMethod(SettingKeys.usePageScan, it) },
+            icon = Icons.Outlined.ImageSearch,
+        )
+        if (s.engineSwitches.allOff) {
+            Text(
+                stringResource(R.string.pref_methods_all_off),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
         }
         PreferenceCategory(stringResource(R.string.pref_cat_updates))
         ChoicePreference(

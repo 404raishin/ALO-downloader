@@ -31,6 +31,13 @@ object PickerRules {
     /** Whether to show the picker for a link on [platform] that holds [itemCount] items. */
     fun shouldShow(platform: Platform, itemCount: Int): Boolean = appliesTo(platform) && itemCount > 1
 
+    /**
+     * Whether to show the picker for [listing]. What the background browser found is always
+     * shown, even a single item: it may be a logo or an ad, so the user decides.
+     */
+    fun shouldShow(platform: Platform, listing: MediaListing): Boolean =
+        if (listing.engine == EngineType.BROWSER) listing.items.isNotEmpty() else shouldShow(platform, listing.items.size)
+
     /** True for images and GIFs that look like icons, buttons, spacers or tracking pixels. */
     fun isLikelyNoise(item: MediaItem): Boolean {
         if (item.kind != MediaKind.IMAGE && item.kind != MediaKind.GIF) return false
@@ -59,6 +66,17 @@ object PickerRules {
         val known = listing.items.map { it.index }.toSet()
         val picked = selected.filter { it in known }
         if (picked.isEmpty()) return null
+        if (listing.engine == EngineType.BROWSER) {
+            // The browser's finds cannot be numbered again later (the page may change), so the
+            // task keeps the picked addresses themselves. The user chose them: no archive check.
+            return options.copy(
+                downloadPlaylist = false,
+                playlistItems = null,
+                itemsEngine = EngineType.BROWSER,
+                pageMedia = PageMedia.refs(listing, picked),
+                useArchive = false,
+            )
+        }
         return options.copy(
             downloadPlaylist = true,
             playlistItems = PlaylistItems.compress(picked),

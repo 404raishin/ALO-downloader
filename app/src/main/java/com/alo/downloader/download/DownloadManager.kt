@@ -75,7 +75,7 @@ class DownloadManager @Inject constructor(
                 platform = platform.id,
                 status = if (scheduled != null) DownloadStatus.SCHEDULED else DownloadStatus.QUEUED,
                 forcedEngine = r.forcedEngine?.id,
-                plannedEngine = engines.plan(r.url, platform, engine, fallback).firstOrNull()?.type?.id,
+                plannedEngine = engines.plan(r.url, platform, engine, fallback, settings.engineSwitches.routable).firstOrNull()?.type?.id,
                 optionsJson = DownloadOptionsCodec.encode(options),
                 scheduledAt = scheduled,
                 priority = r.priority,
