@@ -43,4 +43,19 @@ class GalleryDlArgsTest {
         assertEquals(GalleryDlOutput.Line.Skipped("/w/b.jpg"), GalleryDlOutput.parse("out", "# /w/b.jpg"))
         assertEquals(GalleryDlOutput.Line.Log("[instagram][error] x"), GalleryDlOutput.parse("err", "[instagram][error] x"))
     }
+
+    @Test
+    fun `generic extractor is tried only for unsupported websites`() {
+        val url = "https://example.com/page.html"
+        assertTrue(GalleryDlGeneric.shouldTry(url, com.alo.downloader.core.model.Platform.GENERIC, com.alo.downloader.core.model.FailureReason.UNSUPPORTED_URL))
+        assertFalse(GalleryDlGeneric.shouldTry(url, com.alo.downloader.core.model.Platform.GENERIC, com.alo.downloader.core.model.FailureReason.NETWORK))
+        assertFalse(GalleryDlGeneric.shouldTry(url, com.alo.downloader.core.model.Platform.INSTAGRAM, com.alo.downloader.core.model.FailureReason.UNSUPPORTED_URL))
+        assertFalse(GalleryDlGeneric.shouldTry("generic:$url", com.alo.downloader.core.model.Platform.GENERIC, com.alo.downloader.core.model.FailureReason.UNSUPPORTED_URL))
+        assertEquals("generic:$url", GalleryDlGeneric.url(url))
+        assertEquals("generic:$url", GalleryDlGeneric.url("generic:$url"))
+        assertEquals(listOf("--filesize-min", "20k"), GalleryDlGeneric.extraArgs(DownloadOptions()))
+        assertTrue(GalleryDlGeneric.extraArgs(DownloadOptions(playlistItems = "2")).isEmpty())
+        val args = GalleryDlArgs.build(GalleryDlGeneric.url(url), DownloadOptions(), java.io.File("/w"), extraArgs = GalleryDlGeneric.extraArgs(DownloadOptions()))
+        assertEquals(listOf("--filesize-min", "20k", "generic:$url"), args.takeLast(3))
+    }
 }

@@ -3,6 +3,7 @@ package com.alo.downloader.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alo.downloader.core.link.LinkExtractor
+import com.alo.downloader.core.model.DownloadOptionsCodec
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.db.TaskWithFiles
 import com.alo.downloader.data.settings.AppSettings
@@ -23,7 +24,7 @@ import javax.inject.Inject
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val downloadManager: DownloadManager,
-    taskDao: TaskDao,
+    private val taskDao: TaskDao,
     settingsRepository: SettingsRepository,
     liveStatus: LiveStatus,
     mediaLister: MediaLister,
@@ -97,4 +98,23 @@ class HomeViewModel @Inject constructor(
     fun retry(id: String) = viewModelScope.launch { downloadManager.retry(id) }
     fun delete(id: String) = viewModelScope.launch { downloadManager.delete(id, deleteFiles = false) }
     fun clearFinished() = viewModelScope.launch { downloadManager.clearFinished() }
+
+    /**
+     * For a website download where neither engine found anything: looks through the page in the
+     * background browser and lets the user pick. Once the picked files are queued, the failed
+     * task is removed (the new one replaces it). [nothingFound] runs when the page had nothing.
+     */
+    fun findInPage(id: String, nothingFound: () -> Unit) = viewModelScope.launch {
+        val task = taskDao.get(id) ?: return@launch
+        val options = DownloadOptionsCodec.decode(task.optionsJson).copy(
+            itemsEngine = null,
+            playlistItems = null,
+            pageMedia = emptyList(),
+        )
+        val request = DownloadManager.Request(task.url, options = options, title = task.title)
+        picker.findInPage(request) { queued, found ->
+            if (!found) nothingFound()
+            if (queued > 0) viewModelScope.launch { downloadManager.delete(id, deleteFiles = false) }
+        }
+    }
 }

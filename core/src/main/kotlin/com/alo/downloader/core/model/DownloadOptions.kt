@@ -41,6 +41,11 @@ data class DownloadOptions(
      * task then runs on this engine alone, with no fallback to the others.
      */
     val itemsEngine: EngineType? = null,
+    /**
+     * Files the user picked from what the background browser found on the page (the last
+     * fallback for unsupported websites). Only used with [itemsEngine] = [EngineType.BROWSER].
+     */
+    val pageMedia: List<com.alo.downloader.core.picker.PageMediaRef> = emptyList(),
     val sponsorBlock: SponsorBlockMode = SponsorBlockMode.OFF,
     val sponsorBlockCategories: String = "sponsor,selfpromo,interaction",
     val useArchive: Boolean = true,

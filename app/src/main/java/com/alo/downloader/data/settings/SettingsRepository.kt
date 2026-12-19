@@ -1,5 +1,6 @@
 package com.alo.downloader.data.settings
 
+import com.alo.downloader.core.router.EngineSwitches
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -82,6 +83,11 @@ data class AppSettings(
     val channelItemLimit: Int = 30,
     // Engines
     val engineFallback: Boolean = true,
+    /** Download methods the user can switch off (Settings > Engines); see [EngineSwitches]. */
+    val useYtDlp: Boolean = true,
+    val useGalleryDl: Boolean = true,
+    /** Last fallback for unsupported websites: list the page's images and videos in the background browser. */
+    val usePageScan: Boolean = true,
     val updateChannel: UpdateChannel = UpdateChannel.STABLE,
     val autoUpdateEngines: Boolean = true,
     val lastEngineUpdateCheck: Long = 0,
@@ -89,6 +95,9 @@ data class AppSettings(
     val lastEngineSelfUpdate: Long = 0,
     val instagramWarningShown: Boolean = false,
 ) {
+    /** The on/off switches of the three download methods. */
+    val engineSwitches: EngineSwitches get() = EngineSwitches(useYtDlp, useGalleryDl, usePageScan)
+
     /** Default options for a new task, derived from the settings. */
     fun toDownloadOptions(): DownloadOptions = DownloadOptions(
         audioOnly = audioOnly,
@@ -165,6 +174,9 @@ object SettingKeys {
     val requestSleepSeconds = doublePreferencesKey("request_sleep_seconds")
     val channelItemLimit = intPreferencesKey("channel_item_limit")
     val engineFallback = booleanPreferencesKey("engine_fallback")
+    val useYtDlp = booleanPreferencesKey("use_yt_dlp")
+    val useGalleryDl = booleanPreferencesKey("use_gallery_dl")
+    val usePageScan = booleanPreferencesKey("use_page_scan")
     val updateChannel = stringPreferencesKey("update_channel")
     val autoUpdateEngines = booleanPreferencesKey("auto_update_engines")
     val lastEngineUpdateCheck = longPreferencesKey("last_engine_update_check")
@@ -233,6 +245,9 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             requestSleepSeconds = this[k.requestSleepSeconds] ?: d.requestSleepSeconds,
             channelItemLimit = this[k.channelItemLimit] ?: d.channelItemLimit,
             engineFallback = this[k.engineFallback] ?: d.engineFallback,
+            useYtDlp = this[k.useYtDlp] ?: d.useYtDlp,
+            useGalleryDl = this[k.useGalleryDl] ?: d.useGalleryDl,
+            usePageScan = this[k.usePageScan] ?: d.usePageScan,
             updateChannel = enumOf(this[k.updateChannel], d.updateChannel),
             autoUpdateEngines = this[k.autoUpdateEngines] ?: d.autoUpdateEngines,
             lastEngineUpdateCheck = this[k.lastEngineUpdateCheck] ?: d.lastEngineUpdateCheck,

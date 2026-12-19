@@ -389,4 +389,21 @@
     <string name="error_copied">Error copied</string>
     <string name="pref_play_to_find_qualities">Play to find higher qualities</string>
     <string name="pref_play_to_find_qualities_summary">For general websites, play the video in a hidden browser first to find qualities that only load once it plays</string>
+    <string name="picker_scanning_page">Looking through the page in ALO\'s browser…</string>
+    <string name="picker_scanning_page_hint">yt-dlp and gallery-dl found nothing here, so ALO opens the page and lists its pictures and videos.</string>
+    <string name="picker_browser_note">Found by opening the page in ALO\'s browser. Files may be lower quality than the original.</string>
+    <string name="picker_scan_more">Look in browser</string>
+    <string name="picker_scan_nothing">The browser found nothing more on the page.</string>
+    <string name="action_find_in_page">Find media in page</string>
+    <string name="find_in_page_nothing">No pictures or videos found on the page</string>
+    <string name="error_methods_off">Download methods turned off</string>
+    <string name="hint_methods_off">Turn yt-dlp, gallery-dl or the page scan back on in Settings &gt; Engines.</string>
+    <string name="pref_cat_methods">Download methods</string>
+    <string name="pref_use_ytdlp">Use yt-dlp</string>
+    <string name="pref_use_ytdlp_summary">Videos and audio from most sites. When off, ALO skips it.</string>
+    <string name="pref_use_gallerydl">Use gallery-dl</string>
+    <string name="pref_use_gallerydl_summary">Image galleries and posts. When off, ALO skips it.</string>
+    <string name="pref_use_page_scan">Use page scan</string>
+    <string name="pref_use_page_scan_summary">Last resort for unsupported sites: opens the page in ALO\'s browser so you can pick its pictures and videos. May be lower quality.</string>
+    <string name="pref_methods_all_off">All download methods are off. Nothing can be downloaded until you turn one back on.</string>
 </resources>
