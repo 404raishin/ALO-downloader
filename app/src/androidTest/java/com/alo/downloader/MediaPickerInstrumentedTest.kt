@@ -41,7 +41,8 @@ class MediaPickerInstrumentedTest {
         assertEquals(listOf(1, 2), listing.items.map { it.index })
         assertTrue(listing.items.all { it.kind == MediaKind.VIDEO })
 
-        val options = PickerRules.applySelection(Fixtures.quietOptions(), listing, setOf(2))!!
+        // Saved in a folder chosen in the picker, without the "Other" platform folder around it.
+        val options = PickerRules.applySelection(Fixtures.quietOptions(), listing, setOf(2), "alo-test/Picked")!!
         val manager = graph.downloadManager()
         val id = manager.enqueue(listOf(DownloadManager.Request(pageUrl, options = options, forcedEngine = listing.engine))).single()
         try {
@@ -55,7 +56,9 @@ class MediaPickerInstrumentedTest {
             }
             assertEquals("${task.errorReason}: ${task.errorMessage} (${task.attempts})", DownloadStatus.COMPLETED, task.status)
             assertEquals("yt-dlp", task.engine)
-            assertEquals("only the picked video", 1, graph.fileDao().forTask(id).size)
+            val stored = graph.fileDao().forTask(id)
+            assertEquals("only the picked video", 1, stored.size)
+            assertTrue(stored.single().location, stored.single().location.endsWith("ALO/alo-test/Picked"))
         } finally {
             manager.delete(id, deleteFiles = true)
         }

@@ -408,6 +408,6 @@
     <string name="pref_methods_all_off">All download methods are off. Nothing can be downloaded until you turn one back on.</string>
     <string name="picker_folder_label">Save in folder</string>
     <string name="picker_folder_hint">Inside the download folder. Edit it to use your own name, or clear it to save without a folder.</string>
-    <string name="pref_page_scan_folders">Folders for page-scan grabs</string>
-    <string name="pref_page_scan_folders_summary">Save each page-scan grab in site / page title + date. You can rename it before downloading.</string>
+    <string name="pref_page_scan_folders">Folders for picked website items</string>
+    <string name="pref_page_scan_folders_summary">When you pick items from a website (page scan or the normal picker), save them in site / page title + date. You can rename it before downloading.</string>
 </resources>

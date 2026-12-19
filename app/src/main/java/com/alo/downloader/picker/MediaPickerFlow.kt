@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.picker.MediaKind
 import com.alo.downloader.core.picker.PageMedia
+import com.alo.downloader.core.model.Platform
+import com.alo.downloader.core.router.PlatformResolver
 import com.alo.downloader.core.picker.MediaListing
 import com.alo.downloader.core.picker.PickerRules
 import com.alo.downloader.download.DownloadManager
@@ -139,8 +141,8 @@ class MediaPickerFlow(
         _state.value = State.Idle
         scope.launch {
             val base = request.options ?: downloadManager.defaultOptions()
-            // Page-scan batches: the folder as shown (typed or automatic), "" when folders are off.
-            val folder = if (p.fromBrowser) PageMedia.cleanFolder(p.folderName).orEmpty() else null
+            // The folder as shown (typed or automatic). Page-scan batches: "" when folders are off.
+            val folder = if (p.fromBrowser) PageMedia.cleanFolder(p.folderName).orEmpty() else PageMedia.cleanFolder(p.folderName)
             val options = PickerRules.applySelection(base, p.listing, p.selected, folder)
             if (options != null) {
                 queued += downloadManager.enqueue(
@@ -218,10 +220,16 @@ class MediaPickerFlow(
         url,
         listing,
         PickerRules.defaultSelection(listing.items),
-        folderName = if (listing.engine == EngineType.BROWSER) lister.suggestedFolder(url, listing) else null,
+        // Page-scan batches and general-website listings (gallery-dl, yt-dlp) get a folder;
+        // Telegram keeps saving as before.
+        folderName = if (listing.engine == EngineType.BROWSER || PlatformResolver.resolve(url) == Platform.GENERIC) {
+            lister.suggestedFolder(url, listing)
+        } else {
+            null
+        },
     )
 
-    /** The user edited the folder name of a page-scan batch. */
+    /** The user edited the folder name in the picker. */
     fun setFolderName(name: String) = updatePicking { if (it.folderName == null) it else it.copy(folderName = name) }
 
     /** Leaves the current link out and moves on. */

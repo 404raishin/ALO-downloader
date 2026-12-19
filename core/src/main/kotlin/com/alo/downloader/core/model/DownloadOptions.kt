@@ -49,9 +49,11 @@ data class DownloadOptions(
     /** Title of the page [pageMedia] came from; names the batch's folder (see `PageMedia.batchFolder`). */
     val pageTitle: String? = null,
     /**
-     * Folder for a page-scan batch, below the download folder, as chosen in the picker (the auto
-     * name or the user's own, see `PageMedia.cleanFolder`). Empty: no folder (the setting is off).
-     * Null: worked out when the download runs (`PageMedia.batchFolder`).
+     * Folder for items picked in the picker, below the download folder, as chosen there (the auto
+     * name or the user's own, see `PageMedia.cleanFolder`). For page-scan batches
+     * ([itemsEngine] = browser): empty means no folder (the setting is off) and null means worked
+     * out when the download runs (`PageMedia.batchFolder`). For yt-dlp and gallery-dl listings of
+     * a general website: null or empty means no folder, as before.
      */
     val pageFolder: String? = null,
     val sponsorBlock: SponsorBlockMode = SponsorBlockMode.OFF,

@@ -398,6 +398,6 @@
     <string name="pref_methods_all_off">所有下载方式都已关闭。重新开启其中一个之前无法下载。</string>
     <string name="picker_folder_label">保存到文件夹</string>
     <string name="picker_folder_hint">位于下载文件夹内。可以改成你自己的名字，清空则不建文件夹。</string>
-    <string name="pref_page_scan_folders">网页扫描抓取的文件夹</string>
-    <string name="pref_page_scan_folders_summary">每次网页扫描抓取都保存到「网站 / 页面标题 + 日期」文件夹，下载前可以改名。</string>
+    <string name="pref_page_scan_folders">网站挑选内容的文件夹</string>
+    <string name="pref_page_scan_folders_summary">从网站挑选内容（网页扫描或普通选择页面）时，保存到「网站 / 页面标题 + 日期」文件夹，下载前可以改名。</string>
 </resources>

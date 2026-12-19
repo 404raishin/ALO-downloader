@@ -15,6 +15,7 @@ import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
+import com.alo.downloader.core.picker.PageMedia
 import com.alo.downloader.core.picker.PickerRules
 import com.alo.downloader.core.router.EngineRouter
 import com.alo.downloader.core.router.EngineSwitches
@@ -306,11 +307,16 @@ class DownloadExecutor @Inject constructor(
         attempts: List<String>,
     ) {
         val stored = try {
-            // Page-scan batches in their own folder (<domain>/<title date> or the user's name) need
-            // no "Other" folder around them; with page-scan folders off they are saved as before.
-            val ownFolder = task.engine == EngineType.BROWSER.id && DownloadOptionsCodec.decode(task.optionsJson).pageFolder != ""
+            // Items picked into their own folder (<domain>/<title date> or the user's name) need no
+            // "Other" folder around them. Page-scan batches are already in theirs; engine downloads
+            // are moved into it here. Without a folder they are saved as before.
+            val options = DownloadOptionsCodec.decode(task.optionsJson)
+            val isBrowser = task.engine == EngineType.BROWSER.id
+            val pickedFolder = if (isBrowser) null else PageMedia.cleanFolder(options.pageFolder)
+            val files = if (pickedFolder != null) moveInto(result.files, workDir, pickedFolder) else result.files
+            val ownFolder = (isBrowser && options.pageFolder != "") || pickedFolder != null
             val perPlatform = settings.perPlatformFolders && !ownFolder
-            storage.publish(result.files, platform, perPlatform, settings.customTreeUri, workDir)
+            storage.publish(files, platform, perPlatform, settings.customTreeUri, workDir)
         } catch (e: Exception) {
             Log.e(TAG, "publish failed", e)
             val failed = task.copy(
@@ -353,6 +359,27 @@ class DownloadExecutor @Inject constructor(
         taskDao.update(done)
         workDir.deleteRecursively()
         notifier.showCompleted(done, stored.firstOrNull()?.uri, stored.firstOrNull()?.mimeType, stored.size)
+    }
+
+    /**
+     * Moves [files] (inside [workDir]) straight into [folder] below it. The chosen folder already
+     * names the page, so the engine's own sub folders (yt-dlp's playlist folder) are dropped.
+     */
+    private fun moveInto(files: List<File>, workDir: File, folder: String): List<File> {
+        val dir = File(workDir, folder).apply { mkdirs() }
+        return files.map { file ->
+            var target = File(dir, file.name)
+            var n = 2
+            while (target.exists()) {
+                target = File(dir, "${file.nameWithoutExtension}-$n" + file.extension.takeIf { it.isNotEmpty() }?.let { ".$it" }.orEmpty())
+                n++
+            }
+            if (!file.renameTo(target)) {
+                file.copyTo(target)
+                file.delete()
+            }
+            target
+        }
     }
 
     private fun archiveName(type: EngineType) = when (type) {

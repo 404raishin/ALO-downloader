@@ -89,6 +89,8 @@ object PickerRules {
             downloadPlaylist = true,
             playlistItems = PlaylistItems.compress(picked),
             itemsEngine = listing.engine,
+            // For engine listings a folder is only used when one was chosen (null: none).
+            pageFolder = pageFolder?.takeIf { it.isNotEmpty() },
         )
     }
 

@@ -160,4 +160,14 @@ class PageMediaTest {
         assertEquals("", DownloadOptionsCodec.decode(DownloadOptionsCodec.encode(none)).pageFolder)
         assertNull(DownloadOptionsCodec.decode(DownloadOptionsCodec.encode(DownloadOptions())).pageFolder)
     }
+
+    @Test
+    fun `engine listings keep a chosen folder and nothing otherwise`() {
+        val listing = MediaListing(EngineType.GALLERY_DL, listOf(MediaItem(1, MediaKind.IMAGE), MediaItem(2, MediaKind.IMAGE)))
+        val withFolder = PickerRules.applySelection(DownloadOptions(), listing, setOf(1, 2), "example.com/Pics 2026-12-19 1418")!!
+        assertEquals("example.com/Pics 2026-12-19 1418", withFolder.pageFolder)
+        assertEquals("1-2", withFolder.playlistItems)
+        assertNull(PickerRules.applySelection(DownloadOptions(), listing, setOf(1), "")!!.pageFolder)
+        assertNull(PickerRules.applySelection(DownloadOptions(), listing, setOf(1), null)!!.pageFolder)
+    }
 }
