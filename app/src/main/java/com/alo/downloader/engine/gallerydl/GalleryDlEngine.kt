@@ -6,6 +6,7 @@ import com.alo.downloader.core.engine.EngineProgress
 import com.alo.downloader.core.engine.EngineResult
 import com.alo.downloader.core.engine.ErrorClassifier
 import com.alo.downloader.core.engine.GalleryDlArgs
+import com.alo.downloader.core.engine.GalleryDlGeneric
 import com.alo.downloader.core.engine.GalleryDlOutput
 import com.alo.downloader.core.engine.OutputScanner
 import com.alo.downloader.core.engine.ProgressListener
@@ -13,6 +14,7 @@ import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.engine.ytdlp.OutputTail
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -36,13 +38,39 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
 
     override suspend fun isAvailable(): Boolean = runtime.bridge() != null
 
-    override suspend fun download(job: EngineJob, listener: ProgressListener): EngineResult = coroutineScope {
+    override suspend fun download(job: EngineJob, listener: ProgressListener): EngineResult {
+        val first = runOnce(job, job.url, emptyList(), listener)
+        val failure = first as? EngineResult.Failure ?: return first
+        if (!GalleryDlGeneric.shouldTry(job.url, job.platform, failure.error.reason)) return first
+        // No gallery-dl extractor for this website: read the page with gallery-dl's generic
+        // extractor, which takes the pictures and media files the page's HTML references.
+        Log.i(TAG, "${job.taskId}: unsupported website, trying gallery-dl's generic extractor")
+        listener.onProgress(EngineProgress(line = GENERIC_LINE))
+        val generic = runOnce(job, GalleryDlGeneric.url(job.url), GalleryDlGeneric.extraArgs(job.options), listener)
+        return when (generic) {
+            is EngineResult.Success -> generic
+            // Keep "unsupported" when the page held nothing either: the next layer (the browser
+            // scan) is offered for that. The generic run's output goes into the log.
+            is EngineResult.Failure -> if (generic.error.reason == FailureReason.CANCELED) {
+                generic
+            } else {
+                EngineResult.Failure(
+                    failure.error.copy(
+                        reason = if (generic.error.reason == FailureReason.NO_MEDIA) FailureReason.NO_MEDIA else failure.error.reason,
+                        log = (failure.error.log + "\n" + GENERIC_LINE + "\n" + generic.error.log).trim(),
+                    ),
+                )
+            }
+        }
+    }
+
+    private suspend fun runOnce(job: EngineJob, url: String, extraArgs: List<String>, listener: ProgressListener): EngineResult = coroutineScope {
         val bridge = runtime.bridge() ?: return@coroutineScope EngineResult.Failure(
             DownloadError(FailureReason.ENGINE_UNAVAILABLE, runtime.initError ?: "gallery-dl is not available", type),
         )
         job.workDir.mkdirs()
         canceled.remove(job.taskId)
-        val args = GalleryDlArgs.build(job.url, job.options, job.workDir, job.cookieFile, job.archiveFile)
+        val args = GalleryDlArgs.build(url, job.options, job.workDir, job.cookieFile, job.archiveFile, extraArgs)
         val log = OutputTail()
         val done = AtomicInteger(0)
         val skipped = AtomicInteger(0)
@@ -113,4 +141,11 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
     }
 
     private fun titleFor(count: Int, first: String): String = if (count == 1) first else "$first (+${count - 1})"
+
+    companion object {
+        private const val TAG = "GalleryDlEngine"
+
+        /** Progress line (and log line) for the generic-extractor attempt. */
+        const val GENERIC_LINE = "[ALO] gallery-dl has no extractor for this site, reading the page with its generic extractor"
+    }
 }

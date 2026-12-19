@@ -16,6 +16,8 @@ import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.picker.PickerRules
+import com.alo.downloader.core.router.EngineRouter
+import com.alo.downloader.core.router.EngineSwitches
 import com.alo.downloader.core.queue.QueueEntry
 import com.alo.downloader.core.queue.QueuePlanner
 import com.alo.downloader.data.db.DownloadTaskEntity
@@ -170,7 +172,28 @@ class DownloadExecutor @Inject constructor(
         val workDir = storage.workDir(id).apply { mkdirs() }
         // Items picked in the media picker only make sense to the engine that listed them.
         val (forced, fallback) = PickerRules.engineRouting(options, EngineType.fromId(task.forcedEngine), settings.engineFallback)
-        val plan = engines.plan(task.url, platform, forced, fallback)
+        val switches = settings.engineSwitches
+        val plan = engines.plan(task.url, platform, forced, fallback, switches.routable)
+        if (plan.isEmpty()) {
+            // Every download method this link could use is switched off: say so instead of
+            // failing with a vague "no engine".
+            val wanted = EngineRouter.route(task.url, platform, forced, EngineType.entries.toSet(), fallback)
+            val message = if (switches.allOff) EngineSwitches.ALL_OFF_MESSAGE else {
+                EngineSwitches.OFF_MESSAGE + " (" + switches.turnedOff(wanted).joinToString(", ") { it.displayName } + ")"
+            }
+            Log.w(TAG, "$id: $message")
+            val failed = task.copy(
+                status = DownloadStatus.FAILED,
+                errorReason = FailureReason.METHODS_OFF,
+                errorMessage = message,
+                errorLog = null,
+                attempts = null,
+                finishedAt = System.currentTimeMillis(),
+            )
+            taskDao.update(failed)
+            notifier.showFailed(failed, FailureReason.METHODS_OFF, message)
+            return@coroutineScope
+        }
 
         var current = task.copy(
             status = DownloadStatus.PREPARING,
@@ -330,6 +353,8 @@ class DownloadExecutor @Inject constructor(
 
     private fun archiveName(type: EngineType) = when (type) {
         EngineType.GALLERY_DL -> "gallery-dl.sqlite3"
+        // Picked page files never use an archive (the user chose them); kept for completeness.
+        EngineType.BROWSER -> "browser.txt"
         else -> "${type.id}.txt"
     }
 
