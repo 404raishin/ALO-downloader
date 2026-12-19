@@ -406,4 +406,8 @@
     <string name="pref_use_page_scan">Use page scan</string>
     <string name="pref_use_page_scan_summary">Last resort for unsupported sites: opens the page in ALO\'s browser so you can pick its pictures and videos. May be lower quality.</string>
     <string name="pref_methods_all_off">All download methods are off. Nothing can be downloaded until you turn one back on.</string>
+    <string name="picker_folder_label">Save in folder</string>
+    <string name="picker_folder_hint">Inside the download folder. Edit it to use your own name, or clear it to save without a folder.</string>
+    <string name="pref_page_scan_folders">Folders for page-scan grabs</string>
+    <string name="pref_page_scan_folders_summary">Save each page-scan grab in site / page title + date. You can rename it before downloading.</string>
 </resources>

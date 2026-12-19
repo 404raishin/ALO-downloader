@@ -396,4 +396,8 @@
     <string name="pref_use_page_scan">使用网页扫描</string>
     <string name="pref_use_page_scan_summary">不支持的网站的最后手段：用 ALO 的浏览器打开网页，让你挑选其中的图片和视频。画质可能较低。</string>
     <string name="pref_methods_all_off">所有下载方式都已关闭。重新开启其中一个之前无法下载。</string>
+    <string name="picker_folder_label">保存到文件夹</string>
+    <string name="picker_folder_hint">位于下载文件夹内。可以改成你自己的名字，清空则不建文件夹。</string>
+    <string name="pref_page_scan_folders">网页扫描抓取的文件夹</string>
+    <string name="pref_page_scan_folders_summary">每次网页扫描抓取都保存到「网站 / 页面标题 + 日期」文件夹，下载前可以改名。</string>
 </resources>

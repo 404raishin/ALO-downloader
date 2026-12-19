@@ -119,4 +119,45 @@ class PageMediaTest {
         assertFalse(PickerRules.shouldShow(Platform.GENERIC, one.copy(engine = EngineType.GALLERY_DL)))
         assertFalse(PickerRules.shouldShow(Platform.GENERIC, one.copy(items = emptyList())))
     }
+
+    @Test
+    fun `each grab gets a domain folder and a title and date folder`() {
+        val utc = java.time.ZoneId.of("UTC")
+        val at = java.time.Instant.parse("2026-12-19T12:45:00Z").toEpochMilli()
+        assertEquals("example.com/Summer photos 2026-12-19 1245", PageMedia.batchFolder("https://www.example.com/a/b", "Summer photos", at, utc))
+        assertEquals("example.com/A_B C 2026-12-19 1245".replace("_", " "), PageMedia.batchFolder("https://example.com/", "A/B: C", at, utc))
+        assertEquals("example.com/2026-12-19 1245", PageMedia.batchFolder("https://example.com/", null, at, utc))
+        assertEquals("example.com/2026-12-19 1245", PageMedia.batchFolder("https://example.com/", "  ?? ", at, utc))
+        assertEquals("example.com/2026-12-19 1245", PageMedia.batchFolder("https://example.com/", "https://example.com/page", at, utc))
+        val long = PageMedia.batchFolder("https://example.com/", "x".repeat(200), at, utc)
+        assertEquals("example.com/" + "x".repeat(PageMedia.MAX_TITLE_CHARS) + " 2026-12-19 1245", long)
+        assertEquals("website/2026-12-19 1245", PageMedia.batchFolder("not a url", null, at, utc))
+    }
+
+    @Test
+    fun `page title is kept with the picked items`() {
+        val listing = PageMedia.listing(PageMedia.parseScript(page, """{"title":"My page","items":[{"u":"a.jpg","s":"img"}]}"""))
+        val options = PickerRules.applySelection(DownloadOptions(), listing, setOf(1))!!
+        assertEquals("My page", options.pageTitle)
+        assertEquals("My page", DownloadOptionsCodec.decode(DownloadOptionsCodec.encode(options)).pageTitle)
+    }
+
+    @Test
+    fun `typed folder names are made safe and the choice is kept`() {
+        assertEquals("My pics/Trip", PageMedia.cleanFolder("  My pics / Trip "))
+        assertEquals("a/b", PageMedia.cleanFolder("../a/./b/.."))
+        assertEquals("x y", PageMedia.cleanFolder("x:y"))
+        assertNull(PageMedia.cleanFolder("  /  "))
+        assertNull(PageMedia.cleanFolder(null))
+        val at = java.time.Instant.parse("2026-12-19T12:45:00Z").toEpochMilli()
+        assertNull(PageMedia.folderFor(page, "T", "", at))
+        assertEquals("Mine", PageMedia.folderFor(page, "T", "Mine", at))
+        assertTrue(PageMedia.folderFor(page, "Trip", null, at)!!.startsWith("example.com/Trip 2026-12-1"))
+        val listing = PageMedia.listing(PageMedia.parseScript(page, """{"items":[{"u":"a.jpg","s":"img"}]}"""))
+        val options = PickerRules.applySelection(DownloadOptions(), listing, setOf(1), "Mine/Trip")!!
+        assertEquals("Mine/Trip", DownloadOptionsCodec.decode(DownloadOptionsCodec.encode(options)).pageFolder)
+        val none = PickerRules.applySelection(DownloadOptions(), listing, setOf(1), "")!!
+        assertEquals("", DownloadOptionsCodec.decode(DownloadOptionsCodec.encode(none)).pageFolder)
+        assertNull(DownloadOptionsCodec.decode(DownloadOptionsCodec.encode(DownloadOptions())).pageFolder)
+    }
 }

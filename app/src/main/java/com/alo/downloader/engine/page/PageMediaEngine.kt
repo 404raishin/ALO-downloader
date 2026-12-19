@@ -61,6 +61,11 @@ class PageMediaEngine @Inject constructor(
         }
         canceled.remove(job.taskId)
         job.workDir.mkdirs()
+        // A batch from a page goes into its own folder (the one chosen in the picker, or
+        // <domain>/<title date>), which the save step keeps below the download folder (see
+        // OutputStorage.publish). With page-scan folders off, the files stay at the top.
+        val folder = PageMedia.folderFor(job.url, job.options.pageTitle, job.options.pageFolder, System.currentTimeMillis())
+        val batchDir = folder?.let { File(job.workDir, it) } ?: job.workDir
         val files = mutableListOf<File>()
         val errors = mutableListOf<DownloadError>()
         for ((i, ref) in refs.withIndex()) {
@@ -85,7 +90,7 @@ class PageMediaEngine @Inject constructor(
                 EngineResult.Failure(DownloadError(FailureReason.UNKNOWN, e.message ?: e.toString(), type))
             }
             when (result) {
-                is EngineResult.Success -> result.files.forEach { files += moveOut(it, job.workDir) }
+                is EngineResult.Success -> result.files.forEach { files += moveOut(it, batchDir) }
                 is EngineResult.Failure -> {
                     if (result.error.reason == FailureReason.CANCELED || job.taskId in canceled) return canceledResult()
                     Log.w(TAG, "${job.taskId}: item ${i + 1} of ${refs.size} failed: ${result.error.reason}")
@@ -220,11 +225,12 @@ class PageMediaEngine @Inject constructor(
     private fun canceledResult() = EngineResult.Failure(DownloadError(FailureReason.CANCELED, "Canceled", type))
 
     /** Moves a finished file out of its item folder into the task folder, under a free name. */
-    private fun moveOut(file: File, workDir: File): File {
-        var target = File(workDir, file.name)
+    private fun moveOut(file: File, dir: File): File {
+        dir.mkdirs()
+        var target = File(dir, file.name)
         var n = 2
         while (target.exists()) {
-            target = File(workDir, "${file.nameWithoutExtension}-$n" + file.extension.takeIf { it.isNotEmpty() }?.let { ".$it" }.orEmpty())
+            target = File(dir, "${file.nameWithoutExtension}-$n" + file.extension.takeIf { it.isNotEmpty() }?.let { ".$it" }.orEmpty())
             n++
         }
         if (!file.renameTo(target)) {

@@ -62,7 +62,13 @@ object PickerRules {
      * Options that download only [selected] items of [listing]. Null when nothing is selected.
      * The selection is bound to the listing's engine (see [DownloadOptions.itemsEngine]).
      */
-    fun applySelection(options: DownloadOptions, listing: MediaListing, selected: Collection<Int>): DownloadOptions? {
+    fun applySelection(
+        options: DownloadOptions,
+        listing: MediaListing,
+        selected: Collection<Int>,
+        /** For page-scan listings: the folder chosen in the picker ("" for none, null for automatic). */
+        pageFolder: String? = null,
+    ): DownloadOptions? {
         val known = listing.items.map { it.index }.toSet()
         val picked = selected.filter { it in known }
         if (picked.isEmpty()) return null
@@ -74,6 +80,8 @@ object PickerRules {
                 playlistItems = null,
                 itemsEngine = EngineType.BROWSER,
                 pageMedia = PageMedia.refs(listing, picked),
+                pageTitle = listing.title,
+                pageFolder = pageFolder,
                 useArchive = false,
             )
         }

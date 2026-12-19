@@ -42,6 +42,8 @@ object DownloadOptionsCodec {
         put("downloadPlaylist", o.downloadPlaylist)
         o.playlistItems?.let { put("playlistItems", it) }
         o.itemsEngine?.let { put("itemsEngine", it.id) }
+        o.pageTitle?.let { put("pageTitle", it) }
+        o.pageFolder?.let { put("pageFolder", it) }
         if (o.pageMedia.isNotEmpty()) {
             put(
                 "pageMedia",
@@ -97,6 +99,8 @@ object DownloadOptionsCodec {
             playlistItems = obj.str("playlistItems"),
             itemsEngine = EngineType.fromId(obj.str("itemsEngine")),
             pageMedia = pageMedia(obj),
+            pageTitle = obj.str("pageTitle"),
+            pageFolder = runCatching { obj["pageFolder"]?.jsonPrimitive?.takeIf { it.isString }?.content }.getOrNull(),
             sponsorBlock = obj.enum("sponsorBlock", d.sponsorBlock),
             sponsorBlockCategories = obj.str("sponsorBlockCategories") ?: d.sponsorBlockCategories,
             useArchive = obj.bool("useArchive") ?: d.useArchive,

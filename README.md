@@ -55,7 +55,8 @@ extended to many platforms. All code, the name and the logo are original.
   background browser (with your ALO logins), collects every picture and video it shows or loads
   and lets you tick the ones to download. Page-scan results may be lower quality than the
   originals. It runs automatically in the item picker, or from "Find media in page" on a failed
-  task card.
+  task card. Each grab is saved in `<download folder>/<domain>/<page title + date>/`; the picker lets you
+  rename that folder, and Settings > Download > "Folders for page-scan grabs" turns it off.
 - Settings > Engines > Download methods: switch yt-dlp, gallery-dl and the page scan on or off;
   a method that is off is skipped (all on by default)
 - One unified queue for every engine (Room database + foreground WorkManager worker)

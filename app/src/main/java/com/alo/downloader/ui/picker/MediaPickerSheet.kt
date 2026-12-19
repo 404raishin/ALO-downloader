@@ -38,6 +38,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -133,6 +135,18 @@ private fun PickerSheet(state: MediaPickerFlow.State.Picking, flow: MediaPickerF
                     stringResource(R.string.picker_browser_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+            state.folderName?.let { folder ->
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = folder,
+                    onValueChange = flow::setFolderName,
+                    label = { Text(stringResource(R.string.picker_folder_label)) },
+                    supportingText = { Text(stringResource(R.string.picker_folder_hint)) },
+                    leadingIcon = { Icon(Icons.Outlined.Folder, null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             if (state.scanFoundNothing) {
