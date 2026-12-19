@@ -34,7 +34,7 @@ class PlayCaptureStep @Inject constructor(
 ) {
     suspend fun applies(job: EngineJob): Boolean {
         val o = job.options
-        return PlayCapture.eligible(job.platform, o.audioOnly, o.formatId, o.playlistItems != null || o.itemsEngine != null) &&
+        return PlayCapture.eligible(job.platform, o.audioOnly, o.formatId, o.playlistItems != null || o.itemsEngine != null, job.url) &&
             runCatching { settings.current().playToFindQualities }.getOrDefault(false)
     }
 

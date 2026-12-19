@@ -5,6 +5,12 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Fix: "Play to find higher qualities" crashed the app on the test emulator
+
+- What: the hidden browser now pauses the page's media, swaps in a blank page and destroys itself 1.5 s later instead of at once, ignores late script answers once it has finished, and handles its page renderer dying (it stops and the download goes on as before, instead of Android closing the whole app), and links straight to a media file (`.mp4`, `.webm`, `.m3u8`, images and the like) skip the hidden browser, since there is no player page to play. The CI logcat dump now also keeps app crashes (`AndroidRuntime`, native `DEBUG`/`libc` tombstones, `ActivityManager` process deaths, WebView errors) and the hidden browser's own log lines.
+- Why: after PR #18 the emulator test that downloads a direct `.mp4` link crashed the app about 10 s in. The likely cause is the WebView renderer failing while it played the bare video file; an unhandled renderer exit takes the app down with it. With that fixed, the next run passed the hidden-browser test but the app crashed a few seconds later in the next test, so the WebView is now torn down gently too.
+- Files: `app/src/main/java/com/alo/downloader/engine/ytdlp/ManifestSniffer.kt` (`onRenderProcessGone`), `core/src/main/kotlin/com/alo/downloader/core/engine/PlayCapture.kt` (`isDirectMedia`, used by `eligible`), `app/src/main/java/com/alo/downloader/engine/ytdlp/PlayCaptureStep.kt`, `core/src/test/kotlin/com/alo/downloader/core/engine/PlayCaptureTest.kt`, `.github/workflows/build.yml`.
+
 ### Downloads: play general websites to find higher qualities
 
 - What: before a general website downloads, ALO now plays its video in a hidden browser (muted, never shown) and records the HLS (`.m3u8`) or DASH (`.mpd`) quality lists the player requests. yt-dlp reads each list (up to 3), and when one offers a higher resolution than the page itself, ALO downloads that list instead (best video plus best audio, merged by ffmpeg as before), named after the page. If that download fails, the page itself is downloaded as before. A line like "[ALO] Qualities found. Page: 480p. After playing in the browser: 360p, 720p, 2160p. Downloading the best from the browser: 2160p." shows on the task card, is put at the top of the error log (so Copy includes it), and the last 10 are listed in Settings > Diagnostics under "Recent quality checks". The line holds no web addresses. New setting: Download > "Play to find higher qualities" (on by default).

@@ -1,9 +1,11 @@
 package com.alo.downloader.engine.ytdlp
 
 import android.annotation.SuppressLint
+import android.annotation.TargetApi
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -54,6 +56,8 @@ class ManifestSniffer @Inject constructor(
         val allowedHosts = mutableSetOf<String>().apply { Uri.parse(pageUrl).host?.let(::add) }
         val webView = WebView(context)
         var title: String? = null
+        var rendererGone = false
+        var finished = false
         try {
             LoginWebView.configure(webView)
             with(webView.settings) {
@@ -70,6 +74,15 @@ class ManifestSniffer @Inject constructor(
                         seen += url
                     }
                     return null
+                }
+
+                // The page's renderer crashed or was killed (memory, a media decoder). Without
+                // this, Android ends the whole app along with it.
+                @TargetApi(26)
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    Log.w(TAG, "page renderer gone (crash=${detail.didCrash()}), stopping")
+                    rendererGone = true
+                    return true
                 }
 
                 // Stay on the page: ad scripts and click handlers like to navigate elsewhere.
@@ -92,8 +105,9 @@ class ManifestSniffer @Inject constructor(
             var firstSeenAt = 0L
             var iframeTried = false
             withTimeoutOrNull(timeoutMs) {
-                while (true) {
+                while (!rendererGone) {
                     delay(TICK_MS)
+                    if (rendererGone) break
                     webView.evaluateJavascript(PLAY_JS, null)
                     val now = System.currentTimeMillis()
                     if (seen.isNotEmpty()) {
@@ -104,6 +118,7 @@ class ManifestSniffer @Inject constructor(
                         // above cannot reach; open the biggest one as the page itself.
                         iframeTried = true
                         webView.evaluateJavascript(BIGGEST_IFRAME_JS) { raw ->
+                            if (finished) return@evaluateJavascript
                             val src = runCatching { JSONArray("[$raw]").optString(0) }.getOrNull()
                                 ?.takeIf { it.startsWith("http") }
                             if (src != null) {
@@ -115,13 +130,29 @@ class ManifestSniffer @Inject constructor(
                     }
                 }
             }
-            title = webView.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
+            if (!rendererGone) title = webView.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
         } finally {
-            webView.stopLoading()
-            webView.loadUrl("about:blank")
-            webView.destroy()
+            finished = true
+            tearDown(webView, rendererGone)
         }
         SniffResult(seen.toList(), title).also { Log.i(TAG, "done: ${it.manifests.size} manifest(s)") }
+    }
+
+    /**
+     * Stops the page's media and destroys the WebView a moment later, once about:blank has
+     * replaced the page. Destroying it while a player is still decoding can crash the app.
+     */
+    private fun tearDown(webView: WebView, rendererGone: Boolean) {
+        if (rendererGone) {
+            webView.destroy()
+            return
+        }
+        runCatching {
+            webView.evaluateJavascript(STOP_JS, null)
+            webView.stopLoading()
+            webView.loadUrl("about:blank")
+        }
+        webView.postDelayed({ runCatching { webView.destroy() } }, DESTROY_DELAY_MS)
     }
 
     private fun sameSite(a: String, b: String): Boolean {
@@ -133,6 +164,11 @@ class ManifestSniffer @Inject constructor(
         private const val TAG = "ManifestSniffer"
         private const val TICK_MS = 1_500L
         private const val IFRAME_AFTER_MS = 9_000L
+        private const val DESTROY_DELAY_MS = 1_500L
+
+        /** Pauses every video/audio element and drops its source. */
+        private const val STOP_JS =
+            "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();m.removeAttribute('src');m.load();}catch(e){}});"
 
         /**
          * Mutes and plays every video/audio element (also in same-origin frames) and presses the
