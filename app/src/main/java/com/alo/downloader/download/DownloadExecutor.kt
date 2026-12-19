@@ -361,16 +361,25 @@ class DownloadExecutor @Inject constructor(
         notifier.showCompleted(done, stored.firstOrNull()?.uri, stored.firstOrNull()?.mimeType, stored.size)
     }
 
-    /** Moves [files] (inside [workDir]) into [folder] below it, keeping their own sub folders. */
-    private fun moveInto(files: List<File>, workDir: File, folder: String): List<File> = files.map { file ->
-        val target = File(File(workDir, folder), file.relativeTo(workDir).path)
-        target.parentFile?.mkdirs()
-        if (target.exists() || !file.renameTo(target)) {
-            if (target.exists()) return@map file
-            file.copyTo(target)
-            file.delete()
+    /**
+     * Moves [files] (inside [workDir]) straight into [folder] below it. The chosen folder already
+     * names the page, so the engine's own sub folders (yt-dlp's playlist folder) are dropped.
+     */
+    private fun moveInto(files: List<File>, workDir: File, folder: String): List<File> {
+        val dir = File(workDir, folder).apply { mkdirs() }
+        return files.map { file ->
+            var target = File(dir, file.name)
+            var n = 2
+            while (target.exists()) {
+                target = File(dir, "${file.nameWithoutExtension}-$n" + file.extension.takeIf { it.isNotEmpty() }?.let { ".$it" }.orEmpty())
+                n++
+            }
+            if (!file.renameTo(target)) {
+                file.copyTo(target)
+                file.delete()
+            }
+            target
         }
-        target
     }
 
     private fun archiveName(type: EngineType) = when (type) {
