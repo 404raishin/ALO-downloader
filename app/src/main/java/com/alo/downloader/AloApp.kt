@@ -13,6 +13,8 @@ import com.alo.downloader.update.EngineUpdateWorker
 import com.alo.downloader.download.DownloadNotifier
 import com.alo.downloader.engine.ytdlp.YtDlpRuntime
 import com.alo.downloader.telegram.TelegramRepository
+import com.alo.downloader.engine.browser.BrowserProcess
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,11 +25,13 @@ import javax.inject.Inject
 @HiltAndroidApp
 class AloApp : Application(), Configuration.Provider, SingletonImageLoader.Factory {
     @Inject lateinit var workerFactory: HiltWorkerFactory
-    @Inject lateinit var notifier: DownloadNotifier
-    @Inject lateinit var downloadManager: DownloadManager
-    @Inject lateinit var ytDlpRuntime: YtDlpRuntime
-    @Inject lateinit var settingsRepository: SettingsRepository
-    @Inject lateinit var telegramRepository: TelegramRepository
+
+    // Lazy, so the background browser process (which skips start-up below) builds none of them.
+    @Inject lateinit var notifier: Lazy<DownloadNotifier>
+    @Inject lateinit var downloadManager: Lazy<DownloadManager>
+    @Inject lateinit var ytDlpRuntime: Lazy<YtDlpRuntime>
+    @Inject lateinit var settingsRepository: Lazy<SettingsRepository>
+    @Inject lateinit var telegramRepository: Lazy<TelegramRepository>
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -35,16 +39,23 @@ class AloApp : Application(), Configuration.Provider, SingletonImageLoader.Facto
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
+        if (BrowserProcess.isCurrent()) {
+            // The background browser's own process: give WebView its own data folder before
+            // anything uses it, and start nothing else (no downloads, engines or Telegram).
+            BrowserProcess.prepare()
+            super.onCreate()
+            return
+        }
         super.onCreate()
-        notifier.createChannels()
+        notifier.get().createChannels()
         appScope.launch {
             // Unpack the engine runtime early so the first download starts faster.
-            ytDlpRuntime.ensureReady()
+            ytDlpRuntime.get().ensureReady()
         }
-        appScope.launch { downloadManager.recoverOnStart() }
-        telegramRepository.warmUp()
+        appScope.launch { downloadManager.get().recoverOnStart() }
+        telegramRepository.get().warmUp()
         appScope.launch {
-            EngineUpdateWorker.schedule(this@AloApp, settingsRepository.current().autoUpdateEngines)
+            EngineUpdateWorker.schedule(this@AloApp, settingsRepository.get().current().autoUpdateEngines)
         }
     }
 

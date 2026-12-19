@@ -11,35 +11,41 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.alo.downloader.core.engine.PlayCapture
-import com.alo.downloader.core.picker.PageMedia
-import com.alo.downloader.core.picker.PageScan
 import com.alo.downloader.ui.accounts.LoginWebView
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
-import javax.inject.Inject
-import javax.inject.Singleton
+
+/** The raw result of a page scan: the page script's JSON and the media requests the page made. */
+data class PageScanRaw(val script: String?, val network: List<String>)
 
 /**
- * [PageMediaScanner] on an in-process, never-attached WebView. It shares the app's cookie store,
- * so pages see the logins made in Settings > Accounts.
+ * The WebView work of a page scan, on a never-attached WebView. On Android 9 and newer it runs in
+ * ALO's separate background browser process (see `BackgroundBrowserService`, which loads the
+ * user's login cookies first); [BrowserPageMediaScanner] decides where it runs.
  *
  * While the page runs, the scanner scrolls it (lazy galleries load as they come into view), starts
  * its videos muted (players request their HLS/DASH lists on play) and records media requests.
  * Every tick it reads the page's elements; it stops once the page has loaded and the number of
  * finds has not changed for a few ticks.
  */
-@Singleton
-class WebViewPageMediaScanner @Inject constructor(
-    @ApplicationContext private val context: Context,
-) : PageMediaScanner {
+class PageScanWork(private val context: Context) {
 
+    /**
+     * Scans [pageUrl] (or [html] shown as that page) for about [timeoutMs]. [onProgress] gets
+     * what was found so far whenever it changes, so a caller in another process keeps it even if
+     * this process dies.
+     */
     @SuppressLint("SetJavaScriptEnabled")
-    override suspend fun scan(pageUrl: String, html: String?, timeoutMs: Long): PageScan = withContext(Dispatchers.Main) {
+    suspend fun run(
+        pageUrl: String,
+        html: String?,
+        timeoutMs: Long,
+        onProgress: (PageScanRaw) -> Unit = {},
+    ): PageScanRaw = withContext(Dispatchers.Main) {
         val network = Collections.synchronizedList(mutableListOf<String>())
         val allowedHosts = mutableSetOf<String>().apply { Uri.parse(pageUrl).host?.let(::add) }
         val webView = WebView(context)
@@ -101,6 +107,7 @@ class WebViewPageMediaScanner @Inject constructor(
                     val raw = evaluate(webView, COLLECT_JS)
                     if (raw != null && raw != "null") lastRaw = raw
                     val count = lastRaw?.length?.plus(network.size) ?: 0
+                    if (count != lastCount) onProgress(PageScanRaw(lastRaw, network.toList()))
                     stableTicks = if (count == lastCount) stableTicks + 1 else 0
                     lastCount = count
                     val elapsed = System.currentTimeMillis() - start
@@ -112,8 +119,8 @@ class WebViewPageMediaScanner @Inject constructor(
         } finally {
             tearDown(webView, rendererGone)
         }
-        PageMedia.parseScript(pageUrl, lastRaw, network.toList()).also {
-            Log.i(TAG, "done: ${it.finds.size} find(s), ${network.size} media request(s)")
+        PageScanRaw(lastRaw, network.toList()).also {
+            Log.i(TAG, "done: ${it.script?.length ?: 0} chars of finds, ${it.network.size} media request(s)")
         }
     }
 
