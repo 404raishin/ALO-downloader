@@ -90,8 +90,8 @@ class MediaLister @Inject constructor(
     }
 
     /**
-     * The folder to suggest for a page-scan batch of [url] in the picker (`<domain>/<title date>`),
-     * or null when the user turned page-scan folders off.
+     * The folder to suggest in the picker for items of [url] (`<domain>/<title date>`), or null
+     * when the user turned picker folders off.
      */
     suspend fun suggestedFolder(url: String, listing: MediaListing): String? =
         if (settingsRepository.current().pageScanFolders) PageMedia.batchFolder(url, listing.title, System.currentTimeMillis()) else null
