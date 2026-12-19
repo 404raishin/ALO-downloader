@@ -229,6 +229,7 @@ jobs:
             ./gradlew -Palo.abis=x86_64 :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=${{ inputs.live_tests }} -Pandroid.testInstrumentationRunnerArguments.liveSites=true || echo "LIVE SITE TESTS FAILED"
             adb logcat -d -s ALO-LIVE:I YtDlpEngine:I GalleryDlEngine:I DownloadExecutor:I WebLogin:I > live-logcat.txt || true
             adb pull /sdcard/Download/ALO-shots live-shots || true
+            for f in live-shots/*.png live-shots/*/*.png; do [ -f "$f" ] && { echo "SHOT-BEGIN $f"; base64 -w 4000 "$f"; echo "SHOT-END"; }; done || true
             grep -h '#####' live-logcat.txt || true
             cat live-logcat.txt
 
