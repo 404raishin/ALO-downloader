@@ -128,6 +128,12 @@ class DownloadManager @Inject constructor(
     suspend fun retry(id: String) {
         val task = taskDao.get(id) ?: return
         if (!task.status.canRetry && task.status != DownloadStatus.COMPLETED) return
+        // "Download again" on a finished task means download it again, even if the archive
+        // remembers it: skip the archive check for this task from now on.
+        if (task.status == DownloadStatus.COMPLETED) {
+            val options = DownloadOptionsCodec.decode(task.optionsJson)
+            if (options.useArchive) taskDao.setOptions(id, DownloadOptionsCodec.encode(options.copy(useArchive = false)))
+        }
         taskDao.requeue(id)
         notifier.cancel(id)
         kick()

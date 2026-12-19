@@ -69,6 +69,9 @@ interface TaskDao {
     )
     suspend fun requeue(id: String)
 
+    @Query("UPDATE tasks SET optionsJson = :optionsJson WHERE id = :id")
+    suspend fun setOptions(id: String, optionsJson: String)
+
     /** Tasks left RUNNING by a killed process go back to the queue on next start. */
     @Query("UPDATE tasks SET status = 'QUEUED' WHERE status IN ('PREPARING','RUNNING')")
     suspend fun resetInterrupted(): Int
