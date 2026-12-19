@@ -306,7 +306,9 @@ class DownloadExecutor @Inject constructor(
         attempts: List<String>,
     ) {
         val stored = try {
-            storage.publish(result.files, platform, settings.perPlatformFolders, settings.customTreeUri, workDir)
+            // Page-scan batches bring their own <domain>/<title date> folders; no "Other" folder around them.
+            val perPlatform = settings.perPlatformFolders && task.engine != EngineType.BROWSER.id
+            storage.publish(result.files, platform, perPlatform, settings.customTreeUri, workDir)
         } catch (e: Exception) {
             Log.e(TAG, "publish failed", e)
             val failed = task.copy(

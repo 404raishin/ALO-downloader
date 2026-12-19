@@ -5,6 +5,13 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Downloads: page-scan grabs saved in their own folders
+
+- What: files picked from a page scan (the browser fallback for unsupported websites) are now saved in `<download folder>/<domain>/<page title + date>/`, for example `Download/ALO/example.com/Summer photos 2026-12-19 1245/`. Everything from one site stays together and each grab gets its own folder. A long page title is cut to 60 characters, reserved characters become spaces, and a missing or unusable title leaves the date alone. These batches skip the per-platform "Other" folder. Other downloads (yt-dlp, gallery-dl, Instagram, single videos) are saved as before. The download folder is still chosen in Settings > Download > Storage location (any folder, through Android's folder picker, kept across restarts).
+- Why: Ryan wants to choose where downloads go, and a page scan of many pictures would be messy dumped in one folder. On a call he agreed to this layout: outer folder = domain, inner folder per grab = page title + date.
+- How: the picker stores the page's title with the picked items (`DownloadOptions.pageTitle`). `PageMediaEngine` moves the finished files into `<domain>/<title date>` inside the task folder, and `OutputStorage.publish` already keeps sub folders below the download folder. `DownloadExecutor` turns the per-platform folder off for tasks run by the page scan. `PageMedia.batchFolder` (core) builds the names.
+- Files: `core/src/main/kotlin/com/alo/downloader/core/picker/{PageMedia,PickerRules}.kt`, `core/src/main/kotlin/com/alo/downloader/core/model/{DownloadOptions,DownloadOptionsCodec}.kt`, `core/src/test/kotlin/com/alo/downloader/core/picker/PageMediaTest.kt`, `app/src/main/java/com/alo/downloader/engine/page/PageMediaEngine.kt`, `app/src/main/java/com/alo/downloader/download/DownloadExecutor.kt`, `app/src/androidTest/java/com/alo/downloader/PageScanInstrumentedTest.kt`, `README.md`.
+
 ### Downloads: last-resort page scan for unsupported websites, and on/off switches for each download method
 
 - What:

@@ -61,7 +61,13 @@ class PageScanInstrumentedTest {
             assertTrue("download failed: $result", result is EngineResult.Success)
             val files = (result as EngineResult.Success).files
             assertEquals(files.toString(), setOf("mp4", "png"), files.map { it.extension }.toSet())
-            assertTrue(files.all { it.parentFile == job.workDir && it.length() > 0 })
+            assertTrue(files.all { it.length() > 0 })
+            // One folder per grab: <domain>/<page title + date>, kept below the download folder.
+            val batch = files.first().parentFile!!
+            assertTrue(files.all { it.parentFile == batch })
+            assertEquals("raw.githubusercontent.com", batch.parentFile!!.name)
+            assertEquals(job.workDir, batch.parentFile!!.parentFile)
+            assertTrue(batch.name, batch.name.startsWith("ALO page scan test 20"))
         } finally {
             job.workDir.deleteRecursively()
         }

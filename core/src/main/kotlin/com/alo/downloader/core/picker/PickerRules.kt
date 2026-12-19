@@ -74,6 +74,7 @@ object PickerRules {
                 playlistItems = null,
                 itemsEngine = EngineType.BROWSER,
                 pageMedia = PageMedia.refs(listing, picked),
+                pageTitle = listing.title,
                 useArchive = false,
             )
         }

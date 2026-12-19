@@ -46,6 +46,8 @@ data class DownloadOptions(
      * fallback for unsupported websites). Only used with [itemsEngine] = [EngineType.BROWSER].
      */
     val pageMedia: List<com.alo.downloader.core.picker.PageMediaRef> = emptyList(),
+    /** Title of the page [pageMedia] came from; names the batch's folder (see `PageMedia.batchFolder`). */
+    val pageTitle: String? = null,
     val sponsorBlock: SponsorBlockMode = SponsorBlockMode.OFF,
     val sponsorBlockCategories: String = "sponsor,selfpromo,interaction",
     val useArchive: Boolean = true,

@@ -174,6 +174,30 @@ object PageMedia {
         return listing.items.filter { it.index in picked && it.url != null }.map { PageMediaRef(it.url!!, it.kind, it.title) }
     }
 
+    /**
+     * Where a page-scan batch is saved, below the download folder: `<domain>/<title date>`, for
+     * example `example.com/Summer photos 2026-12-19 1245`. Everything from one site stays together
+     * and each grab gets its own folder. A long title is cut; an unusable one leaves the date alone.
+     */
+    fun batchFolder(pageUrl: String, title: String?, atMillis: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+        val host = runCatching { URI(pageUrl).host }.getOrNull()?.lowercase()?.removePrefix("www.")
+        val domain = host?.let(::cleanSegment)?.takeIf { it.isNotEmpty() } ?: "website"
+        val date = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm")
+            .format(java.time.Instant.ofEpochMilli(atMillis).atZone(zone))
+        val name = title?.let(::cleanSegment)?.take(MAX_TITLE_CHARS)?.trim()
+            ?.takeIf { t -> t.count(Char::isLetterOrDigit) >= 2 && !t.startsWith("http", ignoreCase = true) }
+        return "$domain/" + (if (name != null) "$name $date" else date)
+    }
+
+    /** Longest part of a page title used in a folder name. */
+    const val MAX_TITLE_CHARS = 60
+
+    private val UNSAFE = Regex("""[\\/:*?"<>|\p{Cntrl}]+""")
+
+    /** One folder name: no path or reserved characters, spaces collapsed, no leading or trailing dots. */
+    private fun cleanSegment(text: String): String =
+        text.replace(UNSAFE, " ").replace(Regex("""\s+"""), " ").trim().trim('.').trim()
+
     private data class Found(val url: String, val kind: MediaKind, val width: Int?, val height: Int?, val poster: String?)
 
     private fun kindOf(url: String, find: PageFind): MediaKind? {
