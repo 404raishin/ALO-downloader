@@ -6,7 +6,8 @@ package com.alo.downloader.engine.browser
  * A request is a [MSG_REQUEST] message whose data holds [KEY_OP], [KEY_COOKIES] and the
  * operation's own arguments, with `replyTo` set. The service answers [MSG_RESULT] (the
  * operation's results) or [MSG_ERROR] ([KEY_ERROR]). If the browser process dies first, no
- * answer comes and [BackgroundBrowserClient] reports [BackgroundBrowserException].
+ * answer comes and [BackgroundBrowserClient] reports [BackgroundBrowserException]. While it runs, an
+ * operation may send [MSG_PROGRESS] messages with what it found so far.
  *
  * To add an operation: give it an `OP_` name and its keys here, handle it in
  * `BackgroundBrowserService.perform`, and call it with `BackgroundBrowserClient.call`.
@@ -15,6 +16,9 @@ object BackgroundBrowserProtocol {
     const val MSG_REQUEST = 1
     const val MSG_RESULT = 2
     const val MSG_ERROR = 3
+
+    /** Partial results sent while an operation runs, so they survive the process dying. */
+    const val MSG_PROGRESS = 4
 
     /** Which operation to run. */
     const val KEY_OP = "op"
@@ -33,6 +37,9 @@ object BackgroundBrowserProtocol {
     const val KEY_SETTLE_MS = "settleMs"
     const val KEY_MANIFESTS = "manifests"
     const val KEY_TITLE = "title"
+
+    /** In a [MSG_PROGRESS] of [OP_SNIFF]: one quality list just seen. */
+    const val KEY_MANIFEST = "manifest"
 
     /** Debug builds only (tests): the browser's cookies for [KEY_PAGE_URL] ([KEY_COOKIE_HEADER]) and its [KEY_PID]. */
     const val OP_DEBUG_READ_COOKIES = "debugReadCookies"

@@ -2,7 +2,9 @@ package com.alo.downloader.engine.ytdlp
 
 import android.content.Context
 import android.os.Bundle
+import android.util.Log
 import com.alo.downloader.engine.browser.BackgroundBrowserClient
+import com.alo.downloader.engine.browser.BackgroundBrowserException
 import com.alo.downloader.engine.browser.BackgroundBrowserProtocol
 import com.alo.downloader.engine.browser.BrowserProcess
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -52,10 +54,25 @@ class ManifestSniffer @Inject constructor(
             putLong(BackgroundBrowserProtocol.KEY_TIMEOUT_MS, timeoutMs)
             putLong(BackgroundBrowserProtocol.KEY_SETTLE_MS, settleMs)
         }
-        val out = browser.call(BackgroundBrowserProtocol.OP_SNIFF, args, cookiePageUrl = pageUrl, timeoutMs = timeoutMs)
+        val partial = mutableListOf<String>()
+        val out = try {
+            browser.call(BackgroundBrowserProtocol.OP_SNIFF, args, cookiePageUrl = pageUrl, timeoutMs = timeoutMs) {
+                it.getString(BackgroundBrowserProtocol.KEY_MANIFEST)?.let { url -> if (url !in partial) partial += url }
+            }
+        } catch (e: BackgroundBrowserException) {
+            // The browser stopped early (its process died). Keep the quality lists it had
+            // already found; with none, the caller goes on without the browser.
+            if (partial.isEmpty()) throw e
+            Log.w(TAG, "background browser stopped after ${partial.size} manifest(s); using them")
+            return SniffResult(partial.toList(), pageTitle = null)
+        }
         return SniffResult(
             manifests = out.getStringArrayList(BackgroundBrowserProtocol.KEY_MANIFESTS).orEmpty(),
             pageTitle = out.getString(BackgroundBrowserProtocol.KEY_TITLE),
         )
+    }
+
+    private companion object {
+        const val TAG = "ManifestSniffer"
     }
 }

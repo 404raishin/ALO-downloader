@@ -56,7 +56,7 @@ class BackgroundBrowserService : Service() {
         running++
         val reply = try {
             BrowserCookies.load(request.getString(P.KEY_COOKIES), clearFirst = running == 1)
-            Message.obtain(null, P.MSG_RESULT).apply { data = perform(op, request) }
+            Message.obtain(null, P.MSG_RESULT).apply { data = perform(op, request, replyTo) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -70,13 +70,18 @@ class BackgroundBrowserService : Service() {
         runCatching { replyTo.send(reply) }.onFailure { Log.w(TAG, "app went away before the answer", it) }
     }
 
-    private suspend fun perform(op: String, request: Bundle): Bundle = when (op) {
+    private suspend fun perform(op: String, request: Bundle, replyTo: Messenger): Bundle = when (op) {
         P.OP_SNIFF -> {
             val result = PageSniffer(this).sniff(
                 pageUrl = requireNotNull(request.getString(P.KEY_PAGE_URL)) { "no page address" },
                 html = request.getString(P.KEY_HTML),
                 timeoutMs = request.getLong(P.KEY_TIMEOUT_MS, 25_000),
                 settleMs = request.getLong(P.KEY_SETTLE_MS, 4_000),
+                // Hand each list over at once: if this process dies before the end, the app
+                // still has what was found.
+                onManifest = { url ->
+                    progress(replyTo, Bundle().apply { putString(P.KEY_MANIFEST, url) })
+                },
             )
             Bundle().apply {
                 putStringArrayList(P.KEY_MANIFESTS, ArrayList(result.manifests))
@@ -97,6 +102,10 @@ class BackgroundBrowserService : Service() {
             Bundle()
         }
         else -> throw IllegalArgumentException("unknown operation '$op'")
+    }
+
+    private fun progress(replyTo: Messenger, data: Bundle) {
+        runCatching { replyTo.send(Message.obtain(null, P.MSG_PROGRESS).apply { this.data = data }) }
     }
 
     private companion object {

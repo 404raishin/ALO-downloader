@@ -40,23 +40,33 @@ class BackgroundBrowserClient @Inject constructor(
      * results. [cookiePageUrl] is the page whose live login cookies are added to the saved ones.
      * [timeoutMs] is the operation's own budget; starting the process gets [START_MARGIN_MS] more.
      *
+     * [onProgress] gets each partial result ([BackgroundBrowserProtocol.MSG_PROGRESS]) on the main
+     * thread as it arrives.
+     *
      * Throws [BackgroundBrowserException] when the browser process dies, cannot start, reports an
-     * error or does not answer in time. Callers should then go on without the browser.
+     * error or does not answer in time. Callers should then go on without the browser, or with
+     * what [onProgress] delivered.
      */
-    suspend fun call(op: String, args: Bundle, cookiePageUrl: String?, timeoutMs: Long): Bundle {
+    suspend fun call(
+        op: String,
+        args: Bundle,
+        cookiePageUrl: String?,
+        timeoutMs: Long,
+        onProgress: (Bundle) -> Unit = {},
+    ): Bundle {
         val request = Bundle(args).apply {
             putString(P.KEY_OP, op)
             putString(P.KEY_COOKIES, runCatching { cookies.collect(cookiePageUrl) }.getOrNull())
         }
         return try {
-            withContext(Dispatchers.Main) { withTimeout(timeoutMs + START_MARGIN_MS) { send(request) } }
+            withContext(Dispatchers.Main) { withTimeout(timeoutMs + START_MARGIN_MS) { send(request, onProgress) } }
         } catch (e: TimeoutCancellationException) {
             throw BackgroundBrowserException("background browser did not answer in time")
         }
     }
 
     /** Binds, sends [request], waits for the answer and unbinds. Main thread only. */
-    private suspend fun send(request: Bundle): Bundle = suspendCancellableCoroutine { cont ->
+    private suspend fun send(request: Bundle, onProgress: (Bundle) -> Unit): Bundle = suspendCancellableCoroutine { cont ->
         val main = Handler(Looper.getMainLooper())
         var done = false
         var bound = false
@@ -80,6 +90,7 @@ class BackgroundBrowserClient @Inject constructor(
         val replies = object : Handler(Looper.getMainLooper()) {
             override fun handleMessage(msg: Message) {
                 when (msg.what) {
+                    P.MSG_PROGRESS -> if (!done) runCatching { onProgress(Bundle(msg.data)) }
                     P.MSG_RESULT -> finish(Result.success(Bundle(msg.data)))
                     P.MSG_ERROR -> finish(
                         Result.failure(BackgroundBrowserException(msg.data.getString(P.KEY_ERROR) ?: "error")),

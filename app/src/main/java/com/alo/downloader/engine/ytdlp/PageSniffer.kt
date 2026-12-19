@@ -41,6 +41,7 @@ class PageSniffer(private val context: Context) {
         html: String? = null,
         timeoutMs: Long = 25_000,
         settleMs: Long = 4_000,
+        onManifest: (String) -> Unit = {},
     ): SniffResult = withContext(Dispatchers.Main) {
         val seen = Collections.synchronizedList(mutableListOf<String>())
         val allowedHosts = mutableSetOf<String>().apply { Uri.parse(pageUrl).host?.let(::add) }
@@ -62,6 +63,7 @@ class PageSniffer(private val context: Context) {
                     if (PlayCapture.isManifestUrl(url) && url !in seen) {
                         Log.i(TAG, "manifest request seen (${seen.size + 1})")
                         seen += url
+                        onManifest(url)
                     }
                     return null
                 }
