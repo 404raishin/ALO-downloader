@@ -193,7 +193,18 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                 DownloadStatus.COMPLETED -> {
                     if (task.alreadyDownloaded) {
                         Spacer(Modifier.height(6.dp))
-                        Text(stringResource(R.string.status_already_downloaded), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(R.string.status_already_downloaded),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            // Downloads it anyway, without asking the archive (see DownloadManager.retry).
+                            TextButton(onClick = { actions.onRetry(task.id) }) {
+                                Text(stringResource(R.string.action_download_again))
+                            }
+                        }
                     } else if (item.files.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(

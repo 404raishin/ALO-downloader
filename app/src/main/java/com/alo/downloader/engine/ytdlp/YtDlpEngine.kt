@@ -7,6 +7,7 @@ import com.alo.downloader.core.engine.EngineProgress
 import com.alo.downloader.core.engine.EngineResult
 import com.alo.downloader.core.engine.EngineStage
 import com.alo.downloader.core.engine.ErrorClassifier
+import com.alo.downloader.core.engine.GenericArchiveKey
 import com.alo.downloader.core.engine.Impersonation
 import com.alo.downloader.core.engine.OutputScanner
 import com.alo.downloader.core.engine.PlayCapture
@@ -53,16 +54,23 @@ class YtDlpEngine @Inject constructor(
             }
         }
         outcome?.let { listener.onProgress(EngineProgress(line = it.summary)) }
+        // General websites: one archive key per page, so videos whose URLs or quality lists
+        // share a file name are not skipped as already downloaded.
+        val keyArgs = if (job.platform == Platform.GENERIC && job.options.useArchive && job.archiveFile != null) {
+            GenericArchiveKey.args(job.url)
+        } else {
+            emptyList()
+        }
         val plan = outcome?.plan
         if (plan != null) {
             Log.i(TAG, "${job.taskId}: downloading the quality list the page's player loaded")
-            val result = downloadPage(job.copy(url = plan.url), listener, plan.extraArgs)
+            val result = downloadPage(job.copy(url = plan.url), listener, plan.extraArgs + keyArgs)
             if (result is EngineResult.Success || result.reason in FINAL) return result
             Log.i(TAG, "${job.taskId}: the quality list failed, downloading the page itself: $result")
             listener.onProgress(EngineProgress(line = PlayCapture.FALLBACK_LINE))
             job.workDir.listFiles()?.filter { it.name != ".meta" }?.forEach { it.deleteRecursively() }
         }
-        return downloadPage(job, listener).withNote(outcome?.summary)
+        return downloadPage(job, listener, keyArgs).withNote(outcome?.summary)
     }
 
     /** The page download with its fallbacks, then once more as a browser if the site refused us. */

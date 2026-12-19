@@ -70,6 +70,30 @@ class EngineInstrumentedTest {
         assertTrue(result.files.first().length() > 1000)
     }
 
+    /**
+     * Regression: on general websites yt-dlp's archive key came from the URL's file name, so two
+     * different videos whose links share a name (here the clip and "clip?copy=2") counted as one
+     * and the second was skipped as already downloaded. The same link twice is still skipped.
+     */
+    @Test
+    fun ytDlpArchiveKeepsSameNamedLinksApart() = runBlocking {
+        val archive = File(Fixtures.context.cacheDir, "archive-test-${System.nanoTime()}.txt")
+        val options = Fixtures.quietOptions().copy(useArchive = true)
+        fun job(url: String) = Fixtures.job(url, options).copy(archiveFile = archive)
+        try {
+            val first = ytDlp.download(job(Fixtures.clipUrl)) { }.success()
+            assertEquals(1, first.files.size)
+            val other = ytDlp.download(job(Fixtures.clipUrl + "?copy=2")) { }.success()
+            assertFalse("a different link was skipped by the archive", other.alreadyDownloaded)
+            assertEquals(1, other.files.size)
+            val again = ytDlp.download(job(Fixtures.clipUrl)) { }.success()
+            assertTrue("the same link was not recognised", again.alreadyDownloaded)
+            assertEquals(2, archive.readLines().count { it.startsWith("generic-alo") })
+        } finally {
+            archive.delete()
+        }
+    }
+
     /** Regression: our aria2c arguments used to drop the library's CA bundle (errorCode=1 on HTTPS). */
     @Test
     fun ytDlpDownloadsOverHttpsWithAria2c() = runBlocking {
