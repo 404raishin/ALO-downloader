@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>ALO page scan test</title></head>
+<body>
+<!-- Fixture for the page-scan fallback: the picture and the video are only added by script,
+     so yt-dlp and gallery-dl (which read the HTML) find nothing, and only a browser sees them. -->
+<div id="gallery"></div>
+<script>
+  var box = document.getElementById('gallery');
+  var img = document.createElement('img');
+  // Built from parts so that no media address appears in the HTML text itself.
+  img.src = 'alo-test-image' + '.p' + 'ng?from=script';
+  box.appendChild(img);
+  var video = document.createElement('video');
+  video.muted = true;
+  video.src = 'alo-test-clip' + '.m' + 'p4?from=script';
+  box.appendChild(video);
+</script>
+</body>
+</html>

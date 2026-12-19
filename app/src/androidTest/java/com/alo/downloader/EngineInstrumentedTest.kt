@@ -247,9 +247,14 @@ class EngineInstrumentedTest {
 
     @Test
     fun galleryDlReportsUnsupportedUrl() = runBlocking {
+        // No extractor for the site: gallery-dl retries with its generic extractor, which finds
+        // no pictures on example.com, so the task ends as "no media" (the page scan is then offered).
         val result = galleryDl.download(Fixtures.job("https://example.com/")) { }
         assertTrue(result is EngineResult.Failure)
-        assertEquals(FailureReason.UNSUPPORTED_URL, (result as EngineResult.Failure).error.reason)
+        val error = (result as EngineResult.Failure).error
+        assertEquals(FailureReason.NO_MEDIA, error.reason)
+        assertTrue(error.log, error.log.contains(GalleryDlEngine.GENERIC_LINE))
+        assertTrue(com.alo.downloader.core.picker.PageMedia.offerAfterFailure(com.alo.downloader.core.model.Platform.GENERIC, error.reason))
     }
 
     @Test

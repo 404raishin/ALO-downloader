@@ -2,6 +2,7 @@ package com.alo.downloader.picker
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.picker.MediaKind
 import com.alo.downloader.core.picker.MediaListing
 import com.alo.downloader.core.picker.PickerRules
@@ -28,8 +29,19 @@ class MediaPickerFlow(
 ) {
     sealed interface State {
         data object Idle : State
-        data class Analysing(val url: String) : State
-        data class Picking(val url: String, val listing: MediaListing, val selected: Set<Int>) : State {
+        /** [scanningPage]: the background browser is looking through the page (the last fallback). */
+        data class Analysing(val url: String, val scanningPage: Boolean = false, val canDownloadAll: Boolean = true) : State
+        data class Picking(
+            val url: String,
+            val listing: MediaListing,
+            val selected: Set<Int>,
+            /** The background browser may still look through the page for more. */
+            val canScan: Boolean = false,
+            /** The background browser was asked and found nothing more. */
+            val scanFoundNothing: Boolean = false,
+        ) : State {
+            /** Found by the background browser: may be smaller copies than the originals. */
+            val fromBrowser: Boolean get() = listing.engine == EngineType.BROWSER
             val kinds: List<MediaKind> get() = listing.items.map { it.kind }.distinct()
             fun allOf(kind: MediaKind): Boolean = listing.items.filter { it.kind == kind }.all { it.index in selected }
         }
@@ -74,12 +86,17 @@ class MediaPickerFlow(
         _state.value = State.Analysing(request.url)
         listJob = scope.launch {
             val options = request.options ?: downloadManager.defaultOptions()
-            val listing = withTimeoutOrNull(LIST_TIMEOUT_MS) { lister.listForPicker(request.url, options, request.forcedEngine) }
+            val listing = withTimeoutOrNull(LIST_TIMEOUT_MS) {
+                lister.listForPicker(request.url, options, request.forcedEngine) {
+                    if (current === request) _state.value = State.Analysing(request.url, scanningPage = true)
+                }
+            }
             if (current !== request) return@launch
             if (listing == null) {
                 queue(request)
             } else {
-                _state.value = State.Picking(request.url, listing, PickerRules.defaultSelection(listing.items))
+                val canScan = listing.engine != EngineType.BROWSER && request.forcedEngine == null && lister.canScan(request.url)
+                _state.value = State.Picking(request.url, listing, PickerRules.defaultSelection(listing.items), canScan = canScan)
             }
         }
     }
@@ -144,6 +161,50 @@ class MediaPickerFlow(
         }
     }
 
+    /**
+     * Looks through the page of the link in the picker with the background browser, for when the
+     * engines' listing misses what the user wants. Keeps the current listing if nothing is found.
+     */
+    fun scanInBrowser() {
+        val p = _state.value as? State.Picking ?: return
+        val request = current ?: return
+        _state.value = State.Analysing(request.url, scanningPage = true)
+        listJob = scope.launch {
+            val listing = withTimeoutOrNull(SCAN_TIMEOUT_MS) { lister.scanPage(request.url) }
+            if (current !== request) return@launch
+            _state.value = if (listing != null) {
+                State.Picking(request.url, listing, PickerRules.defaultSelection(listing.items))
+            } else {
+                p.copy(canScan = false, scanFoundNothing = true)
+            }
+        }
+    }
+
+    /**
+     * For a download that failed because neither engine found anything on the page: looks
+     * through the page with the background browser and lets the user pick. [done] gets the number
+     * of tasks queued, and false when the browser found nothing. Does nothing while another link
+     * is being handled.
+     */
+    fun findInPage(request: DownloadManager.Request, done: (queued: Int, found: Boolean) -> Unit) {
+        if (current != null || waiting.isNotEmpty()) return
+        current = request
+        onFinished = { done(it, true) }
+        _state.value = State.Analysing(request.url, scanningPage = true, canDownloadAll = false)
+        listJob = scope.launch {
+            val listing = withTimeoutOrNull(SCAN_TIMEOUT_MS) { lister.scanPage(request.url) }
+            if (current !== request) return@launch
+            if (listing == null) {
+                current = null
+                onFinished = null
+                _state.value = State.Idle
+                done(0, false)
+            } else {
+                _state.value = State.Picking(request.url, listing, PickerRules.defaultSelection(listing.items))
+            }
+        }
+    }
+
     /** Leaves the current link out and moves on. */
     fun skip() {
         if (current == null) return
@@ -153,8 +214,14 @@ class MediaPickerFlow(
     }
 
     companion object {
-        /** Longest wait for a listing; after it the link downloads as usual. */
-        const val LIST_TIMEOUT_MS = 60_000L
+        /**
+         * Longest wait for a listing (engines, then the page scan); after it the link downloads
+         * as usual.
+         */
+        const val LIST_TIMEOUT_MS = 120_000L
+
+        /** Longest wait for the background browser alone. */
+        const val SCAN_TIMEOUT_MS = 60_000L
     }
 }
 

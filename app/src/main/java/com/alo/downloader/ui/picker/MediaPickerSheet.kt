@@ -74,18 +74,27 @@ fun MediaPickerHost(flow: MediaPickerFlow) {
     val state by flow.state.collectAsStateWithLifecycle()
     when (val s = state) {
         MediaPickerFlow.State.Idle -> Unit
-        is MediaPickerFlow.State.Analysing -> AnalysingDialog(s.url, onDownloadAll = flow::downloadAll, onCancel = flow::skip)
+        is MediaPickerFlow.State.Analysing -> AnalysingDialog(
+            s.url,
+            scanningPage = s.scanningPage,
+            onDownloadAll = flow::downloadAll.takeIf { s.canDownloadAll },
+            onCancel = flow::skip,
+        )
         is MediaPickerFlow.State.Picking -> PickerSheet(s, flow)
     }
 }
 
 @Composable
-private fun AnalysingDialog(url: String, onDownloadAll: () -> Unit, onCancel: () -> Unit) {
+private fun AnalysingDialog(url: String, scanningPage: Boolean, onDownloadAll: (() -> Unit)?, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text(stringResource(R.string.picker_checking)) },
+        title = { Text(stringResource(if (scanningPage) R.string.picker_scanning_page else R.string.picker_checking)) },
         text = {
             Column {
+                if (scanningPage) {
+                    Text(stringResource(R.string.picker_scanning_page_hint), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                }
                 Text(
                     url,
                     style = MaterialTheme.typography.bodySmall,
@@ -97,7 +106,9 @@ private fun AnalysingDialog(url: String, onDownloadAll: () -> Unit, onCancel: ()
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         },
-        confirmButton = { TextButton(onClick = onDownloadAll) { Text(stringResource(R.string.picker_download_all)) } },
+        confirmButton = {
+            onDownloadAll?.let { TextButton(onClick = it) { Text(stringResource(R.string.picker_download_all)) } }
+        },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
     )
 }
@@ -116,6 +127,25 @@ private fun PickerSheet(state: MediaPickerFlow.State.Picking, flow: MediaPickerF
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (state.fromBrowser) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.picker_browser_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+            if (state.scanFoundNothing) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.picker_scan_nothing),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.canScan) {
+                TextButton(onClick = flow::scanInBrowser) { Text(stringResource(R.string.picker_scan_more)) }
+            }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

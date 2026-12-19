@@ -379,4 +379,21 @@
     <string name="error_copied">已复制错误</string>
     <string name="pref_play_to_find_qualities">播放以找出更高画质</string>
     <string name="pref_play_to_find_qualities_summary">对一般网站，先在隐藏的浏览器里播放视频，找出播放后才出现的画质</string>
+    <string name="picker_scanning_page">正在用 ALO 的浏览器查看网页…</string>
+    <string name="picker_scanning_page_hint">yt-dlp 和 gallery-dl 在这里找不到内容，ALO 会打开网页并列出其中的图片和视频。</string>
+    <string name="picker_browser_note">这些是用 ALO 的浏览器打开网页找到的，画质可能比原始文件低。</string>
+    <string name="picker_scan_more">用浏览器查找</string>
+    <string name="picker_scan_nothing">浏览器在网页上没有找到更多内容。</string>
+    <string name="action_find_in_page">在网页中查找媒体</string>
+    <string name="find_in_page_nothing">网页上没有找到图片或视频</string>
+    <string name="error_methods_off">下载方式已关闭</string>
+    <string name="hint_methods_off">请在「设置 &gt; 引擎」中重新开启 yt-dlp、gallery-dl 或网页扫描。</string>
+    <string name="pref_cat_methods">下载方式</string>
+    <string name="pref_use_ytdlp">使用 yt-dlp</string>
+    <string name="pref_use_ytdlp_summary">大多数网站的视频和音频。关闭后 ALO 会跳过它。</string>
+    <string name="pref_use_gallerydl">使用 gallery-dl</string>
+    <string name="pref_use_gallerydl_summary">图集和图片帖子。关闭后 ALO 会跳过它。</string>
+    <string name="pref_use_page_scan">使用网页扫描</string>
+    <string name="pref_use_page_scan_summary">不支持的网站的最后手段：用 ALO 的浏览器打开网页，让你挑选其中的图片和视频。画质可能较低。</string>
+    <string name="pref_methods_all_off">所有下载方式都已关闭。重新开启其中一个之前无法下载。</string>
 </resources>

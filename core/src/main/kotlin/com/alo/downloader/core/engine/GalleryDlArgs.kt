@@ -2,6 +2,8 @@ package com.alo.downloader.core.engine
 
 import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.EngineType
+import com.alo.downloader.core.model.FailureReason
+import com.alo.downloader.core.model.Platform
 import java.io.File
 
 /** Builds gallery-dl command line arguments (URL last) from [DownloadOptions]. */
@@ -12,6 +14,8 @@ object GalleryDlArgs {
         workDir: File,
         cookieFile: File? = null,
         archiveFile: File? = null,
+        /** Added before the URL, e.g. [GalleryDlGeneric.extraArgs]. */
+        extraArgs: List<String> = emptyList(),
     ): List<String> {
         val args = mutableListOf<String>()
         fun opt(name: String, value: String? = null) {
@@ -35,6 +39,7 @@ object GalleryDlArgs {
         if (options.forceIpv4) opt("--force-ipv4")
         if (options.downloadPlaylist) options.playlistItems?.takeIf { it.isNotBlank() }?.let { opt("--range", it) }
         args += options.customArgsFor(EngineType.GALLERY_DL)
+        args += extraArgs
         args += url
         return args
     }
@@ -57,6 +62,36 @@ object GalleryDlArgs {
     }
 
     private fun trim(d: Double): String = if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()
+}
+
+/**
+ * gallery-dl's own last resort for general websites: its "generic" extractor reads any page and
+ * takes the pictures and media files it references. gallery-dl only uses it for URLs that start
+ * with `generic:` (the `extractor.generic.enabled` option is read once, when the module is first
+ * imported, which does not suit ALO's long-running interpreter). ALO tries it when gallery-dl
+ * reports a general website as unsupported, before the background-browser fallback.
+ */
+object GalleryDlGeneric {
+    const val PREFIX = "generic:"
+
+    /** When a whole page is downloaded, files smaller than this are skipped (icons, buttons, spacers). */
+    const val MIN_FILE_SIZE = "20k"
+
+    fun url(url: String): String = if (url.startsWith(PREFIX, ignoreCase = true)) url else PREFIX + url
+
+    fun isGeneric(url: String): Boolean = url.startsWith(PREFIX, ignoreCase = true)
+
+    /** Whether to read [url] again with the generic extractor after gallery-dl failed with [reason]. */
+    fun shouldTry(url: String, platform: Platform, reason: FailureReason): Boolean =
+        platform == Platform.GENERIC && reason == FailureReason.UNSUPPORTED_URL && !isGeneric(url) &&
+            (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true))
+
+    /**
+     * Extra download arguments for a generic run: without a picked selection the whole page is
+     * downloaded, so leave out the small files. With a selection the user chose every file.
+     */
+    fun extraArgs(options: DownloadOptions): List<String> =
+        if (options.playlistItems.isNullOrBlank()) listOf("--filesize-min", MIN_FILE_SIZE) else emptyList()
 }
 
 /** Interprets gallery-dl's pipe-mode output lines. */

@@ -109,6 +109,15 @@ fun HomeScreen(
         onLogin = onLogin,
         onCopyLink = { copyToClipboard(context, it) },
         onOpenLink = { openLink(context, it) },
+        onFindInPage = if (settings.usePageScan) {
+            { item ->
+                viewModel.findInPage(item.task.id) {
+                    Toast.makeText(context, context.getString(R.string.find_in_page_nothing), Toast.LENGTH_SHORT).show()
+                }
+            }
+        } else {
+            null
+        },
     )
 
     Scaffold(

@@ -1,5 +1,7 @@
 package com.alo.downloader.core.model
 
+import com.alo.downloader.core.picker.MediaKind
+import com.alo.downloader.core.picker.PageMediaRef
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -40,6 +42,20 @@ object DownloadOptionsCodec {
         put("downloadPlaylist", o.downloadPlaylist)
         o.playlistItems?.let { put("playlistItems", it) }
         o.itemsEngine?.let { put("itemsEngine", it.id) }
+        if (o.pageMedia.isNotEmpty()) {
+            put(
+                "pageMedia",
+                JsonArray(
+                    o.pageMedia.map { ref ->
+                        buildJsonObject {
+                            put("url", ref.url)
+                            put("kind", ref.kind.name)
+                            ref.title?.let { put("title", it) }
+                        }
+                    },
+                ),
+            )
+        }
         put("sponsorBlock", o.sponsorBlock.name)
         put("sponsorBlockCategories", o.sponsorBlockCategories)
         put("useArchive", o.useArchive)
@@ -80,6 +96,7 @@ object DownloadOptionsCodec {
             downloadPlaylist = obj.bool("downloadPlaylist") ?: d.downloadPlaylist,
             playlistItems = obj.str("playlistItems"),
             itemsEngine = EngineType.fromId(obj.str("itemsEngine")),
+            pageMedia = pageMedia(obj),
             sponsorBlock = obj.enum("sponsorBlock", d.sponsorBlock),
             sponsorBlockCategories = obj.str("sponsorBlockCategories") ?: d.sponsorBlockCategories,
             useArchive = obj.bool("useArchive") ?: d.useArchive,
@@ -98,6 +115,14 @@ object DownloadOptionsCodec {
             customArgsEngine = EngineType.fromId(obj.str("customArgsEngine")),
         )
     }
+
+    private fun pageMedia(obj: JsonObject): List<PageMediaRef> = runCatching {
+        obj["pageMedia"]?.jsonArray?.mapNotNull { element ->
+            val item = element as? JsonObject ?: return@mapNotNull null
+            val url = item.str("url") ?: return@mapNotNull null
+            PageMediaRef(url, item.enum("kind", MediaKind.OTHER), item.str("title"))
+        }
+    }.getOrNull().orEmpty()
 
     private fun JsonObject.bool(key: String): Boolean? = runCatching { this[key]?.jsonPrimitive?.booleanOrNull }.getOrNull()
     private fun JsonObject.str(key: String): String? =
