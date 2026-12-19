@@ -5,6 +5,13 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Fix: first download of a video saved as "name (1).mp4"
+
+- What: before saving to Download/ALO, ALO now deletes its own unfinished copies of the same file name (rows that MediaStore still marks as pending). The task card now shows the name the file was really saved under.
+- Why: Ryan saw " (1)" on videos he had never saved before. ALO's own code adds no number on Android 10+; MediaStore does when the name is already taken in the folder, and it also counts invisible pending rows. A save that was interrupted while copying (app closed or killed, phone restarted, e.g. during the earlier hidden-browser crashes) leaves such a row behind, so every later download of that video got " (1)". Files the user can see or has put in the trash are left alone, so a real duplicate still gets a new name. If the earlier copy is in the phone's trash, Android keeps reserving the name until the trash is emptied.
+- How: `OutputStorage.removeStaleLeftovers` queries the target folder including pending rows (`QUERY_ARG_MATCH_PENDING`, or `setIncludePending` on Android 10) and deletes rows owned by ALO's package with the same name, except rows this process is writing right now (an in-flight set; the check and insert run under one lock). The saved name is read back from MediaStore after the copy.
+- Files: `app/src/main/java/com/alo/downloader/download/OutputStorage.kt`, `app/src/androidTest/java/com/alo/downloader/OutputStorageTest.kt` (new: a pending leftover no longer renames the next save; a visible duplicate still gets a new name).
+
 ### Fix: different videos from the same website skipped as "already downloaded"
 
 - What: on general websites each page now gets its own key in the download archive, so a second video from the same site is no longer skipped with "Already downloaded (skipped by archive)". "Download again" (task menu, and a new button next to "Already downloaded" on the task card) now really downloads again: it turns the archive check off for that task.
