@@ -141,4 +141,23 @@ class PageMediaTest {
         assertEquals("My page", options.pageTitle)
         assertEquals("My page", DownloadOptionsCodec.decode(DownloadOptionsCodec.encode(options)).pageTitle)
     }
+
+    @Test
+    fun `typed folder names are made safe and the choice is kept`() {
+        assertEquals("My pics/Trip", PageMedia.cleanFolder("  My pics / Trip "))
+        assertEquals("a/b", PageMedia.cleanFolder("../a/./b/.."))
+        assertEquals("x y", PageMedia.cleanFolder("x:y"))
+        assertNull(PageMedia.cleanFolder("  /  "))
+        assertNull(PageMedia.cleanFolder(null))
+        val at = java.time.Instant.parse("2026-12-19T12:45:00Z").toEpochMilli()
+        assertNull(PageMedia.folderFor(page, "T", "", at))
+        assertEquals("Mine", PageMedia.folderFor(page, "T", "Mine", at))
+        assertTrue(PageMedia.folderFor(page, "Trip", null, at)!!.startsWith("example.com/Trip 2026-12-1"))
+        val listing = PageMedia.listing(PageMedia.parseScript(page, """{"items":[{"u":"a.jpg","s":"img"}]}"""))
+        val options = PickerRules.applySelection(DownloadOptions(), listing, setOf(1), "Mine/Trip")!!
+        assertEquals("Mine/Trip", DownloadOptionsCodec.decode(DownloadOptionsCodec.encode(options)).pageFolder)
+        val none = PickerRules.applySelection(DownloadOptions(), listing, setOf(1), "")!!
+        assertEquals("", DownloadOptionsCodec.decode(DownloadOptionsCodec.encode(none)).pageFolder)
+        assertNull(DownloadOptionsCodec.decode(DownloadOptionsCodec.encode(DownloadOptions())).pageFolder)
+    }
 }

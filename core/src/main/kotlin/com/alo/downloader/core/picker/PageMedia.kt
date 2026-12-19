@@ -189,6 +189,28 @@ object PageMedia {
         return "$domain/" + (if (name != null) "$name $date" else date)
     }
 
+    /**
+     * A folder path the user typed for a batch, made safe: split at `/`, each part cleaned like
+     * [batchFolder]'s names and cut to 80 characters, `.` and `..` dropped, at most 4 levels.
+     * Null when nothing usable is left.
+     */
+    fun cleanFolder(text: String?): String? = text?.split('/', '\\')
+        ?.map { cleanSegment(it).take(80).trim() }
+        ?.filter { it.isNotEmpty() && it != "." && it != ".." }
+        ?.take(4)
+        ?.joinToString("/")
+        ?.takeIf { it.isNotEmpty() }
+
+    /**
+     * The batch folder a task will use: the one chosen in the picker, none when the setting was
+     * off (empty), or the automatic name when the task has no choice stored.
+     */
+    fun folderFor(pageUrl: String, pageTitle: String?, pageFolder: String?, atMillis: Long): String? = when {
+        pageFolder == null -> batchFolder(pageUrl, pageTitle, atMillis)
+        pageFolder.isEmpty() -> null
+        else -> cleanFolder(pageFolder) ?: batchFolder(pageUrl, pageTitle, atMillis)
+    }
+
     /** Longest part of a page title used in a folder name. */
     const val MAX_TITLE_CHARS = 60
 

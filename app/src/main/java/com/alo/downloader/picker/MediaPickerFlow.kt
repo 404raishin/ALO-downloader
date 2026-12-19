@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.picker.MediaKind
+import com.alo.downloader.core.picker.PageMedia
 import com.alo.downloader.core.picker.MediaListing
 import com.alo.downloader.core.picker.PickerRules
 import com.alo.downloader.download.DownloadManager
@@ -39,6 +40,11 @@ class MediaPickerFlow(
             val canScan: Boolean = false,
             /** The background browser was asked and found nothing more. */
             val scanFoundNothing: Boolean = false,
+            /**
+             * Page-scan batches only: the folder to save in, below the download folder; starts as
+             * the automatic name and the user may edit it. Null: no folder (setting off).
+             */
+            val folderName: String? = null,
         ) : State {
             /** Found by the background browser: may be smaller copies than the originals. */
             val fromBrowser: Boolean get() = listing.engine == EngineType.BROWSER
@@ -96,7 +102,7 @@ class MediaPickerFlow(
                 queue(request)
             } else {
                 val canScan = listing.engine != EngineType.BROWSER && request.forcedEngine == null && lister.canScan(request.url)
-                _state.value = State.Picking(request.url, listing, PickerRules.defaultSelection(listing.items), canScan = canScan)
+                _state.value = picking(request.url, listing).copy(canScan = canScan)
             }
         }
     }
@@ -133,7 +139,9 @@ class MediaPickerFlow(
         _state.value = State.Idle
         scope.launch {
             val base = request.options ?: downloadManager.defaultOptions()
-            val options = PickerRules.applySelection(base, p.listing, p.selected)
+            // Page-scan batches: the folder as shown (typed or automatic), "" when folders are off.
+            val folder = if (p.fromBrowser) PageMedia.cleanFolder(p.folderName).orEmpty() else null
+            val options = PickerRules.applySelection(base, p.listing, p.selected, folder)
             if (options != null) {
                 queued += downloadManager.enqueue(
                     listOf(
@@ -173,7 +181,7 @@ class MediaPickerFlow(
             val listing = withTimeoutOrNull(SCAN_TIMEOUT_MS) { lister.scanPage(request.url) }
             if (current !== request) return@launch
             _state.value = if (listing != null) {
-                State.Picking(request.url, listing, PickerRules.defaultSelection(listing.items))
+                picking(request.url, listing)
             } else {
                 p.copy(canScan = false, scanFoundNothing = true)
             }
@@ -200,10 +208,21 @@ class MediaPickerFlow(
                 _state.value = State.Idle
                 done(0, false)
             } else {
-                _state.value = State.Picking(request.url, listing, PickerRules.defaultSelection(listing.items))
+                _state.value = picking(request.url, listing)
             }
         }
     }
+
+    /** The picker for [listing], with the suggested folder when the browser found the items. */
+    private suspend fun picking(url: String, listing: MediaListing): State.Picking = State.Picking(
+        url,
+        listing,
+        PickerRules.defaultSelection(listing.items),
+        folderName = if (listing.engine == EngineType.BROWSER) lister.suggestedFolder(url, listing) else null,
+    )
+
+    /** The user edited the folder name of a page-scan batch. */
+    fun setFolderName(name: String) = updatePicking { if (it.folderName == null) it else it.copy(folderName = name) }
 
     /** Leaves the current link out and moves on. */
     fun skip() {

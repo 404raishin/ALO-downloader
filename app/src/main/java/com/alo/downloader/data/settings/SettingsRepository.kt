@@ -69,6 +69,8 @@ data class AppSettings(
     /** SAF tree uri chosen by the user; null means the public Download/ALO folder. */
     val customTreeUri: String? = null,
     val perPlatformFolders: Boolean = true,
+    /** Save each page-scan grab in its own `<domain>/<page title + date>` folder (renamable in the picker). */
+    val pageScanFolders: Boolean = true,
     // Network
     val maxConcurrent: Int = 2,
     val wifiOnly: Boolean = false,
@@ -163,6 +165,7 @@ object SettingKeys {
     val selectedTemplateId = longPreferencesKey("selected_template_id")
     val customTreeUri = stringPreferencesKey("custom_tree_uri")
     val perPlatformFolders = booleanPreferencesKey("per_platform_folders")
+    val pageScanFolders = booleanPreferencesKey("page_scan_folders")
     val maxConcurrent = intPreferencesKey("max_concurrent")
     val wifiOnly = booleanPreferencesKey("wifi_only")
     val rateLimit = stringPreferencesKey("rate_limit")
@@ -234,6 +237,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             selectedTemplateId = this[k.selectedTemplateId] ?: d.selectedTemplateId,
             customTreeUri = this[k.customTreeUri],
             perPlatformFolders = this[k.perPlatformFolders] ?: d.perPlatformFolders,
+            pageScanFolders = this[k.pageScanFolders] ?: d.pageScanFolders,
             maxConcurrent = this[k.maxConcurrent] ?: d.maxConcurrent,
             wifiOnly = this[k.wifiOnly] ?: d.wifiOnly,
             rateLimit = this[k.rateLimit] ?: d.rateLimit,

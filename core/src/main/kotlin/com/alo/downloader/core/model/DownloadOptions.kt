@@ -48,6 +48,12 @@ data class DownloadOptions(
     val pageMedia: List<com.alo.downloader.core.picker.PageMediaRef> = emptyList(),
     /** Title of the page [pageMedia] came from; names the batch's folder (see `PageMedia.batchFolder`). */
     val pageTitle: String? = null,
+    /**
+     * Folder for a page-scan batch, below the download folder, as chosen in the picker (the auto
+     * name or the user's own, see `PageMedia.cleanFolder`). Empty: no folder (the setting is off).
+     * Null: worked out when the download runs (`PageMedia.batchFolder`).
+     */
+    val pageFolder: String? = null,
     val sponsorBlock: SponsorBlockMode = SponsorBlockMode.OFF,
     val sponsorBlockCategories: String = "sponsor,selfpromo,interaction",
     val useArchive: Boolean = true,

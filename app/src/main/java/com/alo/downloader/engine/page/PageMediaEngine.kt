@@ -61,9 +61,11 @@ class PageMediaEngine @Inject constructor(
         }
         canceled.remove(job.taskId)
         job.workDir.mkdirs()
-        // A batch from a page goes into its own folder, <domain>/<title date>, which the save
-        // step keeps below the download folder (see OutputStorage.publish).
-        val batchDir = File(job.workDir, PageMedia.batchFolder(job.url, job.options.pageTitle, System.currentTimeMillis()))
+        // A batch from a page goes into its own folder (the one chosen in the picker, or
+        // <domain>/<title date>), which the save step keeps below the download folder (see
+        // OutputStorage.publish). With page-scan folders off, the files stay at the top.
+        val folder = PageMedia.folderFor(job.url, job.options.pageTitle, job.options.pageFolder, System.currentTimeMillis())
+        val batchDir = folder?.let { File(job.workDir, it) } ?: job.workDir
         val files = mutableListOf<File>()
         val errors = mutableListOf<DownloadError>()
         for ((i, ref) in refs.withIndex()) {

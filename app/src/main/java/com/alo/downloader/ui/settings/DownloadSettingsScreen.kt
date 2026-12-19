@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.documentfile.provider.DocumentFile
@@ -238,6 +239,13 @@ fun DownloadSettingsScreen(
                 onClick = { viewModel.setDownloadTree(null) },
             )
         }
+        SwitchPreference(
+            title = stringResource(R.string.pref_page_scan_folders),
+            summary = stringResource(R.string.pref_page_scan_folders_summary),
+            checked = s.pageScanFolders,
+            onCheckedChange = { viewModel.set(SettingKeys.pageScanFolders, it) },
+            icon = Icons.Outlined.CreateNewFolder,
+        )
         SwitchPreference(
             title = stringResource(R.string.pref_platform_folders),
             summary = stringResource(R.string.pref_platform_folders_summary),
