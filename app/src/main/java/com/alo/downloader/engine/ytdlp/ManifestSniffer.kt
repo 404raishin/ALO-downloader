@@ -64,6 +64,8 @@ class ManifestSniffer @Inject constructor(
                 javaScriptCanOpenWindowsAutomatically = false
                 mediaPlaybackRequiresUserGesture = false
                 blockNetworkImage = true
+                loadsImagesAutomatically = false
+                offscreenPreRaster = false
                 setSupportMultipleWindows(false)
             }
             webView.webViewClient = object : WebViewClient() {
@@ -92,9 +94,10 @@ class ManifestSniffer @Inject constructor(
                     return allowedHosts.none { sameSite(host, it) }
                 }
             }
-            // A WebView that is never attached to a window still loads and runs scripts; give it
-            // a desktop-ish size so players lay themselves out.
-            webView.layout(0, 0, 1280, 720)
+            // A WebView that is never attached to a window still loads and runs scripts. Give it
+            // a small phone-sized viewport: players lay themselves out, and the hidden page
+            // keeps little drawing memory (a 1280x720 page ran the emulator out of tile memory).
+            webView.layout(0, 0, VIEW_WIDTH, VIEW_HEIGHT)
             if (html != null) {
                 webView.loadDataWithBaseURL(pageUrl, html, "text/html", "utf-8", pageUrl)
             } else {
@@ -165,6 +168,8 @@ class ManifestSniffer @Inject constructor(
         private const val TICK_MS = 1_500L
         private const val IFRAME_AFTER_MS = 9_000L
         private const val DESTROY_DELAY_MS = 1_500L
+        private const val VIEW_WIDTH = 480
+        private const val VIEW_HEIGHT = 270
 
         /** Pauses every video/audio element and drops its source. */
         private const val STOP_JS =

@@ -5,6 +5,12 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Fix: hidden browser uses less memory; emulator tests get more room
+
+- What: the hidden browser of "Play to find higher qualities" now lays the page out at 480x270 instead of 1280x720 and loads no images. The instrumented-test emulator has 6 GB of RAM instead of 4 GB, and its logcat dump also keeps the low-memory killer's lines (`lowmemorykiller`, `lmkd`).
+- Why: after PR #20, the hidden-browser emulator test failed twice in a row. The log showed no ALO error: Chromium reported "tile memory limits exceeded", then Google Play services died and Android ended ALO with it ("depends on provider com.google.android.gms/.fonts.provider.FontsProvider in dying proc"). Less drawing memory and more emulator RAM should keep Play services alive; the extra log lines show it if memory is still the cause. Ryan asked for the tests to pass before beta.14 is released.
+- Files: `app/src/main/java/com/alo/downloader/engine/ytdlp/ManifestSniffer.kt`, `.github/workflows/build.yml`.
+
 ### Fix: different videos from the same website skipped as "already downloaded"
 
 - What: on general websites each page now gets its own key in the download archive, so a second video from the same site is no longer skipped with "Already downloaded (skipped by archive)". "Download again" (task menu, and a new button next to "Already downloaded" on the task card) now really downloads again: it turns the archive check off for that task.
