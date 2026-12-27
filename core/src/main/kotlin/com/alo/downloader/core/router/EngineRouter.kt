@@ -77,6 +77,10 @@ object EngineRouter {
     fun shouldFallback(platform: Platform, reason: FailureReason): Boolean =
         shouldFallback(reason) && !stopsAccount(platform, reason)
 
+    /** The platforms to hold with [platform]: a check or limit is on the account, a lapsed login only on its site. */
+    fun heldWith(platform: Platform, reason: FailureReason): Set<Platform> =
+        if (platform in instagramFamily && reason != FailureReason.COOKIE_EXPIRED) instagramFamily else setOf(platform)
+
     /**
      * True when more requests with this account would make things worse. The queue then holds the
      * platform's other tasks until the user has dealt with it.

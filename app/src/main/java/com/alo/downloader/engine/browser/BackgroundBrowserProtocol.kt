@@ -74,6 +74,9 @@ object BackgroundBrowserProtocol {
 
     /** Ends the running [OP_LIST] of [KEY_SESSION] with what it has. */
     const val OP_LIST_STOP = "listStop"
+
+    /** Closes the page of [KEY_SESSION]. */
+    const val OP_LIST_CLOSE = "listClose"
     const val KEY_SESSION = "session"
     const val KEY_MAX = "max"
     const val KEY_KNOWN = "known"

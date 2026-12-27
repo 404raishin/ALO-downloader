@@ -1,5 +1,6 @@
 package com.alo.downloader.download
 
+import com.alo.downloader.core.telegram.TelegramArchive
 import androidx.core.net.toUri
 import com.alo.downloader.core.instagram.InstagramLinks
 import com.alo.downloader.data.cookie.CookieRepository
@@ -248,6 +249,7 @@ class DownloadExecutor @Inject constructor(
         val listener = ProgressListener { progress.value = it }
         var auth: TaskCredentials.Prepared? = null
         var askedInstagram = false
+        var hasTurn = false
 
         try {
             auth = credentials.prepare(platform, File(workDir, ".meta"))
@@ -255,11 +257,8 @@ class DownloadExecutor @Inject constructor(
             val tried = mutableSetOf<EngineType>()
             // Files with a known address come from the file servers; the site is not asked.
             if (platform in EngineRouter.instagramFamily && options.pageMedia.isEmpty()) {
-                val wait = instagramPace.waitMillis()
-                if (wait > 0) {
-                    progress.value = EngineProgress(line = context.getString(R.string.instagram_pause_line))
-                    delay(wait)
-                }
+                instagramPace.start { progress.value = EngineProgress(line = context.getString(R.string.instagram_pause_line)) }
+                hasTurn = true
                 askedInstagram = true
             }
             suspend fun attempt() = FallbackRunner.run(
@@ -299,7 +298,14 @@ class DownloadExecutor @Inject constructor(
                 }
             }
             reporter.cancel()
-            val result = outcome.result
+            val result = outcome.result.let {
+                // "Continue" past the end of a profile that held exactly one more round number of files.
+                if (it is EngineResult.Failure && it.error.reason == FailureReason.NO_MEDIA && options.profileOffset > 0) {
+                    EngineResult.Success(emptyList(), alreadyDownloaded = true)
+                } else {
+                    it
+                }
+            }
             if (result is EngineResult.Success) {
                 // A post known by its link was not even opened.
                 if (result.alreadyDownloaded && outcome.successfulEngine?.type == EngineType.INSTAGRAM &&
@@ -323,7 +329,7 @@ class DownloadExecutor @Inject constructor(
                 finishedAt = System.currentTimeMillis(),
             )
             if (EngineRouter.stopsAccount(platform, error.reason)) {
-                val held = taskDao.holdQueued(platform.id, error.reason)
+                val held = EngineRouter.heldWith(platform, error.reason).sumOf { taskDao.holdQueued(it.id, error.reason) }
                 Log.w(TAG, "${platform.id} stopped with ${error.reason}; $held waiting task(s) held")
             }
             // Outside Instagram COOKIE_EXPIRED may be about one post (members only, age limit).
@@ -359,7 +365,7 @@ class DownloadExecutor @Inject constructor(
                 notifier.showFailed(failed, FailureReason.UNKNOWN, failed.errorMessage.orEmpty())
             }
         } finally {
-            if (askedInstagram) instagramPace.finished()
+            if (hasTurn) instagramPace.finished(askedInstagram)
             reporter.cancel()
             liveStatus.clear(id)
             activeEngines.remove(id)
@@ -427,6 +433,10 @@ class DownloadExecutor @Inject constructor(
             finishedAt = System.currentTimeMillis(),
         )
         taskDao.update(done)
+        if (result.archiveKeys.isNotEmpty()) {
+            val archive = TelegramArchive(storage.archiveFile(archiveName(EngineType.TELEGRAM)))
+            runCatching { result.archiveKeys.forEach(archive::add) }.onFailure { Log.w(TAG, "could not write the archive", it) }
+        }
         workDir.deleteRecursively()
         notifier.showCompleted(done, stored.firstOrNull()?.uri, stored.firstOrNull()?.mimeType, stored.size)
     }

@@ -1,5 +1,11 @@
 package com.alo.downloader.engine.instagram
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import android.os.Bundle
 import android.util.Log
 import com.alo.downloader.core.instagram.InstagramList
@@ -48,14 +54,23 @@ class InstagramFeed(private val browser: BackgroundBrowserClient, private val ur
         } catch (e: BackgroundBrowserException) {
             Log.w(TAG, "listing stopped: ${e.message}")
             ListEnd(more = true, FailureReason.ENGINE_UNAVAILABLE, "ALO's browser stopped: ${e.message}")
+        } catch (e: CancellationException) {
+            // The page would scroll on with nobody listening.
+            withContext(NonCancellable) { stop() }
+            throw e
         }
     }
 
     /** Ends a running [load] with what it has. */
     suspend fun stop() = tell(P.OP_LIST_STOP)
 
-    /** The service closes the page once nobody holds it any more. */
-    fun close() = hold.close()
+    /** Closes the page, also when a download still keeps the service. */
+    fun close() {
+        CoroutineScope(Dispatchers.Default).launch {
+            tell(P.OP_LIST_CLOSE)
+            hold.close()
+        }
+    }
 
     private suspend fun tell(op: String) {
         runCatching { browser.call(op, Bundle().apply { putString(P.KEY_SESSION, id) }, cookiePageUrl = null, timeoutMs = 2_000) }

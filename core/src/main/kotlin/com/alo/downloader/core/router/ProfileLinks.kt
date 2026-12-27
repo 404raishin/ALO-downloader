@@ -38,14 +38,16 @@ object ProfileLinks {
     }
 
     /**
-     * The address to go on with after the first part. A bare YouTube channel lists its tabs, not
+     * The addresses to go on with after the first part. A bare YouTube channel lists its tabs, not
      * its videos, so item 51 only exists inside a tab.
      */
-    fun continueUrl(url: String): String {
+    fun continueUrls(url: String): List<String> {
         val s = segments(url)
         val bare = PlatformResolver.resolve(url) == Platform.YOUTUBE && s.isNotEmpty() && isChannel(s[0]) &&
             s.size == if (s[0].startsWith("@")) 1 else 2
-        return if (bare) url.substringBefore('?').substringBefore('#').trimEnd('/') + "/videos" else url
+        if (!bare) return listOf(url)
+        val channel = url.substringBefore('?').substringBefore('#').trimEnd('/')
+        return listOf("videos", "shorts", "streams").map { "$channel/$it" }
     }
 
     private fun isChannel(first: String) = first.startsWith("@") || first in setOf("channel", "c", "user")

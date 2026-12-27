@@ -6,7 +6,6 @@ import com.alo.downloader.core.engine.EngineJob
 import com.alo.downloader.core.engine.EngineProgress
 import com.alo.downloader.core.engine.EngineResult
 import com.alo.downloader.core.engine.ErrorClassifier
-import com.alo.downloader.core.engine.OutputScanner
 import com.alo.downloader.core.engine.ProgressListener
 import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.core.model.EngineType
@@ -181,6 +180,12 @@ class TelegramEngine @Inject constructor(
             media.mapIndexed { i, m ->
                 async {
                     slots.withPermit {
+                        // Fetched before a pause: TDLib's own copy is gone by then.
+                        val kept = File(job.workDir, FileNames.sanitize(m.fileName))
+                        if (m.size > 0 && kept.length() == m.size) {
+                            progress.finish(i)
+                            return@withPermit kept
+                        }
                         val cached = try {
                             session.download(m.fileId) { done, total -> progress.update(i, done, total) }
                         } catch (e: CancellationException) {
@@ -189,12 +194,11 @@ class TelegramEngine @Inject constructor(
                         }
                         progress.finish(i)
                         keepCopy(session, m.fileId, cached, FileNames.sanitize(m.fileName), job.workDir)
-                            .also { archive?.record(m.archiveKey, it) }
                     }
                 }
             }.awaitAll()
         }
-        return finished(files, skipped = media.size < all.size, job, title ?: all.first().fileName.substringBeforeLast('.'))
+        return finished(files, archive.keys(files, media.map { it.archiveKey }), title ?: all.first().fileName.substringBeforeLast('.'))
     }
 
     private fun archiveOf(job: EngineJob): TelegramArchive? =
@@ -205,20 +209,12 @@ class TelegramEngine @Inject constructor(
         if (archive == null || PickerRules.pickedIndices(options, type) != null) items
         else items.filterNot { item -> key(item)?.let { it in archive } == true }
 
-    /** Not a file whose name [OutputScanner] passes over: [finished] could not find it again after a failed save. */
-    private fun TelegramArchive.record(key: String?, file: File) {
-        if (key != null && file.length() > 0 && !OutputScanner.isPartial(file)) add(key)
-    }
+    /** What to remember of [files] once they are saved; a cancelled album must not count as downloaded. */
+    private fun TelegramArchive?.keys(files: List<File>, keys: List<String?>): List<String> =
+        if (this == null) emptyList() else files.zip(keys).mapNotNull { (file, key) -> key.takeIf { file.length() > 0 } }
 
-    /**
-     * The result of a run. Files of skipped items may still lie in the task folder, when an
-     * earlier attempt was paused or could not save them; they belong to it too.
-     */
-    private fun finished(fetched: List<File>, skipped: Boolean, job: EngineJob, title: String?): EngineResult {
-        val left = if (skipped) OutputScanner.scan(job.workDir, includeSidecars = true) else emptyList()
-        val files = (fetched + left).distinct()
-        return EngineResult.Success(files, title, alreadyDownloaded = files.isEmpty())
-    }
+    private fun finished(files: List<File>, archiveKeys: List<String>, title: String?): EngineResult =
+        EngineResult.Success(files, title, alreadyDownloaded = files.isEmpty(), archiveKeys = archiveKeys)
 
     /**
      * Moves the finished file out of TDLib's cache into the task folder (copying when the two
@@ -310,12 +306,9 @@ class TelegramEngine @Inject constructor(
                         filesDone = i,
                     ),
                 )
-            }.also {
-                finishedBytes += it.length()
-                archive?.record(item.archiveKey, it)
-            }
+            }.also { finishedBytes += it.length() }
         }
-        return finished(files, skipped = items.size < all.size, job, title)
+        return finished(files, archive.keys(files, items.map { it.archiveKey }), title)
     }
 
     private fun fetchEmbed(client: OkHttpClient, link: TelegramLink.PublicPost): TelegramEmbed {

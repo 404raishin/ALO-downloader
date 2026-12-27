@@ -62,6 +62,8 @@ class InstagramPageWork(private val context: Context) {
                 var inner = (p.text_post_app_info || {}).linked_inline_media;
                 if (inner && !file(p).i && !file(p).v && !(p.carousel_media || []).length) inner = Object.assign({}, inner, {code: p.code, user: p.user, caption: p.caption}), p = inner;
                 var list = p.carousel_media && p.carousel_media.length ? p.carousel_media : [p];
+                // Only the cover of a video: not the post yet.
+                if (list.some(function(m){ return m.media_type === 2 && !file(m).v; })) return null;
                 return {code: p.code || '', user: (p.user || {}).username || '',
                   caption: ((p.caption || {}).text || '').slice(0, 300), files: list.map(file)};
               }
@@ -86,7 +88,7 @@ class InstagramPageWork(private val context: Context) {
               }
               // What the page loaded by itself (see profile-list.js).
               var known = waited >= 2000 && window.__aloList && window.__aloList.byKey[code];
-              if (!S.item && known && known.full) {
+              if (!S.item && known && known.full && known.files.every(function(f){ return f.u; })) {
                 S.item = {code: code, user: known.user, caption: known.cap, files: known.files.map(function(f){
                   return {i: f.vid ? f.t : f.u, ih: f.h, v: f.vid ? f.u : '', vh: f.h, d: ''}; })};
               }

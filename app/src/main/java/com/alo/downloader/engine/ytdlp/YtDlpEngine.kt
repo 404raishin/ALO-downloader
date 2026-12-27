@@ -155,7 +155,9 @@ class YtDlpEngine @Inject constructor(
         val title = callback.title ?: readTitle(metaFile)
         if (response.exitCode != 0) {
             val text = (response.err + "\n" + log.text()).trim().ifEmpty { "yt-dlp exited with code ${response.exitCode}" }
-            return EngineResult.Failure(ErrorClassifier.toError(text, type, job.cookieFile != null))
+            val error = ErrorClassifier.toError(text, type, job.cookieFile != null)
+            // A channel without Shorts, for one.
+            return EngineResult.Failure(if (NO_TAB in text) error.copy(reason = FailureReason.NO_MEDIA) else error)
         }
         val files = OutputScanner.scan(job.workDir)
         return when {
@@ -246,6 +248,7 @@ class YtDlpEngine @Inject constructor(
         const val RETRY_WITHOUT_ARIA2C = "[ALO] aria2c failed, retrying with yt-dlp's own downloader"
         const val RETRY_WITHOUT_SUBTITLES = "[ALO] Subtitles could not be downloaded, retrying without them"
 
+        private val NO_TAB = Regex("does not have an? \\w+ tab")
         private const val SUBTITLES_FAILED = "Unable to download video subtitles"
 
         /** Failures another attempt with different options cannot fix. */

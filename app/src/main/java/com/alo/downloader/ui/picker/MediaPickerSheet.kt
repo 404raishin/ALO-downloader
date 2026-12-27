@@ -292,7 +292,7 @@ private fun FeedFooter(feed: MediaPickerFlow.Feed, flow: MediaPickerFlow) {
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        if (feed.more) {
+        if (feed.more && !feed.refused) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (feed.limit > 0) {
                     TextButton(onClick = { flow.loadMore(all = false) }) { Text(stringResource(R.string.picker_profile_more, feed.limit)) }

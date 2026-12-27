@@ -5,9 +5,39 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Second round: what the full review left open, Threads, profiles, speed
+
+**Instagram and Threads.**
+- Threads posts and profiles, which no engine supports. A profile, story or highlight link opens a picker that lists the photos and videos in parts; tick some, only photos, only videos, or load everything. Each post is its own download, so a stop half way keeps what is saved. Files: `engine/instagram/`, `assets/page/profile-list.js`, `picker/`, `core/instagram/InstagramList.kt`.
+- Listing and downloads share one queue. When the site refuses, ALO stops, also holds the waiting posts of the same account and does not offer to list on.
+- A video whose address the page lacks is no longer saved as its cover picture.
+
+**Speed.**
+- Settings > Engines > "Instagram and Threads speed": Steady, Normal (default), Fast. Faster means a higher chance of being flagged. Median pauses, calculated over 500 simulated runs (`SitePaceTest`):
+
+| Posts at once | Steady (as beta.18) | Normal | Fast |
+|---|---|---|---|
+| 5 | 55 s | 20 s | 11 s |
+| 12 | 2 min 34 s | 1 min 24 s | 40 s |
+| 50 | 17 min 28 s | 10 min 30 s | 4 min 18 s |
+
+- Photos picked from a list need no pause: they come from the file servers, four at a time and without the login. Ready-made videos no longer start yt-dlp first. Measured on the CI emulator with tiny files (`InstagramSpeedTest`): one video 191 to 17 ms, ten photos 131 to 65 ms, opening a post 0.55 s.
+
+**Other profiles.** "Items per profile" (default 50, 0 = all) and "Continue with the next N" on the finished card. Files: `ProfileLinks`, `YtDlpArgs`, `GalleryDlArgs`.
+
+**Logins.** Expired logins are recognised on more sites; posts that waited or failed for want of a login continue after it, Telegram included; scheduled tasks keep their time; hints on the YouTube and Instagram login pages. Files: `ErrorClassifier`, `CookieRepository`, `DownloadManager`, `Daos`.
+
+**Network.** The proxy also covers engine updates, Telegram, the login page, the hidden browser and picker pictures. Web views go direct when the proxy itself has a login; Telegram goes direct with SOCKS4. The speed limit also covers page files and Telegram's web preview, not TDLib. Known platforms are HTTPS only. Files: `net/`, `ProxyAddress`, `WebViewProxy`, `Throttle`.
+
+**Telegram.** Send the code again, change the number, `?single` links, "Skip already downloaded". A file counts as downloaded only once it is saved. Files: `telegram/`.
+
+**Chinese.** Lines and errors from the engines are translated on screen (`EngineText`); logs and copied reports stay English.
+
+**Not tested:** real Instagram and Threads pages, stories, real logins.
+
 ### Full review: Instagram, logins, queue, storage and buttons
 
-A front-to-back inspection of the app (method: the pstack skills). About 40 problems found; the ones worth fixing are below.
+A front-to-back inspection of the app (method: the pstack skills). 86 problems found; the ones fixed first are below.
 
 **Instagram looked like a bot.**
 - Why: ALO passed `--sleep-request 1` to gallery-dl, which cut its own 6 to 12 second pause between Instagram requests down to 1 second. yt-dlp and gallery-dl also sent the saved login from what looks like a different computer than the login browser, and after a refusal ALO tried a second engine, updated the engines and tried again.

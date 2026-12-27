@@ -160,15 +160,8 @@ class PageMediaEngine @Inject constructor(
         )
     }
 
-    /** Fetches [ref] as a plain file. Files of one task fetched side by side share one [throttle]. */
-    suspend fun fetch(
-        job: EngineJob,
-        ref: PageMediaRef,
-        dir: File,
-        listener: ProgressListener,
-        done: Int,
-        throttle: Throttle? = Throttle.of(job.options.rateLimit),
-    ): EngineResult {
+    /** Fetches [ref] as a plain file. */
+    suspend fun fetch(job: EngineJob, ref: PageMediaRef, dir: File, listener: ProgressListener, done: Int): EngineResult {
         val builder = Request.Builder()
             .url(ref.url)
             .header("User-Agent", userAgent())
@@ -176,6 +169,7 @@ class PageMediaEngine @Inject constructor(
             .header("Accept", "image/avif,image/webp,image/*,video/*,*/*;q=0.8")
         cookieHeader(ref.url)?.let { builder.header("Cookie", it) }
         val call = http.withProxy(job.options.proxy).newCall(builder.build())
+        val throttle = Throttle.of(job.options.rateLimit)
         val running = calls.computeIfAbsent(job.taskId) { ConcurrentHashMap.newKeySet() }.apply { add(call) }
         if (job.taskId in canceled) call.cancel()
         return try {

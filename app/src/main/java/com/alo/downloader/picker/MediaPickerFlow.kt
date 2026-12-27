@@ -85,7 +85,10 @@ class MediaPickerFlow(
         val limit: Int = 0,
         /** Why listing stopped early, if it did. */
         val reason: FailureReason? = null,
-    )
+    ) {
+        /** The site stopped ALO: asking again would make things worse. */
+        val refused: Boolean get() = reason in REFUSALS
+    }
 
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
@@ -206,11 +209,11 @@ class MediaPickerFlow(
         var end: ListEnd
         do {
             val before = open.profile.posts.size
-            end = open.load(if (limit == 0) DEFAULT_GO else limit) { profile ->
+            end = lister.load(link.request.url, open, if (limit == 0) DEFAULT_GO else limit) { profile ->
                 // Not after a tap on Download or Cancel: that would bring the sheet back.
                 if (current === link && feed === open && _state.value != State.Idle) showPosts(link.request.url, profile, Feed(profile.posts.size, loading = true, toEnd, limit = limit))
             }
-            lister.feedPaused(link.request.url, end)
+            end.reason?.let { downloadManager.holdAccount(PlatformResolver.resolve(link.request.url), it) }
             val loadingAll = (_state.value as? State.Picking)?.feed?.loadingAll == true
         } while (toEnd && loadingAll && end.more && end.reason == null && open.profile.posts.size > before)
         updateFeed { it.copy(loading = false, loadingAll = false, more = end.more, reason = end.reason) }

@@ -1,5 +1,6 @@
 package com.alo.downloader.picker
 
+import com.alo.downloader.core.instagram.ListedProfile
 import android.content.Context
 import android.util.Log
 import com.alo.downloader.core.engine.ErrorClassifier
@@ -71,10 +72,17 @@ class MediaLister @Inject constructor(
     /** Posts to list per go; 0 means everything. */
     suspend fun feedLimit(): Int = settingsRepository.current().profileItemLimit
 
-    /** After each round of listing: the next download waits its turn, and a refused login is marked. */
-    suspend fun feedPaused(url: String, end: ListEnd) {
-        instagramPace.finished()
+    /** Lists up to [max] more posts, when no download is asking the site; a refused login is marked. */
+    suspend fun load(url: String, feed: InstagramFeed, max: Int, onPosts: (ListedProfile) -> Unit): ListEnd {
+        instagramPace.start(feed)
+        val end = try {
+            feed.load(max, onPosts)
+        } finally {
+            instagramPace.finished()
+        }
+        if (end.reason != null) instagramPace.forget(feed)
         if (end.reason == FailureReason.COOKIE_EXPIRED) cookies.markExpired(PlatformResolver.resolve(url))
+        return end
     }
 
     /**

@@ -1,5 +1,7 @@
 package com.alo.downloader.download
 
+import com.alo.downloader.core.model.FailureReason
+import com.alo.downloader.core.router.EngineRouter
 import com.alo.downloader.core.model.Platform
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -138,8 +140,14 @@ class DownloadManager @Inject constructor(
      * over the login. Other websites share one platform, so there only links on [sites] count.
      */
     suspend fun resumeAfterLogin(platform: Platform, sites: Set<String> = emptySet()) {
-        val tasks = taskDao.waitingForLogin(platform.id, System.currentTimeMillis() - LOGIN_RETRY_MS)
+        val since = System.currentTimeMillis() - LOGIN_RETRY_MS
+        val tasks = (if (platform in EngineRouter.instagramFamily) EngineRouter.instagramFamily else setOf(platform)).flatMap { taskDao.waitingForLogin(it.id, since) }
         putBack(tasks.filter { t -> platform != Platform.GENERIC || LinkExtractor.hostOf(t.url)?.let(SiteAddress::siteOf) in sites })
+    }
+
+    /** Holds the waiting tasks of an account the site stopped, as a failed download does. */
+    suspend fun holdAccount(platform: Platform, reason: FailureReason) {
+        if (EngineRouter.stopsAccount(platform, reason)) EngineRouter.heldWith(platform, reason).forEach { taskDao.holdQueued(it.id, reason) }
     }
 
     /** Into the queue, or back to waiting when the start time is still to come. */
@@ -177,15 +185,15 @@ class DownloadManager @Inject constructor(
         // The button goes with it, so a second tap cannot queue the same part twice.
         taskDao.setOptions(id, DownloadOptionsCodec.encode(options.copy(profileNext = 0)))
         enqueue(
-            listOf(
+            ProfileLinks.continueUrls(task.url).map { url ->
                 Request(
-                    url = ProfileLinks.continueUrl(task.url),
+                    url = url,
                     options = options.copy(profileOffset = options.profileNext, profileNext = 0),
                     title = task.title,
                     // The other engine counts the profile's files differently.
                     forcedEngine = EngineType.fromId(task.engine),
-                ),
-            ),
+                )
+            },
         )
         return true
     }

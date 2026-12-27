@@ -63,12 +63,16 @@ class InstagramListWork(context: Context, url: String, private val html: String?
             val ask = InstagramList.ask(target, max - given, known, links = useLinks, story = isStory && ticks >= ASK_AFTER)
             val text = page.evaluate("window.__aloList && window.__aloList.take($ask)")
             val part = InstagramList.parse(text)
+            // Opened again, the page first shows posts ALO already has.
+            val moved = part != null && part.seen > (last?.seen ?: 0)
             if (part != null) last = part
             val posts = part?.posts.orEmpty()
             if (posts.isNotEmpty()) {
                 given += posts.size
                 idle = 0
                 onPart(text!!)
+            } else if (moved) {
+                idle = 0
             } else {
                 idle++
             }

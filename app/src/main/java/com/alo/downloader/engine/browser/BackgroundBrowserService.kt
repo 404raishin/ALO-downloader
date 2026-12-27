@@ -66,8 +66,8 @@ class BackgroundBrowserService : Service() {
         val reply = try {
             WebViewProxy.set(request.getString(P.KEY_PROXY))
             // An open page has newer cookies than the saved ones; do not turn those back.
-            if (lists.isEmpty() || (op != P.OP_LIST_STOP && request.getString(P.KEY_SESSION) !in lists)) {
-                BrowserCookies.load(request.getString(P.KEY_COOKIES), clearFirst = running == 1 && lists.isEmpty())
+            if (lists.isEmpty()) {
+                BrowserCookies.load(request.getString(P.KEY_COOKIES), clearFirst = running == 1)
             }
             Message.obtain(null, P.MSG_RESULT).apply { data = perform(op, request, replyTo) }
         } catch (e: CancellationException) {
@@ -151,6 +151,10 @@ class BackgroundBrowserService : Service() {
         }
         P.OP_LIST_STOP -> {
             lists[request.getString(P.KEY_SESSION)]?.stop()
+            Bundle()
+        }
+        P.OP_LIST_CLOSE -> {
+            lists.remove(request.getString(P.KEY_SESSION))?.close()
             Bundle()
         }
         P.OP_DEBUG_READ_COOKIES -> {

@@ -158,7 +158,10 @@ data class ListedProfile(val url: String, val page: InstagramLinks.Page, val pos
             val all = files.size == post.files.size
             // The post's page may offer a better video than the one listed; Threads has no better one.
             val direct = post.complete && files.all { post.files[it].url != null && (isThreads || !post.files[it].isVideo) }
-            var options = base.copy(pageMedia = if (direct) refs(post, files) else emptyList())
+            var options = base.copy(
+                pageMedia = if (direct) refs(post, files) else emptyList(),
+                pageTitle = if (direct) title(post) else null,
+            )
             if (!all) {
                 // Not in the archive: the rest of the post was not downloaded.
                 options = options.copy(

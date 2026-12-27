@@ -28,7 +28,6 @@ import com.alo.downloader.engine.ytdlp.YtDlpEngine
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -70,13 +69,18 @@ class InstagramEngine @Inject constructor(
             if (error.reason == FailureReason.CANCELED || error.reason == FailureReason.STORAGE) return result
             if (code == null) return failure(FailureReason.NOT_FOUND, "The files are no longer there. Open the link again to list them anew. (${error.message})")
             Log.i(TAG, "${job.taskId}: listed address failed, opening the post: ${error.message}")
-            delay(pace.waitMillis())
         }
         if (!InstagramLinks.isPost(job.url)) return failure(FailureReason.NO_MEDIA, "ALO's browser could not list this page")
         if (!BrowserProcess.supported) return failure(FailureReason.ENGINE_UNAVAILABLE, "ALO's browser needs Android 9 or newer")
         listener.onProgress(EngineProgress(line = "[ALO] Opening the post in ALO's browser"))
-        val opened = browser.open(job.url)
-        if (picked.isNotEmpty()) pace.finished()
+        // Picked files got here without a turn (see DownloadExecutor).
+        val ownTurn = picked.isNotEmpty()
+        if (ownTurn) pace.start()
+        val opened = try {
+            browser.open(job.url)
+        } finally {
+            if (ownTurn) pace.finished()
+        }
         val post = when (val page = opened) {
             is InstagramPageResult.Found -> page.post
             is InstagramPageResult.Failed -> {
@@ -126,9 +130,9 @@ class InstagramEngine @Inject constructor(
 
     /** A few files at a time, in the post's order. The first failure stops the others. */
     private suspend fun fetchAll(job: EngineJob, named: List<Named>, title: String, listener: ProgressListener): List<File> = coroutineScope {
-        val slots = Semaphore(PARALLEL_FILES)
+        // One at a time under a speed limit, which each transfer keeps for itself.
+        val slots = Semaphore(if (Throttle.of(job.options.rateLimit) == null) PARALLEL_FILES else 1)
         val ytDlpTurn = Mutex() // yt-dlp runs once per task
-        val throttle = Throttle.of(job.options.rateLimit)
         val shares = AtomicIntegerArray(named.size)
         val done = AtomicInteger()
         fun report(p: EngineProgress) = listener.onProgress(
@@ -148,7 +152,7 @@ class InstagramEngine @Inject constructor(
                         p.percent?.let { shares.set(i, it.toInt().coerceIn(0, 100)) }
                         report(p)
                     }
-                    when (val result = fetch(job, item.file, item.title, dir, own, throttle, ytDlpTurn)) {
+                    when (val result = fetch(job, item.file, item.title, dir, own, ytDlpTurn)) {
                         is EngineResult.Success -> {
                             shares.set(i, 100)
                             done.incrementAndGet()
@@ -179,7 +183,6 @@ class InstagramEngine @Inject constructor(
         title: String,
         dir: File,
         listener: ProgressListener,
-        throttle: Throttle?,
         ytDlpTurn: Mutex,
     ): EngineResult {
         val manifest = file.dashManifest
@@ -197,7 +200,7 @@ class InstagramEngine @Inject constructor(
         val ref = PageMediaRef(file.url, if (file.isVideo) MediaKind.VIDEO else MediaKind.IMAGE, title)
         // The ready-made file is an MP4 already; starting yt-dlp for it only costs time.
         if (!file.isVideo || !job.options.needsYtDlp()) {
-            val result = files.fetch(job, ref, dir, listener, 0, throttle)
+            val result = files.fetch(job, ref, dir, listener, 0)
             if (!file.isVideo || result is EngineResult.Success || files.isCanceled(job.taskId)) return result
             dir.listFiles()?.forEach { it.deleteRecursively() }
         }

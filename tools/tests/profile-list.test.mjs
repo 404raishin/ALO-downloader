@@ -143,14 +143,16 @@ const postScript = /val SCRIPT = """([\s\S]*?)"""/.exec(kotlin)[1];
 
 function post(pathname, host, data, known) {
   const asked = [];
+  let now = 0;
   const window = {__aloList: known && {byKey: known}};
   const context = {
-    window, BigInt, location: {href: `https://${host}${pathname}`, pathname, hostname: host},
+    window, BigInt, Date: {now: () => now}, location: {href: `https://${host}${pathname}`, pathname, hostname: host},
     document: {cookie: '', documentElement: {innerHTML: ''}, querySelectorAll: () => (data ? [{textContent: JSON.stringify(data)}] : [])},
     fetch: (url) => { asked.push(url); return Promise.resolve({status: 200, text: () => Promise.resolve('{}')}); },
   };
   vm.createContext(context);
-  const run = () => JSON.parse(vm.runInContext(postScript, context));
+  // The app looks at the page twice a second.
+  const run = () => { now += 500; return JSON.parse(vm.runInContext(postScript, context)); };
   return {run, asked};
 }
 
@@ -173,9 +175,16 @@ test('a Threads post that carries an Instagram post, and one with only text', ()
 test('an Instagram post falls back to what the page loaded, then asks once', () => {
   const known = {ABCDE1: {full: true, user: 'alo.test', cap: '', files: [{u: 'https://cdn/k.jpg', t: '', vid: false, h: 9}]}};
   const p = post('/p/ABCDE1/', 'www.instagram.com', null, known);
-  p.run(); p.run();
+  for (let i = 0; i < 4; i++) p.run();
   assert.equal(p.run().item.files[0].i, 'https://cdn/k.jpg');
   const q = post('/p/ABCDE1/', 'www.instagram.com', null);
-  for (let i = 0; i < 9; i++) q.run();
+  for (let i = 0; i < 12; i++) q.run();
   assert.equal(q.asked.length, 1);
+});
+
+test('a video whose address the page does not have is not taken for a picture', () => {
+  const known = {ABCDE1: {full: true, user: 'alo.test', cap: '', files: [{u: '', t: 'https://cdn/cover.jpg', vid: true, h: 9}]}};
+  const p = post('/p/ABCDE1/', 'www.instagram.com', {xdt_api__v1__media__shortcode__web_info: {items: [{code: 'ABCDE1', user: me, media_type: 2, ...pic('c')}]}}, known);
+  for (let i = 0; i < 12; i++) assert.equal(p.run().item, null);
+  assert.equal(p.asked.length, 1);
 });

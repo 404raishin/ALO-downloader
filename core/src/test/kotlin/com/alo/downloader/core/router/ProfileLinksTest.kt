@@ -54,11 +54,11 @@ class ProfileLinksTest {
     }
 
     @Test
-    fun `goes on inside the videos tab of a bare channel`() {
-        assertEquals("https://www.youtube.com/@user/videos", ProfileLinks.continueUrl("https://www.youtube.com/@user?si=x"))
-        assertEquals("https://www.youtube.com/channel/UC1/videos", ProfileLinks.continueUrl("https://www.youtube.com/channel/UC1/"))
-        assertEquals("https://www.youtube.com/@user/shorts", ProfileLinks.continueUrl("https://www.youtube.com/@user/shorts"))
-        assertEquals("https://x.com/user", ProfileLinks.continueUrl("https://x.com/user"))
+    fun `goes on inside the tabs of a bare channel`() {
+        fun tabs(channel: String) = listOf("$channel/videos", "$channel/shorts", "$channel/streams")
+        assertEquals(tabs("https://www.youtube.com/@user"), ProfileLinks.continueUrls("https://www.youtube.com/@user?si=x"))
+        assertEquals(tabs("https://www.youtube.com/channel/UC1"), ProfileLinks.continueUrls("https://www.youtube.com/channel/UC1/"))
+        for (url in listOf("https://www.youtube.com/@user/shorts", "https://x.com/user")) assertEquals(listOf(url), ProfileLinks.continueUrls(url))
     }
 
     @Test
