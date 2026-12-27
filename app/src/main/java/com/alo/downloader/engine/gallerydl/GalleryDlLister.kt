@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,8 +38,10 @@ class GalleryDlLister @Inject constructor(private val runtime: GalleryDlRuntime)
         val out = Collections.synchronizedList(mutableListOf<String>())
         val err = Collections.synchronizedList(mutableListOf<String>())
         val thread = AtomicLong(0)
+        val canceled = AtomicBoolean(false)
         val callback = object : GalleryDlCallback {
             override fun onThread(id: Long) = thread.set(id)
+            override fun isCanceled(): Boolean = canceled.get()
             override fun onLine(stream: String, line: String) {
                 if (stream == "out") out += line else err += line
             }
@@ -48,6 +51,7 @@ class GalleryDlLister @Inject constructor(private val runtime: GalleryDlRuntime)
             try {
                 awaitCancellation()
             } finally {
+                canceled.set(true)
                 thread.get().takeIf { it != 0L }?.let { id -> runCatching { bridge.callAttr("cancel", id) } }
             }
         }

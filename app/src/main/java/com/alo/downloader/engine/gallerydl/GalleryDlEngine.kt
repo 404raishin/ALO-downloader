@@ -21,6 +21,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,20 +34,36 @@ import javax.inject.Singleton
 class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime) : DownloadEngine {
     override val type = EngineType.GALLERY_DL
 
-    private val threads = ConcurrentHashMap<String, Long>()
-    private val canceled = ConcurrentHashMap.newKeySet<String>()
+    /** A download from its start (it may wait for another run first) to its end. */
+    private class Call {
+        @Volatile var canceled = false
+        /** Python thread to interrupt, once gallery-dl runs. */
+        @Volatile var thread: Long? = null
+    }
+
+    private val calls = ConcurrentHashMap<String, Call>()
 
     override suspend fun isAvailable(): Boolean = runtime.bridge() != null
 
     override suspend fun download(job: EngineJob, listener: ProgressListener): EngineResult {
-        val first = runOnce(job, job.url, emptyList(), listener)
+        val call = Call()
+        calls[job.taskId] = call
+        try {
+            return download(job, call, listener)
+        } finally {
+            calls.remove(job.taskId, call)
+        }
+    }
+
+    private suspend fun download(job: EngineJob, call: Call, listener: ProgressListener): EngineResult {
+        val first = runOnce(job, call, job.url, emptyList(), listener)
         val failure = first as? EngineResult.Failure ?: return first
         if (!GalleryDlGeneric.shouldTry(job.url, job.platform, failure.error.reason)) return first
         // No gallery-dl extractor for this website: read the page with gallery-dl's generic
         // extractor, which takes the pictures and media files the page's HTML references.
         Log.i(TAG, "${job.taskId}: unsupported website, trying gallery-dl's generic extractor")
         listener.onProgress(EngineProgress(line = GENERIC_LINE))
-        val generic = runOnce(job, GalleryDlGeneric.url(job.url), GalleryDlGeneric.extraArgs(job.options), listener)
+        val generic = runOnce(job, call, GalleryDlGeneric.url(job.url), GalleryDlGeneric.extraArgs(job.options), listener)
         return when (generic) {
             is EngineResult.Success -> generic
             // Keep "unsupported" when the page held nothing either: the next layer (the browser
@@ -64,12 +81,17 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
         }
     }
 
-    private suspend fun runOnce(job: EngineJob, url: String, extraArgs: List<String>, listener: ProgressListener): EngineResult = coroutineScope {
+    private suspend fun runOnce(
+        job: EngineJob,
+        call: Call,
+        url: String,
+        extraArgs: List<String>,
+        listener: ProgressListener,
+    ): EngineResult = coroutineScope {
         val bridge = runtime.bridge() ?: return@coroutineScope EngineResult.Failure(
             DownloadError(FailureReason.ENGINE_UNAVAILABLE, runtime.initError ?: "gallery-dl is not available", type),
         )
         job.workDir.mkdirs()
-        canceled.remove(job.taskId)
         val args = GalleryDlArgs.build(url, job.options, job.workDir, job.cookieFile, job.archiveFile, extraArgs)
         val log = OutputTail()
         val done = AtomicInteger(0)
@@ -78,8 +100,10 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
 
         val callback = object : GalleryDlCallback {
             override fun onThread(id: Long) {
-                threads[job.taskId] = id
+                call.thread = id
             }
+
+            override fun isCanceled(): Boolean = call.canceled
 
             override fun onLine(stream: String, line: String) {
                 when (val parsed = GalleryDlOutput.parse(stream, line)) {
@@ -93,13 +117,15 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
             }
         }
 
+        // Set once Python has returned, so finishing normally does not send a cancel.
+        val finished = AtomicBoolean(false)
         // The Python call blocks this thread; a sibling coroutine turns coroutine
         // cancellation into a KeyboardInterrupt inside gallery-dl.
         val watcher = launch(Dispatchers.Default) {
             try {
                 awaitCancellation()
             } finally {
-                if (threads.containsKey(job.taskId)) cancel(job.taskId)
+                if (!finished.get()) cancel(call)
             }
         }
         val code = try {
@@ -107,11 +133,12 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
                 bridge.callAttr("run", args.toTypedArray(), callback, runtime.wheelDir.absolutePath).toInt()
             }
         } finally {
-            threads.remove(job.taskId)
+            finished.set(true)
+            call.thread = null
             watcher.cancel()
         }
 
-        if (canceled.remove(job.taskId)) {
+        if (call.canceled) {
             return@coroutineScope EngineResult.Failure(DownloadError(FailureReason.CANCELED, "Canceled", type))
         }
         val files = OutputScanner.scan(job.workDir)
@@ -135,9 +162,13 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
     }
 
     override fun cancel(taskId: String) {
-        val thread = threads[taskId] ?: return
-        canceled += taskId
-        runCatching { runtime.bridge()?.callAttr("cancel", thread) }
+        calls[taskId]?.let { cancel(it) }
+    }
+
+    private fun cancel(call: Call) {
+        // Before reading the thread: Python reports its thread first and then asks isCanceled.
+        call.canceled = true
+        call.thread?.let { runCatching { runtime.bridge()?.callAttr("cancel", it) } }
     }
 
     private fun titleFor(count: Int, first: String): String = if (count == 1) first else "$first (+${count - 1})"

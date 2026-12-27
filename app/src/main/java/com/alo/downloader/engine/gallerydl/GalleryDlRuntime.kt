@@ -39,4 +39,7 @@ class GalleryDlRuntime @Inject constructor(@ApplicationContext private val conte
 interface GalleryDlCallback {
     fun onThread(id: Long)
     fun onLine(stream: String, line: String)
+
+    /** Asked while waiting for another run and before starting; true means do not start. */
+    fun isCanceled(): Boolean
 }
