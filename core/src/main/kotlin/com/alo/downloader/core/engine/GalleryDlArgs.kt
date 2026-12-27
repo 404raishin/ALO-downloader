@@ -33,9 +33,9 @@ object GalleryDlArgs {
         // task reports "rate limited" (and offers a login) rather than sitting still for minutes.
         opt("-o", "sleep-429=0")
         cookieFile?.let { opt("--cookies", it.absolutePath) }
-        if (options.useArchive && archiveFile != null) opt("--download-archive", archiveFile.absolutePath)
+        if (options.useArchive && archiveFile != null && !templateOnly(options)) opt("--download-archive", archiveFile.absolutePath)
         options.proxy?.takeIf { it.isNotBlank() }?.let { opt("--proxy", it) }
-        YtDlpArgs.rateLimit(options.rateLimit)?.let { opt("--limit-rate", it) }
+        if (!templateOnly(options)) YtDlpArgs.rateLimit(options.rateLimit)?.let { opt("--limit-rate", it) }
         args += pacing(url, options)
         if (options.forceIpv4) opt("--force-ipv4")
         if (options.downloadPlaylist) options.playlistItems?.takeIf { it.isNotBlank() }?.let { opt("--range", it) }
@@ -62,6 +62,10 @@ object GalleryDlArgs {
         return args
     }
 
+    /** A gallery-dl template that replaces ALO's options: the optional ones stay out. */
+    private fun templateOnly(options: DownloadOptions): Boolean =
+        options.customReplacesDefaults && options.customArgsFor(EngineType.GALLERY_DL).isNotEmpty()
+
     /** gallery-dl's own pause between Instagram requests is 6 to 12 s, random. */
     private const val INSTAGRAM_MIN_SLEEP = 12.0
 
@@ -76,7 +80,7 @@ object GalleryDlArgs {
             val browser = listOf("-o", "extractor.instagram.browser=chrome:windows")
             return if (seconds > INSTAGRAM_MIN_SLEEP) browser + listOf("--sleep-request", trim(seconds)) else browser
         }
-        return if (seconds > 0) listOf("--sleep-request", trim(seconds)) else emptyList()
+        return if (seconds > 0 && !templateOnly(options)) listOf("--sleep-request", trim(seconds)) else emptyList()
     }
 
     private fun trim(d: Double): String = if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()
