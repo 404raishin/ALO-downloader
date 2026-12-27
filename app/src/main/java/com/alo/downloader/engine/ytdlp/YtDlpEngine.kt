@@ -122,7 +122,16 @@ class YtDlpEngine @Inject constructor(
     /** taskId -> id of the yt-dlp run currently working on it, for [cancel]. */
     private val calls = ConcurrentHashMap<String, String>()
 
+    /** One run, repeated without subtitles when only those were refused: yt-dlp fetches them before the video. */
     private suspend fun attempt(job: EngineJob, listener: ProgressListener, extraArgs: List<String> = emptyList()): EngineResult {
+        val result = runOnce(job, listener, extraArgs)
+        if (result !is EngineResult.Failure || result.reason in FINAL || SUBTITLES_FAILED !in result.error.log) return result
+        Log.i(TAG, "${job.taskId}: subtitles failed, retrying without them: ${result.error}")
+        listener.onProgress(EngineProgress(line = RETRY_WITHOUT_SUBTITLES))
+        return runOnce(job, listener, extraArgs + YtDlpArgs.NO_SUBTITLES)
+    }
+
+    private suspend fun runOnce(job: EngineJob, listener: ProgressListener, extraArgs: List<String>): EngineResult {
         val metaFile = File(job.workDir, ".meta/info.tsv").apply { parentFile?.mkdirs(); delete() }
         val args = YtDlpArgs.build(job.options, job.workDir, job.cookieFile, job.archiveFile, aria2cCaCertificate = runtime.caCertificate) +
             extraArgs + listOf("--print-to-file", "video:%(title)s\t%(thumbnail)s", metaFile.absolutePath) + job.url
@@ -228,6 +237,9 @@ class YtDlpEngine @Inject constructor(
         /** Progress lines announcing a second attempt (shown on the task card, checked by tests). */
         const val RETRY_DEFAULT_CLIENTS = "[ALO] Fast YouTube clients failed, retrying with yt-dlp's defaults"
         const val RETRY_WITHOUT_ARIA2C = "[ALO] aria2c failed, retrying with yt-dlp's own downloader"
+        const val RETRY_WITHOUT_SUBTITLES = "[ALO] Subtitles could not be downloaded, retrying without them"
+
+        private const val SUBTITLES_FAILED = "Unable to download video subtitles"
 
         /** Failures another attempt with different options cannot fix. */
         private val FINAL = setOf(FailureReason.CANCELED, FailureReason.STORAGE)
