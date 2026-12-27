@@ -142,13 +142,29 @@ class TdlibSession(
         client.checkAuthenticationPassword(password).getOrThrow()
     }
 
-    suspend fun logOut() {
-        client.logOut().getOrThrow()
+    /**
+     * Ends this client and waits until TDLib has let go of its database folder. Every step has
+     * a time limit: logging out waits for the network, so offline only the local side ends.
+     */
+    suspend fun close(logOut: Boolean = false) {
+        if (logOut) {
+            runCatching {
+                withTimeoutOrNull(LOG_OUT_TIMEOUT_MS) { if (client.logOut() is TdlResult.Success) awaitClosed() }
+            }
+        }
+        if (auth.value !is TelegramAuth.Closed) {
+            runCatching {
+                withTimeoutOrNull(CLOSE_TIMEOUT_MS) {
+                    client.close()
+                    awaitClosed()
+                }
+            }
+        }
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
-    suspend fun close() {
-        runCatching { client.close() }
-        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    private suspend fun awaitClosed() {
+        auth.first { it is TelegramAuth.Closed }
     }
 
     /** Waits while TDLib is still starting; false as soon as it needs a login (or times out). */
@@ -248,6 +264,8 @@ class TdlibSession(
 
     private companion object {
         const val TAG = "AloTelegram"
+        const val LOG_OUT_TIMEOUT_MS = 10_000L
+        const val CLOSE_TIMEOUT_MS = 5_000L
         const val HISTORY_PAGE = 50
         const val MAX_HISTORY_PAGES = 40
         const val DOWNLOAD_PRIORITY = 32

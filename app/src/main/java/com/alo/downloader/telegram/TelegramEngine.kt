@@ -1,5 +1,6 @@
 package com.alo.downloader.telegram
 
+import android.util.Log
 import com.alo.downloader.core.engine.DownloadEngine
 import com.alo.downloader.core.engine.EngineJob
 import com.alo.downloader.core.engine.EngineProgress
@@ -78,9 +79,17 @@ class TelegramEngine @Inject constructor(
         val client = clientFor(job)
         val embed = runCatching { fetchEmbed(client, link) }.getOrNull()
         if (embed != null && embed.mediaUrls.isNotEmpty()) {
+            if (embed.needsApp) {
+                tdlibMessages(job.url)?.let { (session, messages) ->
+                    return downloadMessages(session, messages, job, listener, title = titleOf(embed, link))
+                }
+                Log.i(TAG, "${job.taskId}: $PARTIAL_LINE")
+            }
             val urls = picked(embed.mediaUrls, job.options)
             if (urls.isEmpty()) return failure(FailureReason.NO_MEDIA, "None of the picked items are in this post any more")
-            val files = fetchAll(client, urls, "${link.username}_${link.messageId}", job, listener)
+            // On every update, because each one replaces the line shown on the task card.
+            val noted = if (embed.needsApp) ProgressListener { listener.onProgress(it.copy(line = PARTIAL_LINE)) } else listener
+            val files = fetchAll(client, urls, "${link.username}_${link.messageId}", job, noted)
             return EngineResult.Success(files, title = titleOf(embed, link))
         }
         // The preview hides documents and large videos; TDLib can still get them.
@@ -126,6 +135,21 @@ class TelegramEngine @Inject constructor(
             ?: return failure(FailureReason.PRIVATE_CONTENT, "Join this chat in Telegram first; ALO does not join chats for you")
         val limit = job.options.maxItems.takeIf { it > 0 } ?: DEFAULT_CHANNEL_ITEMS
         return downloadMessages(session, session.recentMediaMessages(chatId, limit), job, listener, title = null)
+    }
+
+    /**
+     * All files of a public post whose web preview leaves some out, or null when the preview
+     * has to do: not logged in, or this account cannot read the post.
+     */
+    private suspend fun tdlibMessages(url: String): Pair<TdlibSession, List<dev.g000sha256.tdl.dto.Message>>? {
+        val session = repository.readySession() ?: return null
+        val messages = try {
+            session.messagesForLink(url)
+        } catch (e: TelegramException) {
+            Log.w(TAG, "Telegram account cannot read the post, using its web preview", e)
+            return null
+        }
+        return if (messages.any { session.mediaOf(it).isNotEmpty() }) session to messages else null
     }
 
     /** Returns null when no logged-in TDLib session is available. */
@@ -385,7 +409,8 @@ class TelegramEngine @Inject constructor(
     private fun toProxy(url: String): Proxy? = runCatching {
         val uri = URI(url)
         val type = if (uri.scheme.startsWith("socks")) Proxy.Type.SOCKS else Proxy.Type.HTTP
-        Proxy(type, InetSocketAddress.createUnresolved(uri.host, uri.port))
+        val port = if (uri.port > 0) uri.port else if (type == Proxy.Type.SOCKS) 1080 else 8080
+        Proxy(type, InetSocketAddress.createUnresolved(uri.host, port))
     }.getOrNull()
 
     private fun titleOf(embed: TelegramEmbed, link: TelegramLink.PublicPost): String =
@@ -413,7 +438,9 @@ class TelegramEngine @Inject constructor(
             is TelegramLink.PublicPost -> {
                 val embed = runCatching { fetchEmbed(client, link) }.getOrNull()
                 if (embed != null && embed.mediaUrls.isNotEmpty()) {
-                    MediaListings.fromTelegramPreview(embed.files, titleOf(embed, link))
+                    val full = if (embed.needsApp) tdlibMessages(url) else null
+                    full?.let { (session, messages) -> listing(session, messages) }
+                        ?: MediaListings.fromTelegramPreview(embed.files, titleOf(embed, link))
                 } else {
                     listWithTdlib { it.messagesForLink(url) }
                 }
@@ -441,12 +468,20 @@ class TelegramEngine @Inject constructor(
 
     private suspend fun listWithTdlib(messages: suspend (TdlibSession) -> List<dev.g000sha256.tdl.dto.Message>): MediaListing? {
         val session = repository.readySession() ?: return null
-        val media = messages(session).flatMap { session.mediaOf(it) }
+        return listing(session, messages(session))
+    }
+
+    private fun listing(session: TdlibSession, messages: List<dev.g000sha256.tdl.dto.Message>): MediaListing? {
+        val media = messages.flatMap { session.mediaOf(it) }
         if (media.isEmpty()) return null
         return MediaListings.fromTelegramFiles(media.map { MediaListings.NamedFile(it.fileName, it.size) }, null)
     }
 
     private companion object {
+        const val TAG = "TelegramEngine"
+
+        /** Progress line of a download that can only get part of a post. */
+        const val PARTIAL_LINE = "[ALO] Some files of this post need a Telegram login, downloading the others"
         const val DEFAULT_CHANNEL_ITEMS = 30
         const val PARALLEL_FILES = 3
         const val PARALLEL_PARTS = 4
