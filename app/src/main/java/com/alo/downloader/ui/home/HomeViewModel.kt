@@ -3,7 +3,9 @@ package com.alo.downloader.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alo.downloader.core.link.LinkExtractor
+import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.DownloadOptionsCodec
+import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.db.TaskWithFiles
 import com.alo.downloader.data.settings.AppSettings
@@ -25,7 +27,7 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     private val downloadManager: DownloadManager,
     private val taskDao: TaskDao,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     liveStatus: LiveStatus,
     mediaLister: MediaLister,
 ) : ViewModel() {
@@ -53,10 +55,11 @@ class HomeViewModel @Inject constructor(
     val clipboardLink: StateFlow<String?> = _clipboardLink.asStateFlow()
     private val seenClipboard = mutableSetOf<String>()
 
-    fun onClipboard(text: String?) {
-        if (!settings.value.clipboardDetection) return
-        val link = LinkExtractor.extractFirst(text) ?: return
-        if (link in seenClipboard || link == LinkExtractor.extractFirst(_input.value)) return
+    /** [read] runs only with the setting on: Android shows a notice whenever an app reads the clipboard. */
+    suspend fun checkClipboard(read: () -> String?) {
+        if (!settingsRepository.current().clipboardDetection) return
+        val link = LinkExtractor.extractFirst(read()) ?: return
+        if (link in seenClipboard || link in LinkExtractor.extractAll(_input.value)) return
         _clipboardLink.value = link
     }
 
@@ -65,11 +68,22 @@ class HomeViewModel @Inject constructor(
         _clipboardLink.value = null
     }
 
+    /** Links queued from this screen are not offered again when they are still in the clipboard. */
+    private fun markQueued(links: List<String>) {
+        seenClipboard += links
+        if (_clipboardLink.value in links) _clipboardLink.value = null
+    }
+
+    private suspend fun currentOptions(): DownloadOptions {
+        val options = downloadManager.defaultOptions()
+        return _audioOnly.value?.let { options.copy(audioOnly = it) } ?: options
+    }
+
     fun downloadClipboard(onQueued: (Int) -> Unit) {
         val link = _clipboardLink.value ?: return
         dismissClipboard()
         viewModelScope.launch {
-            val request = DownloadManager.Request(link, options = downloadManager.defaultOptions())
+            val request = DownloadManager.Request(link, options = currentOptions())
             picker.submit(listOf(request)) { if (it > 0) onQueued(it) }
         }
     }
@@ -83,13 +97,22 @@ class HomeViewModel @Inject constructor(
         val links = LinkExtractor.extractAll(_input.value)
         if (links.isEmpty()) { onQueued(0); return }
         viewModelScope.launch {
-            val options = downloadManager.defaultOptions().let { o ->
-                _audioOnly.value?.let { o.copy(audioOnly = it) } ?: o
-            }
+            val options = currentOptions()
             _input.value = ""
+            markQueued(links)
             // Nothing queued here means the user left every link out in the picker: no toast.
             picker.submit(links.map { DownloadManager.Request(it, options = options) }) { if (it > 0) onQueued(it) }
         }
+    }
+
+    /** The format sheet queued the links in [text]. */
+    fun onSheetQueued(text: String) {
+        markQueued(LinkExtractor.extractAll(text))
+        if (text == _input.value) _input.value = ""
+    }
+
+    fun resumeAll() = viewModelScope.launch {
+        queue.value.filter { it.task.status == DownloadStatus.PAUSED }.forEach { downloadManager.resume(it.task.id) }
     }
 
     fun pause(id: String) = viewModelScope.launch { downloadManager.pause(id) }
