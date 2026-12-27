@@ -350,6 +350,7 @@ jobs:
             echo "ALO_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           else
             echo "::warning::ALO_KEYSTORE_BASE64 is not set; the release APK will be signed with the debug key."
+            echo "RELEASE_BODY=**This build is signed with a one-off key.** Android will not install it over an earlier version: uninstall ALO first (this removes its settings, saved logins and history)." >> "$GITHUB_ENV"
           fi
 
       - name: Assemble release APK
@@ -357,6 +358,7 @@ jobs:
           ALO_KEYSTORE_PASSWORD: ${{ secrets.ALO_KEYSTORE_PASSWORD }}
           ALO_KEY_ALIAS: ${{ secrets.ALO_KEY_ALIAS }}
           ALO_KEY_PASSWORD: ${{ secrets.ALO_KEY_PASSWORD }}
+          ALO_RELEASE_TAG: ${{ env.RELEASE_TAG }}
         run: ./gradlew --stacktrace :app:assembleRelease
 
       - name: Rename APKs
@@ -378,5 +380,7 @@ jobs:
           files: |
             dist/*.apk
             dist/SHA256SUMS.txt
+          # Goes above the generated notes; empty when the build is signed with the release key.
+          body: ${{ env.RELEASE_BODY }}
           generate_release_notes: true
           prerelease: ${{ contains(env.RELEASE_TAG, '-') }}

@@ -17,6 +17,20 @@ val keystoreProps = Properties().apply {
 fun signingValue(key: String, env: String): String? =
     keystoreProps.getProperty(key) ?: System.getenv(env)?.takeIf { it.isNotBlank() }
 
+// The release job passes its tag. Code: v0.1.0-beta.18 is 100018 and v0.1.0 is 100999, so a
+// final release is newer than its betas; builds without a tag keep a code below all of them.
+val releaseTag: String? = System.getenv("ALO_RELEASE_TAG")?.trim()?.takeIf { it.isNotEmpty() }
+val releaseVersionCode: Int? = releaseTag?.let { tag ->
+    val match = Regex("""v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?""").matchEntire(tag)
+    val (major, minor, patch) = match?.destructured
+        ?: throw GradleException("Release tag '$tag' must look like v1.2.3 or v1.2.3-beta.4")
+    val beta = match.groupValues[4].ifEmpty { "999" }.toInt()
+    if (major.toInt() > 200 || minor.toInt() > 99 || patch.toInt() > 99 || beta > 999 || (beta == 999 && "-" in tag)) {
+        throw GradleException("Release tag '$tag' has a number too big for a version code")
+    }
+    ((major.toInt() * 100 + minor.toInt()) * 100 + patch.toInt()) * 1000 + beta
+}
+
 // ABIs to build, e.g. `./gradlew assembleDebug -Palo.abis=x86_64` for the x86_64 emulator.
 // Published APKs are 64-bit ARM only: Chaquopy's Python 3.15 has no 32-bit ARM build, and
 // curl_cffi (browser impersonation) ships an Android wheel for arm64-v8a only.
@@ -53,8 +67,8 @@ android {
         applicationId = "com.alo.downloader"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.0"
+        versionCode = releaseVersionCode ?: 2
+        versionName = releaseTag?.removePrefix("v") ?: "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += abis }
