@@ -18,33 +18,54 @@ import com.alo.downloader.core.model.ErrorLog
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.picker.MediaKind
 import com.alo.downloader.core.picker.PageMediaRef
+import com.alo.downloader.core.picker.PickerRules
+import com.alo.downloader.engine.browser.BrowserProcess
 import com.alo.downloader.engine.page.PageMediaEngine
 import com.alo.downloader.engine.ytdlp.YtDlpEngine
+import kotlinx.coroutines.delay
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Instagram posts and reels, read in the browser the user logged in with. The media then comes
- * from Instagram's file servers, which get no login at all. Used first when a login is saved:
- * yt-dlp and gallery-dl send that login from what looks like a different computer.
+ * Instagram and Threads posts, read in the browser the user logged in with. The media then comes
+ * from the sites' file servers, which get no login at all. Used first for Instagram when a login is
+ * saved: yt-dlp and gallery-dl send that login from what looks like a different computer.
  */
 @Singleton
 class InstagramEngine @Inject constructor(
     private val browser: InstagramBrowser,
     private val files: PageMediaEngine,
     private val ytDlp: YtDlpEngine,
+    private val pace: InstagramPace,
 ) : DownloadEngine {
     override val type = EngineType.INSTAGRAM
+
+    private class Named(val title: String, val file: InstagramFile)
 
     override suspend fun download(job: EngineJob, listener: ProgressListener): EngineResult {
         files.begin(job.taskId)
         val archive = job.archiveFile.takeIf { job.options.useArchive }
-        InstagramLinks.shortcode(job.url)?.let { code ->
-            if (archive.has(code)) return known(job)
+        val code = InstagramLinks.shortcode(job.url)
+        if (code != null && archive.has(code)) return known(job)
+        val picked = job.options.pageMedia
+        if (picked.isNotEmpty()) {
+            // Picked from a list: the addresses are known, so the site itself need not be asked.
+            val named = picked.map { Named(it.title ?: "Instagram", InstagramFile(it.url, it.kind == MediaKind.VIDEO, 0, null)) }
+            val result = save(named, job.options.pageTitle ?: named.first().title, job, listener)
+            if (result is EngineResult.Success) return result.also { archive.remember(code) }
+            val error = (result as EngineResult.Failure).error
+            if (error.reason == FailureReason.CANCELED || error.reason == FailureReason.STORAGE) return result
+            if (code == null) return failure(FailureReason.NOT_FOUND, "The files are no longer there. Open the link again to list them anew. (${error.message})")
+            Log.i(TAG, "${job.taskId}: listed address failed, opening the post: ${error.message}")
+            delay(pace.waitMillis())
         }
+        if (!InstagramLinks.isPost(job.url)) return failure(FailureReason.NO_MEDIA, "ALO's browser could not list this page")
+        if (!BrowserProcess.supported) return failure(FailureReason.ENGINE_UNAVAILABLE, "ALO's browser needs Android 9 or newer")
         listener.onProgress(EngineProgress(line = "[ALO] Opening the post in ALO's browser"))
-        val post = when (val page = browser.open(job.url)) {
+        val opened = browser.open(job.url)
+        if (picked.isNotEmpty()) pace.finished()
+        val post = when (val page = opened) {
             is InstagramPageResult.Found -> page.post
             is InstagramPageResult.Failed -> {
                 Log.w(TAG, "${job.taskId}: ${page.reason} ${page.message}")
@@ -54,13 +75,20 @@ class InstagramEngine @Inject constructor(
         if (files.isCanceled(job.taskId)) return failure(FailureReason.CANCELED, "Canceled")
         // A share link shows its code only now.
         if (archive.has(post.code)) return known(job)
-        val result = save(post, job, listener)
-        if (result is EngineResult.Success && archive != null && post.code.isNotEmpty()) archive.appendText("${archiveLine(post.code)}\n")
+        val wanted = PickerRules.pickedIndices(job.options, type)
+        val result = save(post, job, wanted, listener)
+        if (result is EngineResult.Success) archive.remember(post.code)
         return result
     }
 
-    /** Downloads the post's files into the task's folder. */
-    suspend fun save(post: InstagramPost, job: EngineJob, listener: ProgressListener): EngineResult {
+    /** Downloads the post's files, or only number [wanted] of them, into the task's folder. */
+    suspend fun save(post: InstagramPost, job: EngineJob, wanted: Set<Int>? = null, listener: ProgressListener): EngineResult {
+        val named = post.files.mapIndexedNotNull { i, f -> Named(post.fileTitle(i), f).takeIf { wanted == null || i + 1 in wanted } }
+        if (named.isEmpty()) return failure(FailureReason.NO_MEDIA, "The picked files are no longer in this post")
+        return save(named, post.title, job, listener)
+    }
+
+    private suspend fun save(named: List<Named>, title: String, job: EngineJob, listener: ProgressListener): EngineResult {
         // What an earlier attempt or another engine left behind would mix with this one's files.
         OutputScanner.scan(job.workDir).forEach { it.delete() }
         clearItems(job.workDir)
@@ -70,23 +98,22 @@ class InstagramEngine @Inject constructor(
             options = job.options.copy(filenameTemplate = "%(title).150B.%(ext)s", formatId = null, embedThumbnail = false),
         )
         val fetched = mutableListOf<File>()
-        for ((i, file) in post.files.withIndex()) {
+        for ((i, item) in named.withIndex()) {
             listener.onProgress(
                 EngineProgress(
-                    percent = i * 100f / post.files.size,
+                    percent = i * 100f / named.size,
                     filesDone = fetched.size,
-                    title = post.title,
-                    line = "[ALO] Instagram file ${i + 1} of ${post.files.size}",
+                    title = title,
+                    line = "[ALO] File ${i + 1} of ${named.size}",
                 ),
             )
             val dir = File(job.workDir, "$ITEM_PREFIX${i + 1}").apply { mkdirs() }
-            val result = fetch(fileJob, file, post.fileTitle(i), dir, listener, fetched.size)
-            when (result) {
+            when (val result = fetch(fileJob, item.file, item.title, dir, listener, fetched.size)) {
                 is EngineResult.Success -> fetched += result.files
                 is EngineResult.Failure -> {
                     // All or nothing: a post with a hole in it would look complete.
                     clearItems(job.workDir)
-                    val error = result.error.copy(engine = type, message = "File ${i + 1} of ${post.files.size}: ${result.error.message}")
+                    val error = result.error.copy(engine = type, message = "File ${i + 1} of ${named.size}: ${result.error.message}")
                     return EngineResult.Failure(error.copy(log = ErrorLog.combine(listOf(error))))
                 }
             }
@@ -94,7 +121,7 @@ class InstagramEngine @Inject constructor(
         // Only now: files in the task folder count as a finished post, also after a restart.
         val saved = fetched.map { files.moveOut(it, job.workDir) }
         clearItems(job.workDir)
-        return EngineResult.Success(saved, post.title)
+        return EngineResult.Success(saved, title)
     }
 
     private fun clearItems(workDir: File) {
@@ -133,6 +160,10 @@ class InstagramEngine @Inject constructor(
 
     private fun File?.has(code: String): Boolean =
         this != null && isFile && useLines { lines -> lines.any { it == archiveLine(code) } }
+
+    private fun File?.remember(code: String?) {
+        if (this != null && !code.isNullOrEmpty() && !has(code)) appendText("${archiveLine(code)}\n")
+    }
 
     private companion object {
         const val TAG = "InstagramEngine"

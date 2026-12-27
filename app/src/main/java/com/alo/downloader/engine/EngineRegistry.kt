@@ -44,7 +44,8 @@ class EngineRegistry @Inject constructor(
         allowFallback: Boolean,
         available: Set<EngineType> = engines.keys,
     ): List<DownloadEngine> {
-        val usable = if (platform == Platform.INSTAGRAM && !canBrowseInstagram()) available - EngineType.INSTAGRAM else available
+        // Picked items only work here, so then the engine itself says what is missing.
+        val usable = if (platform == Platform.INSTAGRAM && forced != EngineType.INSTAGRAM && !canBrowseInstagram()) available - EngineType.INSTAGRAM else available
         return EngineRouter.route(url, platform, forced, engines.keys intersect usable, allowFallback).mapNotNull(engines::get)
     }
 

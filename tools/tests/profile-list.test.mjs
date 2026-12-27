@@ -137,3 +137,45 @@ test('falls back to the links of the grid', () => {
   assert.equal(p.take().posts.length, 0);
   assert.deepEqual(p.take({links: true}).posts.map((x) => [x.k, x.full, x.files[0].vid]), [['LINK01', false, false], ['LINK02', false, true]]);
 });
+
+const kotlin = readFileSync(new URL('../../app/src/main/java/com/alo/downloader/engine/instagram/InstagramPageWork.kt', import.meta.url), 'utf8');
+const postScript = /val SCRIPT = """([\s\S]*?)"""/.exec(kotlin)[1];
+
+function post(pathname, host, data, known) {
+  const asked = [];
+  const window = {__aloList: known && {byKey: known}};
+  const context = {
+    window, BigInt, location: {href: `https://${host}${pathname}`, pathname, hostname: host},
+    document: {cookie: '', documentElement: {innerHTML: ''}, querySelectorAll: () => (data ? [{textContent: JSON.stringify(data)}] : [])},
+    fetch: (url) => { asked.push(url); return Promise.resolve({status: 200, text: () => Promise.resolve('{}')}); },
+  };
+  vm.createContext(context);
+  const run = () => JSON.parse(vm.runInContext(postScript, context));
+  return {run, asked};
+}
+
+test('one Threads post: the right one of the thread, without asking anything', () => {
+  const thread = {data: {edges: [{node: {thread_items: [{post: {code: 'PARENT', user: me, ...pic('x')}}, {post: {code: 'WANTED', user: me, caption: {text: 'Hi'}, ...clip('y')}}]}}]}};
+  const p = post('/@alo.test/post/WANTED', 'www.threads.com', thread);
+  assert.deepEqual([p.run().item.code, p.run().item.files[0].v], ['WANTED', 'https://cdn/y.mp4']);
+  const empty = post('/@alo.test/post/GONE01', 'www.threads.com', thread);
+  for (let i = 0; i < 7; i++) assert.equal(empty.run().item, null);
+  assert.deepEqual(empty.asked, []);
+});
+
+test('a Threads post that carries an Instagram post, and one with only text', () => {
+  const thread = (extra) => ({thread_items: [{post: {code: 'WANTED', user: me, image_versions2: {candidates: []}, ...extra}}]});
+  const p = post('/@alo.test/post/WANTED', 'www.threads.com', thread({text_post_app_info: {linked_inline_media: {code: 'IGPOST', ...clip('z')}}}));
+  assert.deepEqual([p.run().item.code, p.run().item.files[0].v], ['WANTED', 'https://cdn/z.mp4']);
+  assert.deepEqual(post('/t/WANTED', 'www.threads.com', thread({})).run().item.files, [{i: '', ih: 0, v: '', vh: 0, d: ''}]);
+});
+
+test('an Instagram post falls back to what the page loaded, then asks once', () => {
+  const known = {ABCDE1: {full: true, user: 'alo.test', cap: '', files: [{u: 'https://cdn/k.jpg', t: '', vid: false, h: 9}]}};
+  const p = post('/p/ABCDE1/', 'www.instagram.com', null, known);
+  p.run(); p.run();
+  assert.equal(p.run().item.files[0].i, 'https://cdn/k.jpg');
+  const q = post('/p/ABCDE1/', 'www.instagram.com', null);
+  for (let i = 0; i < 9; i++) q.run();
+  assert.equal(q.asked.length, 1);
+});

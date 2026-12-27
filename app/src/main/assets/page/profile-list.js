@@ -179,7 +179,7 @@
     S.posts.forEach(function (p) {
       if (p.given || skip[p.k] || !fits(p, ask)) return;
       var length = JSON.stringify(p).length;
-      // The answer crosses to the app's process, which takes less than 1 MB at a time.
+      // The answer crosses to the app's process, which takes about 0.5 MB at a time.
       if (out.length >= ask.max || (out.length && size + length > 150000)) { left++; return; }
       p.given = true;
       size += length;

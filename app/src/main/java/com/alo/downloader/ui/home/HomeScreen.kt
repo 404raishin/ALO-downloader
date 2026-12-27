@@ -101,8 +101,8 @@ fun HomeScreen(
     val configure: (String) -> Unit = { text ->
         if (LinkExtractor.extractFirst(text) != null) configureText = text else toastQueued(0)
     }
-    val download = {
-        if (settings.configureBeforeDownload) configure(input)
+    val download: () -> Unit = {
+        if (settings.configureBeforeDownload) viewModel.downloadOrConfigure(toastQueued) { configure(input) }
         else viewModel.downloadInput(toastQueued)
     }
 

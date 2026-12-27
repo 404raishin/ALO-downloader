@@ -3,7 +3,6 @@ package com.alo.downloader.download
 import androidx.core.net.toUri
 import com.alo.downloader.core.instagram.InstagramLinks
 import com.alo.downloader.data.cookie.CookieRepository
-import com.alo.downloader.core.queue.SitePace
 import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.R
 import android.content.Context
@@ -34,6 +33,7 @@ import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.engine.EngineRegistry
+import com.alo.downloader.engine.instagram.InstagramPace
 import com.alo.downloader.update.EngineUpdater
 import com.alo.downloader.core.update.SelfUpdatePolicy
 import com.alo.downloader.core.engine.EngineStage
@@ -75,8 +75,8 @@ class DownloadExecutor @Inject constructor(
     private val liveStatus: LiveStatus,
     private val updater: EngineUpdater,
     private val cookies: CookieRepository,
+    private val instagramPace: InstagramPace,
 ) {
-    private val instagramPace = SitePace()
 
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -174,7 +174,7 @@ class DownloadExecutor @Inject constructor(
             priority = priority,
             scheduledAt = scheduledAt,
             exclusiveGroup = when {
-                platform == Platform.INSTAGRAM.id -> platform // one at a time, see SitePace
+                Platform.fromId(platform) in EngineRouter.instagramFamily -> Platform.INSTAGRAM.id // one at a time, see InstagramPace
                 else -> plannedEngine?.takeIf { it == EngineType.GALLERY_DL.id }
             },
         )
@@ -253,8 +253,9 @@ class DownloadExecutor @Inject constructor(
             auth = credentials.prepare(platform, File(workDir, ".meta"))
             val cookieFile = auth.cookieFile
             val tried = mutableSetOf<EngineType>()
-            if (platform == Platform.INSTAGRAM) {
-                val wait = instagramPace.waitMillis(System.currentTimeMillis())
+            // Files with a known address come from the file servers; the site is not asked.
+            if (platform in EngineRouter.instagramFamily && options.pageMedia.isEmpty()) {
+                val wait = instagramPace.waitMillis()
                 if (wait > 0) {
                     progress.value = EngineProgress(line = context.getString(R.string.instagram_pause_line))
                     delay(wait)
@@ -354,7 +355,7 @@ class DownloadExecutor @Inject constructor(
                 notifier.showFailed(failed, FailureReason.UNKNOWN, failed.errorMessage.orEmpty())
             }
         } finally {
-            if (askedInstagram) instagramPace.finished(System.currentTimeMillis())
+            if (askedInstagram) instagramPace.finished()
             reporter.cancel()
             liveStatus.clear(id)
             activeEngines.remove(id)
@@ -415,6 +416,7 @@ class DownloadExecutor @Inject constructor(
             speed = null,
             etaSeconds = null,
             filesDone = stored.size,
+            optionsJson = withNextPart(latest, result),
             title = result.title ?: latest.title ?: stored.firstOrNull()?.displayName?.substringBeforeLast('.'),
             alreadyDownloaded = result.alreadyDownloaded,
             attempts = attempts.joinToString(" → "),
@@ -423,6 +425,13 @@ class DownloadExecutor @Inject constructor(
         taskDao.update(done)
         workDir.deleteRecursively()
         notifier.showCompleted(done, stored.firstOrNull()?.uri, stored.firstOrNull()?.mimeType, stored.size)
+    }
+
+    /** Remembers where a cut profile goes on, for the card's "Continue" button. */
+    private fun withNextPart(task: DownloadTaskEntity, result: EngineResult.Success): String {
+        val options = DownloadOptionsCodec.decode(task.optionsJson)
+        val next = if (result.mayHaveMore) options.profileOffset + options.profileLimit else 0
+        return if (next == options.profileNext) task.optionsJson else DownloadOptionsCodec.encode(options.copy(profileNext = next))
     }
 
     private suspend fun record(taskId: String, file: StoredFile, platform: Platform) {

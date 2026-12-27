@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -91,6 +92,16 @@ fun DownloadSettingsScreen(
             onValueChange = { viewModel.set(SettingKeys.channelItemLimit, it * 10) },
             icon = Icons.Outlined.Forum,
             valueLabel = { context.getString(R.string.pref_channel_limit_value, it * 10) },
+        )
+        SliderPreference(
+            title = stringResource(R.string.pref_profile_limit),
+            value = s.profileItemLimit / 10,
+            range = 0..20,
+            onValueChange = { viewModel.set(SettingKeys.profileItemLimit, it * 10) },
+            icon = Icons.Outlined.AccountCircle,
+            valueLabel = {
+                if (it == 0) context.getString(R.string.pref_profile_limit_none) else context.getString(R.string.pref_profile_limit_value, it * 10)
+            },
         )
 
         PreferenceCategory(stringResource(R.string.pref_cat_format))

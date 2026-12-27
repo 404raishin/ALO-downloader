@@ -422,9 +422,22 @@
     <string name="account_expired">Login expired. Log in again.</string>
     <string name="login_kept_saved">Not logged in here, so your saved login was kept</string>
     <string name="login_nothing_yet">Nothing to save yet</string>
-    <string name="instagram_pause_line">Waiting a little before the next Instagram download</string>
     <string name="updating_engines_line">Updating yt-dlp and gallery-dl, then trying again…</string>
     <string name="files_not_deleted">%1$d files could not be deleted</string>
-    <string name="pref_instagram_browser">Instagram in the built-in browser</string>
-    <string name="pref_instagram_browser_summary">Opens posts and reels in the browser you logged in with, one at a time. The other methods are only used when that finds nothing.</string>
+    <string name="pref_profile_limit">Items per profile</string>
+    <string name="pref_profile_limit_value">%1$d at a time, then ask</string>
+    <string name="pref_profile_limit_none">No limit</string>
+    <string name="picker_opening_profile">Opening the page…</string>
+    <string name="picker_opening_profile_hint">ALO\'s own browser lists the photos and videos. This takes a moment.</string>
+    <string name="picker_profile_loading">%1$d posts so far…</string>
+    <string name="picker_profile_posts">%1$d posts listed</string>
+    <string name="picker_profile_stop">Stop</string>
+    <string name="picker_profile_stopped">Stopped early: %1$s. What is listed stays; you can go on later.</string>
+    <string name="picker_profile_more">Load %1$d more</string>
+    <string name="picker_profile_all">Load all</string>
+    <string name="picker_profile_pace">Instagram videos are fetched one post at a time with pauses, so many of them take a while.</string>
+    <string name="action_continue_profile">Continue with the next %1$d</string>
+    <string name="pref_instagram_browser">Instagram and Threads in the built-in browser</string>
+    <string name="pref_instagram_browser_summary">Opens posts, profiles and stories in the browser you logged in with, one at a time. For Instagram, the other methods are only used when that finds nothing; Threads has no other method.</string>
+    <string name="instagram_pause_line">Waiting a little before the next download from Instagram or Threads</string>
 </resources>
