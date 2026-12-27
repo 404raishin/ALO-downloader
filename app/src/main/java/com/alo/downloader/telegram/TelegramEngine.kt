@@ -19,6 +19,7 @@ import com.alo.downloader.core.telegram.TelegramEmbedParser
 import com.alo.downloader.core.telegram.TelegramLink
 import com.alo.downloader.core.util.FileNames
 import com.alo.downloader.core.util.TransferMeter
+import com.alo.downloader.net.withProxy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -33,8 +34,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
-import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.URI
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -76,7 +75,7 @@ class TelegramEngine @Inject constructor(
     }
 
     private suspend fun downloadPublic(link: TelegramLink.PublicPost, job: EngineJob, listener: ProgressListener): EngineResult {
-        val client = clientFor(job)
+        val client = http.withProxy(job.options.proxy)
         val embed = runCatching { fetchEmbed(client, link) }.getOrNull()
         if (embed != null && embed.mediaUrls.isNotEmpty()) {
             if (embed.needsApp) {
@@ -111,7 +110,7 @@ class TelegramEngine @Inject constructor(
             val messages = session.recentMediaMessages(session.chatIdForUsername(link.username), limit)
             return downloadMessages(session, messages, job, listener, title = "${link.username} (${messages.size})")
         }
-        val client = clientFor(job)
+        val client = http.withProxy(job.options.proxy)
         val request = Request.Builder().url(TelegramEmbedParser.channelPreviewUrl(link.username)).header("User-Agent", USER_AGENT).build()
         val embed = client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
@@ -401,18 +400,6 @@ class TelegramEngine @Inject constructor(
         }
     }
 
-    private fun clientFor(job: EngineJob): OkHttpClient {
-        val proxy = job.options.proxy?.let(::toProxy) ?: return http
-        return http.newBuilder().proxy(proxy).build()
-    }
-
-    private fun toProxy(url: String): Proxy? = runCatching {
-        val uri = URI(url)
-        val type = if (uri.scheme.startsWith("socks")) Proxy.Type.SOCKS else Proxy.Type.HTTP
-        val port = if (uri.port > 0) uri.port else if (type == Proxy.Type.SOCKS) 1080 else 8080
-        Proxy(type, InetSocketAddress.createUnresolved(uri.host, port))
-    }.getOrNull()
-
     private fun titleOf(embed: TelegramEmbed, link: TelegramLink.PublicPost): String =
         embed.text?.lineSequence()?.firstOrNull()?.take(80) ?: "${embed.channelTitle ?: link.username} #${link.messageId}"
 
@@ -433,7 +420,7 @@ class TelegramEngine @Inject constructor(
      */
     suspend fun list(url: String, options: DownloadOptions): MediaListing? = withContext(Dispatchers.IO) {
         val link = TelegramLink.parse(url) ?: return@withContext null
-        val client = options.proxy?.let(::toProxy)?.let { http.newBuilder().proxy(it).build() } ?: http
+        val client = http.withProxy(options.proxy)
         when (link) {
             is TelegramLink.PublicPost -> {
                 val embed = runCatching { fetchEmbed(client, link) }.getOrNull()

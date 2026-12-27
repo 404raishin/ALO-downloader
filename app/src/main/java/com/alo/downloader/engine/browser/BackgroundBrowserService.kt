@@ -58,6 +58,7 @@ class BackgroundBrowserService : Service() {
         val op = request.getString(P.KEY_OP).orEmpty()
         running++
         val reply = try {
+            WebViewProxy.set(request.getString(P.KEY_PROXY))
             BrowserCookies.load(request.getString(P.KEY_COOKIES), clearFirst = running == 1)
             Message.obtain(null, P.MSG_RESULT).apply { data = perform(op, request, replyTo) }
         } catch (e: CancellationException) {

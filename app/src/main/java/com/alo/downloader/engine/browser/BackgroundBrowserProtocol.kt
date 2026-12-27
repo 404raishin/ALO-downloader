@@ -3,8 +3,8 @@ package com.alo.downloader.engine.browser
 /**
  * Messages between the app and [BackgroundBrowserService] (a [android.os.Messenger] binding).
  *
- * A request is a [MSG_REQUEST] message whose data holds [KEY_OP], [KEY_COOKIES] and the
- * operation's own arguments, with `replyTo` set. The service answers [MSG_RESULT] (the
+ * A request is a [MSG_REQUEST] message whose data holds [KEY_OP], [KEY_COOKIES],
+ * [KEY_PROXY] and the operation's own arguments, with `replyTo` set. The service answers [MSG_RESULT] (the
  * operation's results) or [MSG_ERROR] ([KEY_ERROR]). If the browser process dies first, no
  * answer comes and [BackgroundBrowserClient] reports [BackgroundBrowserException]. While it runs, an
  * operation may send [MSG_PROGRESS] messages with what it found so far.
@@ -25,6 +25,9 @@ object BackgroundBrowserProtocol {
 
     /** The user's cookies to load into the browser before the operation, as cookies.txt text. */
     const val KEY_COOKIES = "cookies"
+
+    /** The proxy setting, or null: this process must not open the settings file itself. */
+    const val KEY_PROXY = "proxy"
 
     /** Error text of a [MSG_ERROR] answer. */
     const val KEY_ERROR = "error"

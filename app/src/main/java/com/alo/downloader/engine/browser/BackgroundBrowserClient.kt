@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.util.Log
+import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.engine.browser.BackgroundBrowserProtocol as P
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ import kotlin.coroutines.resumeWithException
 class BackgroundBrowserClient @Inject constructor(
     @ApplicationContext private val context: Context,
     private val cookies: BrowserCookies,
+    private val settings: SettingsRepository,
 ) {
     /**
      * Runs [op] (one of [BackgroundBrowserProtocol]'s `OP_` names) with [args] and returns its
@@ -57,6 +59,7 @@ class BackgroundBrowserClient @Inject constructor(
         val request = Bundle(args).apply {
             putString(P.KEY_OP, op)
             putString(P.KEY_COOKIES, runCatching { cookies.collect(cookiePageUrl) }.getOrNull())
+            putString(P.KEY_PROXY, settings.current().activeProxy)
         }
         return try {
             withContext(Dispatchers.Main) { withTimeout(timeoutMs + START_MARGIN_MS) { send(request, onProgress) } }

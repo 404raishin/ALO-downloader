@@ -12,6 +12,7 @@ import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.data.settings.UpdateChannel
 import com.alo.downloader.engine.gallerydl.GalleryDlRuntime
 import com.alo.downloader.engine.ytdlp.YtDlpRuntime
+import com.alo.downloader.net.withProxy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -137,14 +138,16 @@ class EngineUpdater @Inject constructor(
         return if (n <= 0) ByteArray(0) else buffer.copyOf(n)
     }
 
-    private fun fetchText(url: String): String =
-        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+    private suspend fun client(): OkHttpClient = http.withProxy(settings.current().activeProxy)
+
+    private suspend fun fetchText(url: String): String =
+        client().newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} from $url")
             response.body?.string().orEmpty()
         }
 
-    private fun download(url: String, file: File) {
-        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+    private suspend fun download(url: String, file: File) {
+        client().newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Download failed: HTTP ${response.code}")
             val body = response.body ?: throw IOException("Empty download")
             file.outputStream().use { out -> body.byteStream().use { it.copyTo(out) } }
@@ -154,7 +157,7 @@ class EngineUpdater @Inject constructor(
     suspend fun updateGalleryDl(busyAllowance: Int = 0): UpdateResult = withContext(Dispatchers.IO) {
         requireIdle(busyAllowance)
         val current = galleryDl.version()
-        val release = http.newCall(Request.Builder().url(PYPI_URL).build()).execute().use { response ->
+        val release = client().newCall(Request.Builder().url(PYPI_URL).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("PyPI returned HTTP ${response.code}")
             PyPiRelease.parse(response.body?.string().orEmpty()) ?: throw IOException("No wheel found on PyPI")
         }
@@ -162,11 +165,7 @@ class EngineUpdater @Inject constructor(
 
         val dir = galleryDl.wheelDir
         val partial = File(dir, release.fileName + ".part")
-        http.newCall(Request.Builder().url(release.url).build()).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Download failed: HTTP ${response.code}")
-            val body = response.body ?: throw IOException("Empty download")
-            partial.outputStream().use { out -> body.byteStream().use { it.copyTo(out) } }
-        }
+        download(release.url, partial)
         release.sha256?.let { expected ->
             val actual = sha256(partial)
             if (!actual.equals(expected, ignoreCase = true)) {

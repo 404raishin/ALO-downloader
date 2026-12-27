@@ -416,7 +416,6 @@
     <string name="engines_busy">Downloads are running. Pause or finish them first, then try again.</string>
     <string name="pref_custom_command_no_template">No template is selected, so downloads stay as they are. Pick one under Command templates.</string>
     <string name="pref_rate_limit_none">No limit</string>
-    <string name="pref_proxy_summary">Used by yt-dlp, gallery-dl and for files found on pages. Logins and the hidden browser connect without it.</string>
     <string name="error_account_check">The site wants to check your account</string>
     <string name="hint_account_check">Open the site in its app or a browser and finish its check yourself. ALO has stopped and will not try again on its own.</string>
     <string name="account_expired">Login expired. Log in again.</string>
@@ -427,4 +426,5 @@
     <string name="files_not_deleted">%1$d files could not be deleted</string>
     <string name="pref_instagram_browser">Instagram in the built-in browser</string>
     <string name="pref_instagram_browser_summary">Opens posts and reels in the browser you logged in with, one at a time. The other methods are only used when that finds nothing.</string>
+    <string name="pref_proxy_summary">Used for downloads, engine updates, Telegram, pictures in the picker, and ALO\'s login and hidden browser. The browsers cannot sign in to a proxy: with user:password@ in the address they connect directly. Telegram accounts need an http, https or socks5 proxy; with socks4 they connect directly.</string>
 </resources>

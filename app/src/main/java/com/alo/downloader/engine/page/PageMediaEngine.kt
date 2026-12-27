@@ -21,6 +21,7 @@ import com.alo.downloader.core.picker.PageMedia
 import com.alo.downloader.core.picker.PageMediaRef
 import com.alo.downloader.core.util.FileNames
 import com.alo.downloader.engine.ytdlp.YtDlpEngine
+import com.alo.downloader.net.withProxy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -30,8 +31,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
-import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -167,7 +166,7 @@ class PageMediaEngine @Inject constructor(
             .header("Referer", job.url)
             .header("Accept", "image/avif,image/webp,image/*,video/*,*/*;q=0.8")
         cookieHeader(ref.url)?.let { builder.header("Cookie", it) }
-        val call = client(job.options.proxy).newCall(builder.build())
+        val call = http.withProxy(job.options.proxy).newCall(builder.build())
         calls[job.taskId] = call
         return try {
             runInterruptible(Dispatchers.IO) {
@@ -269,14 +268,6 @@ class PageMediaEngine @Inject constructor(
     private fun userAgent(): String = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
         ?.replace("; wv", "")?.replace(Regex("""Version/\d+\.\d+ """), "")
         ?: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
-
-    private fun client(proxy: String?): OkHttpClient {
-        val uri = proxy?.takeIf { it.isNotBlank() }?.let { runCatching { URI(it.trim()) }.getOrNull() } ?: return http
-        val host = uri.host ?: return http
-        val type = if (uri.scheme?.lowercase()?.startsWith("socks") == true) Proxy.Type.SOCKS else Proxy.Type.HTTP
-        val port = if (uri.port > 0) uri.port else if (type == Proxy.Type.SOCKS) 1080 else 8080
-        return http.newBuilder().proxy(Proxy(type, InetSocketAddress.createUnresolved(host, port))).build()
-    }
 
     private fun hostOf(url: String): String = runCatching { URI(url).host }.getOrNull().orEmpty()
 
