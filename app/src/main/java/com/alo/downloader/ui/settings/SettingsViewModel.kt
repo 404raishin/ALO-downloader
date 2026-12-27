@@ -4,12 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.datastore.preferences.core.Preferences
+import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.settings.SettingKeys
 import dagger.hilt.android.qualifiers.ApplicationContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingsRepository
+import com.alo.downloader.download.DownloadManager
 import com.alo.downloader.download.OutputStorage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,6 +25,8 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: SettingsRepository,
     private val storage: OutputStorage,
+    private val taskDao: TaskDao,
+    private val downloadManager: DownloadManager,
 ) : ViewModel() {
     val settings: StateFlow<AppSettings> = repository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
@@ -33,6 +37,14 @@ class SettingsViewModel @Inject constructor(
 
     fun <E : Enum<E>> setEnum(key: Preferences.Key<String>, value: E) {
         viewModelScope.launch { repository.setEnum(key, value) }
+    }
+
+    /** Waiting links were queued for the old network rule, so they are queued again. */
+    fun setWifiOnly(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.set(SettingKeys.wifiOnly, enabled)
+            if (taskDao.pendingCount() > 0) downloadManager.kick()
+        }
     }
 
     /** Stores a folder picked with the Storage Access Framework (null = Download/ALO). */
