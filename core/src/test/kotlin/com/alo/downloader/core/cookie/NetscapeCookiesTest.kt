@@ -72,4 +72,32 @@ class NetscapeCookiesTest {
         assertEquals(2, merged.size)
         assertEquals("new", merged.first { it.name == "auth_token" }.value)
     }
+
+    private fun cookie(name: String, value: String, domain: String = ".site.com") = CookieEntry(domain, true, "/", true, 0, name, value)
+
+    @Test
+    fun `a visitor's cookies are not a login`() {
+        fun loggedIn(platform: Platform, vararg cookies: Pair<String, String>) =
+            NetscapeCookies.hasAuthCookie(platform, cookies.map { cookie(it.first, it.second) }, nowSeconds = 1)
+        assertFalse(loggedIn(Platform.PIXIV, "PHPSESSID" to "a1b2c3d4e5f6"))
+        assertTrue(loggedIn(Platform.PIXIV, "PHPSESSID" to "12345678_AbCdEf"))
+        assertFalse(loggedIn(Platform.PINTEREST, "_auth" to "0", "_pinterest_sess" to "TWc9PQ=="))
+        assertTrue(loggedIn(Platform.PINTEREST, "_auth" to "1", "_pinterest_sess" to "TWc9PQ=="))
+        assertFalse(loggedIn(Platform.WEIBO, "SUB" to "_2AkM", "SUBP" to "0033"))
+        assertTrue(loggedIn(Platform.WEIBO, "SUB" to "_2A25", "ALF" to "1999999999"))
+        assertTrue(loggedIn(Platform.WEIBO, "SUB" to "_2A25", "SSOLoginState" to "1700000000"))
+    }
+
+    @Test
+    fun `a new cookie replaces the same name anywhere on its site`() {
+        val saved = listOf(cookie("session", "stale", "www.site.com"), cookie("theme", "dark"), cookie("session", "other", ".site.org"))
+        val merged = NetscapeCookies.merge(saved, listOf(cookie("session", "fresh")))
+        assertEquals(setOf("fresh", "dark", "other"), merged.map { it.value }.toSet())
+    }
+
+    @Test
+    fun `cookies saved together all stay`() {
+        val together = listOf(cookie("session", "a", "www.site.com"), cookie("session", "b"), cookie("session", "c", ".app.site.com"))
+        assertEquals(together, NetscapeCookies.merge(listOf(cookie("session", "old")), together))
+    }
 }

@@ -1,5 +1,6 @@
 package com.alo.downloader.core.cookie
 
+import com.alo.downloader.core.login.SiteAddress
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.router.PlatformResolver
 
@@ -90,16 +91,32 @@ object NetscapeCookies {
     fun groupByPlatform(cookies: List<CookieEntry>): Map<Platform, List<CookieEntry>> =
         cookies.groupBy { PlatformResolver.fromCookieDomain(it.domain) }
 
-    /** Later entries with the same domain/path/name replace earlier ones. */
+    /**
+     * Adds [incoming] to [existing]. An existing cookie goes when the same site has a new one of that
+     * name, also under www. or another subdomain: a site sent both may read the stale one. Within one
+     * list only the same domain/path/name counts as the same cookie.
+     */
     fun merge(existing: List<CookieEntry>, incoming: List<CookieEntry>): List<CookieEntry> {
         val map = LinkedHashMap<Triple<String, String, String>, CookieEntry>()
-        (existing + incoming).forEach { map[Triple(it.domain.trimStart('.'), it.path, it.name)] = it }
+        val renewed = incoming.map { SiteAddress.siteOf(it.domain) to it.name }.toSet()
+        (existing.filterNot { SiteAddress.siteOf(it.domain) to it.name in renewed } + incoming).forEach { map[Triple(it.domain.trimStart('.'), it.path, it.name)] = it }
         return map.values.toList()
     }
 
     fun hasAuthCookie(platform: Platform, cookies: List<CookieEntry>, nowSeconds: Long): Boolean =
         platform.authCookies.isEmpty() && cookies.isNotEmpty() ||
-            cookies.any { c -> c.name in platform.authCookies && !c.isExpired(nowSeconds) && c.value.isNotBlank() }
+            cookies.any { isAuthCookie(platform, it) && !it.isExpired(nowSeconds) }
+
+    /** Pixiv and Pinterest give visitors a cookie of the same name; only its value tells. */
+    fun isAuthCookie(platform: Platform, cookie: CookieEntry): Boolean =
+        cookie.name in platform.authCookies && when (platform) {
+            Platform.PIXIV -> PIXIV_USER_SESSION.containsMatchIn(cookie.value)
+            Platform.PINTEREST -> cookie.value == "1"
+            else -> cookie.value.isNotBlank()
+        }
+
+    /** `<user id>_<token>`; a visitor's is the token alone. */
+    private val PIXIV_USER_SESSION = Regex("""^\d+_.""")
 
     const val DEFAULT_LIFETIME: Long = 180L * 24 * 3600
 }

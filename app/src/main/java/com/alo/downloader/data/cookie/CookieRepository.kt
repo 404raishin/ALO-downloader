@@ -194,7 +194,7 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
     /** The values of the auth cookies the WebView holds for [platform]; empty when logged out. */
     fun webViewLogin(platform: Platform): Set<String> =
         webViewCookies(platform, System.currentTimeMillis() / 1000)
-            .filter { it.name in platform.authCookies && it.value.isNotBlank() }
+            .filter { NetscapeCookies.isAuthCookie(platform, it) }
             .map { "${it.name}=${it.value}" }.toSet()
 
     /** Forgets the stored cookies and logs the WebView out of the platform. */
