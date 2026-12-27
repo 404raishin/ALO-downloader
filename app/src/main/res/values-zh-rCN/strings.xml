@@ -400,4 +400,7 @@
     <string name="picker_folder_hint">位于下载文件夹内。可以改成你自己的名字，清空则不建文件夹。</string>
     <string name="pref_page_scan_folders">网站挑选内容的文件夹</string>
     <string name="pref_page_scan_folders_summary">从网站挑选内容（网页扫描或普通选择页面）时，保存到「网站 / 页面标题 + 日期」文件夹，下载前可以改名。</string>
+    <string name="paused_by_site">已暂停，以免再次访问 %1$s。请先解决失败的那个下载的问题，再点“继续”。</string>
+    <string name="action_resume_all">全部继续</string>
+    <string name="no_app_for_file">没有应用可以打开此文件</string>
 </resources>

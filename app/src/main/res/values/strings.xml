@@ -410,4 +410,7 @@
     <string name="picker_folder_hint">Inside the download folder. Edit it to use your own name, or clear it to save without a folder.</string>
     <string name="pref_page_scan_folders">Folders for picked website items</string>
     <string name="pref_page_scan_folders_summary">When you pick items from a website (page scan or the normal picker), save them in site / page title + date. You can rename it before downloading.</string>
+    <string name="paused_by_site">Paused so %1$s is not asked again. Fix the problem on the failed download first, then tap Resume.</string>
+    <string name="action_resume_all">Resume all</string>
+    <string name="no_app_for_file">No app can open this file</string>
 </resources>
