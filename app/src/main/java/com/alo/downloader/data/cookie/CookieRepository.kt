@@ -87,9 +87,15 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
 
     fun isExpired(platform: Platform): Boolean = accounts.value.any { it.platform == platform && it.expired }
 
-    /** Called when a site refused the saved login, so Accounts stops calling it connected. */
-    suspend fun markExpired(platform: Platform) {
-        withContext(Dispatchers.IO) { if (vault.get(platform) != null) vault.markExpired(platform) }
+    /**
+     * Called when a site refused the saved login, so Accounts stops calling it connected. A login
+     * saved after [sentAt] is not the one the site refused.
+     */
+    suspend fun markExpired(platform: Platform, sentAt: Long = Long.MAX_VALUE) {
+        withContext(Dispatchers.IO) {
+            val stored = vault.get(platform)
+            if (stored != null && stored.savedAt <= sentAt && hasSavedLogin(platform)) vault.markExpired(platform)
+        }
         refreshStatus()
     }
 

@@ -13,6 +13,7 @@ import com.alo.downloader.core.engine.DownloadEngine
 import com.alo.downloader.core.engine.EngineJob
 import com.alo.downloader.core.engine.EngineProgress
 import com.alo.downloader.core.engine.EngineResult
+import com.alo.downloader.core.engine.ErrorClassifier
 import com.alo.downloader.core.engine.FallbackRunner
 import com.alo.downloader.core.engine.ProgressListener
 import com.alo.downloader.core.model.ErrorLog
@@ -324,8 +325,12 @@ class DownloadExecutor @Inject constructor(
             if (EngineRouter.stopsAccount(platform, error.reason)) {
                 val held = taskDao.holdQueued(platform.id, error.reason)
                 Log.w(TAG, "${platform.id} stopped with ${error.reason}; $held waiting task(s) held")
-                // Elsewhere the same error may be about one post (members only, age limit).
-                if (error.reason == FailureReason.COOKIE_EXPIRED) cookies.markExpired(platform)
+            }
+            // Outside Instagram COOKIE_EXPIRED may be about one post (members only, age limit).
+            if (cookieFile != null && (EngineRouter.stopsAccount(platform, error.reason) && error.reason == FailureReason.COOKIE_EXPIRED ||
+                    ErrorClassifier.saysLoginInvalid(platform, error.log))
+            ) {
+                cookies.markExpired(platform, sentAt = current.startedAt ?: 0)
             }
             taskDao.update(failed)
             notifier.showFailed(failed, error.reason, error.message)
