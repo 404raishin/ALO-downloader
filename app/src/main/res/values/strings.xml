@@ -427,4 +427,9 @@
     <string name="pref_instagram_browser">Instagram in the built-in browser</string>
     <string name="pref_instagram_browser_summary">Opens posts and reels in the browser you logged in with, one at a time. The other methods are only used when that finds nothing.</string>
     <string name="pref_proxy_summary">Used for downloads, engine updates, Telegram, pictures in the picker, and ALO\'s login and hidden browser. The browsers cannot sign in to a proxy: with user:password@ in the address they connect directly. Telegram accounts need an http, https or socks5 proxy; with socks4 they connect directly.</string>
+    <string name="pref_rate_limit_summary">%1$s. Does not apply to files downloaded with your Telegram account.</string>
+    <string name="telegram_resend">Resend code</string>
+    <string name="telegram_resend_wait">Resend code (%1$d s)</string>
+    <string name="telegram_change_number">Change number</string>
+    <string name="telegram_resend_failed">Telegram did not send another code (%1$s). Wait a while and try again, or tap \"Change number\" and enter your number again.</string>
 </resources>

@@ -20,6 +20,7 @@ import com.alo.downloader.core.picker.MediaKind
 import com.alo.downloader.core.picker.PageMedia
 import com.alo.downloader.core.picker.PageMediaRef
 import com.alo.downloader.core.util.FileNames
+import com.alo.downloader.core.util.Throttle
 import com.alo.downloader.engine.ytdlp.YtDlpEngine
 import com.alo.downloader.net.withProxy
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -166,6 +167,7 @@ class PageMediaEngine @Inject constructor(
             .header("Referer", job.url)
             .header("Accept", "image/avif,image/webp,image/*,video/*,*/*;q=0.8")
         cookieHeader(ref.url)?.let { builder.header("Cookie", it) }
+        val throttle = Throttle.of(job.options.rateLimit)
         val call = http.withProxy(job.options.proxy).newCall(builder.build())
         calls[job.taskId] = call
         return try {
@@ -191,12 +193,13 @@ class PageMediaEngine @Inject constructor(
                     var lastReport = 0L
                     body.byteStream().use { input ->
                         file.outputStream().use { out ->
-                            val buffer = ByteArray(64 * 1024)
+                            val buffer = ByteArray(throttle?.blockSize(BUFFER_BYTES) ?: BUFFER_BYTES)
                             while (true) {
                                 val n = input.read(buffer)
                                 if (n < 0) break
                                 out.write(buffer, 0, n)
                                 written += n
+                                throttle?.let { Thread.sleep(it.take(n)) }
                                 val now = System.currentTimeMillis()
                                 if (total > 0 && now - lastReport > 500) {
                                     lastReport = now
@@ -273,5 +276,6 @@ class PageMediaEngine @Inject constructor(
 
     private companion object {
         const val TAG = "PageMediaEngine"
+        const val BUFFER_BYTES = 64 * 1024
     }
 }

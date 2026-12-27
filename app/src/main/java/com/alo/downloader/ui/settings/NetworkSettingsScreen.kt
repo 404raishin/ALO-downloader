@@ -63,7 +63,8 @@ fun NetworkSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
         TextPreference(
             title = stringResource(R.string.pref_rate_limit),
             value = s.rateLimit,
-            summary = YtDlpArgs.rateLimit(s.rateLimit) ?: stringResource(R.string.pref_rate_limit_none),
+            summary = YtDlpArgs.rateLimit(s.rateLimit)?.let { stringResource(R.string.pref_rate_limit_summary, it) }
+                ?: stringResource(R.string.pref_rate_limit_none),
             onValueChange = { viewModel.set(SettingKeys.rateLimit, YtDlpArgs.rateLimit(it).orEmpty()) },
             placeholder = stringResource(R.string.pref_rate_limit_hint),
             icon = Icons.Outlined.Speed,

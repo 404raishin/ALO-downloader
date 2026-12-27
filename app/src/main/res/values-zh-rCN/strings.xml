@@ -417,4 +417,9 @@
     <string name="pref_instagram_browser">Instagram 用内置浏览器读取</string>
     <string name="pref_instagram_browser_summary">用你登录的那个浏览器打开帖子和 Reels，一次一个。找不到内容时才用其他方式。</string>
     <string name="pref_proxy_summary">用于下载、引擎更新、Telegram、选择界面里的图片，以及 ALO 的登录浏览器和隐藏浏览器。浏览器无法登录代理：地址里带有“用户名:密码@”时，它们会直接连接。Telegram 账号需要 http、https 或 socks5 代理；使用 socks4 时会直接连接。</string>
+    <string name="pref_rate_limit_summary">%1$s。不适用于用 Telegram 账号下载的文件。</string>
+    <string name="telegram_resend">重新发送验证码</string>
+    <string name="telegram_resend_wait">重新发送验证码（%1$d 秒）</string>
+    <string name="telegram_change_number">更换手机号</string>
+    <string name="telegram_resend_failed">Telegram 没有重新发送验证码（%1$s）。请等一会儿再试，或点“更换手机号”重新输入手机号。</string>
 </resources>
