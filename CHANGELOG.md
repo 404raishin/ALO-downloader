@@ -33,7 +33,9 @@ person or an AI picking up the code can see what was changed without reading eve
 
 **Chinese.** Lines and errors from the engines are translated on screen (`EngineText`); logs and copied reports stay English.
 
-**Not tested:** real Instagram and Threads pages, stories, real logins.
+**Checked on real sites without a login (`v0.1.0-beta.20`):** a Threads album (5.2 s) and video (6.6 s) download, a Threads profile lists its newest posts and then asks for a login. beta.19 could not read single Threads posts: the page holds them outside the lists ALO looked in.
+
+**Not tested:** Instagram's own pages, stories and real logins (Instagram refuses the test machines).
 
 ### Full review: Instagram, logins, queue, storage and buttons
 
