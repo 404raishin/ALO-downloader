@@ -1,5 +1,6 @@
 package com.alo.downloader.data.settings
 
+import com.alo.downloader.core.queue.PaceSpeed
 import com.alo.downloader.core.router.EngineSwitches
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -95,6 +96,7 @@ data class AppSettings(
     val usePageScan: Boolean = true,
     /** Read Instagram posts in ALO's browser first (needs a saved login). */
     val instagramBrowser: Boolean = true,
+    val instagramSpeed: PaceSpeed = PaceSpeed.NORMAL,
     val updateChannel: UpdateChannel = UpdateChannel.STABLE,
     val autoUpdateEngines: Boolean = true,
     val lastEngineUpdateCheck: Long = 0,
@@ -191,6 +193,7 @@ object SettingKeys {
     val useGalleryDl = booleanPreferencesKey("use_gallery_dl")
     val usePageScan = booleanPreferencesKey("use_page_scan")
     val instagramBrowser = booleanPreferencesKey("instagram_browser")
+    val instagramSpeed = stringPreferencesKey("instagram_speed")
     val updateChannel = stringPreferencesKey("update_channel")
     val autoUpdateEngines = booleanPreferencesKey("auto_update_engines")
     val lastEngineUpdateCheck = longPreferencesKey("last_engine_update_check")
@@ -267,6 +270,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             useGalleryDl = this[k.useGalleryDl] ?: d.useGalleryDl,
             usePageScan = this[k.usePageScan] ?: d.usePageScan,
             instagramBrowser = this[k.instagramBrowser] ?: d.instagramBrowser,
+            instagramSpeed = enumOf(this[k.instagramSpeed], d.instagramSpeed),
             updateChannel = enumOf(this[k.updateChannel], d.updateChannel),
             autoUpdateEngines = this[k.autoUpdateEngines] ?: d.autoUpdateEngines,
             lastEngineUpdateCheck = this[k.lastEngineUpdateCheck] ?: d.lastEngineUpdateCheck,

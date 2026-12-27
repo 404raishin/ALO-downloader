@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +26,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.alo.downloader.R
+import com.alo.downloader.core.queue.PaceSpeed
 import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingKeys
 import com.alo.downloader.data.settings.SettingsRepository
@@ -97,6 +99,8 @@ class EnginesViewModel @Inject constructor(
     /** Turns one of the download methods on or off (see [com.alo.downloader.core.router.EngineSwitches]). */
     fun setMethod(key: androidx.datastore.preferences.core.Preferences.Key<Boolean>, enabled: Boolean) =
         viewModelScope.launch { repository.set(key, enabled) }
+
+    fun setInstagramSpeed(speed: PaceSpeed) = viewModelScope.launch { repository.setEnum(SettingKeys.instagramSpeed, speed) }
 
     fun setChannel(channel: UpdateChannel) = viewModelScope.launch { repository.setEnum(SettingKeys.updateChannel, channel) }
 
@@ -179,6 +183,22 @@ fun EnginesScreen(onBack: () -> Unit, viewModel: EnginesViewModel = hiltViewMode
             checked = s.instagramBrowser,
             onCheckedChange = { viewModel.setMethod(SettingKeys.instagramBrowser, it) },
             icon = Icons.Outlined.PhotoCamera,
+        )
+        ChoicePreference(
+            title = stringResource(R.string.pref_instagram_speed),
+            value = s.instagramSpeed,
+            options = PaceSpeed.entries,
+            label = {
+                stringResource(
+                    when (it) {
+                        PaceSpeed.STEADY -> R.string.pref_instagram_speed_steady
+                        PaceSpeed.NORMAL -> R.string.pref_instagram_speed_normal
+                        PaceSpeed.FAST -> R.string.pref_instagram_speed_fast
+                    },
+                )
+            },
+            onSelect = { viewModel.setInstagramSpeed(it) },
+            icon = Icons.Outlined.Speed,
         )
         if (s.engineSwitches.allOff) {
             Text(

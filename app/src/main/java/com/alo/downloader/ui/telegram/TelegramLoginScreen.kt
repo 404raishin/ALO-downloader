@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.ui.common.EngineText
 import com.alo.downloader.telegram.TelegramAuth
 import com.alo.downloader.ui.home.openLink
 import com.alo.downloader.ui.settings.SettingsPage
@@ -106,7 +107,8 @@ fun TelegramLoginScreen(onBack: () -> Unit, viewModel: TelegramViewModel = hiltV
                 is TelegramAuth.Failed -> StatusCard(stringResource(R.string.telegram_failed, state.message))
             }
             error?.let {
-                val text = if (it.resend) stringResource(R.string.telegram_resend_failed, it.text) else it.text
+                val said = EngineText.localize(LocalContext.current, it.text)
+                val text = if (it.resend) stringResource(R.string.telegram_resend_failed, said) else said
                 Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
             if (auth != TelegramAuth.NotConfigured) {

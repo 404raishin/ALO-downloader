@@ -13,17 +13,29 @@ import com.alo.downloader.core.instagram.InstagramLinks
 import com.alo.downloader.core.instagram.InstagramPageResult
 import com.alo.downloader.core.instagram.InstagramPost
 import com.alo.downloader.core.model.DownloadError
+import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.ErrorLog
 import com.alo.downloader.core.model.FailureReason
+import com.alo.downloader.core.model.VideoContainer
 import com.alo.downloader.core.picker.MediaKind
 import com.alo.downloader.core.picker.PageMediaRef
 import com.alo.downloader.core.picker.PickerRules
+import com.alo.downloader.core.util.Throttle
 import com.alo.downloader.engine.browser.BrowserProcess
 import com.alo.downloader.engine.page.PageMediaEngine
 import com.alo.downloader.engine.ytdlp.YtDlpEngine
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicIntegerArray
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -97,31 +109,58 @@ class InstagramEngine @Inject constructor(
             cookieFile = null,
             options = job.options.copy(filenameTemplate = "%(title).150B.%(ext)s", formatId = null, embedThumbnail = false),
         )
-        val fetched = mutableListOf<File>()
-        for ((i, item) in named.withIndex()) {
-            listener.onProgress(
-                EngineProgress(
-                    percent = i * 100f / named.size,
-                    filesDone = fetched.size,
-                    title = title,
-                    line = "[ALO] File ${i + 1} of ${named.size}",
-                ),
-            )
-            val dir = File(job.workDir, "$ITEM_PREFIX${i + 1}").apply { mkdirs() }
-            when (val result = fetch(fileJob, item.file, item.title, dir, listener, fetched.size)) {
-                is EngineResult.Success -> fetched += result.files
-                is EngineResult.Failure -> {
-                    // All or nothing: a post with a hole in it would look complete.
-                    clearItems(job.workDir)
-                    val error = result.error.copy(engine = type, message = "File ${i + 1} of ${named.size}: ${result.error.message}")
-                    return EngineResult.Failure(error.copy(log = ErrorLog.combine(listOf(error))))
-                }
-            }
+        val fetched = try {
+            fetchAll(fileJob, named, title, listener)
+        } catch (e: FileFailed) {
+            // All or nothing: a post with a hole in it would look complete.
+            clearItems(job.workDir)
+            return EngineResult.Failure(e.error.copy(log = ErrorLog.combine(listOf(e.error))))
         }
         // Only now: files in the task folder count as a finished post, also after a restart.
         val saved = fetched.map { files.moveOut(it, job.workDir) }
         clearItems(job.workDir)
         return EngineResult.Success(saved, title)
+    }
+
+    private class FileFailed(val error: DownloadError) : Exception(error.message)
+
+    /** A few files at a time, in the post's order. The first failure stops the others. */
+    private suspend fun fetchAll(job: EngineJob, named: List<Named>, title: String, listener: ProgressListener): List<File> = coroutineScope {
+        val slots = Semaphore(PARALLEL_FILES)
+        val ytDlpTurn = Mutex() // yt-dlp runs once per task
+        val throttle = Throttle.of(job.options.rateLimit)
+        val shares = AtomicIntegerArray(named.size)
+        val done = AtomicInteger()
+        fun report(p: EngineProgress) = listener.onProgress(
+            p.copy(
+                percent = (0 until named.size).sumOf { shares[it] } / named.size.toFloat(),
+                filesDone = done.get(),
+                title = title,
+                line = p.line ?: "[ALO] File ${minOf(done.get() + 1, named.size)} of ${named.size}",
+            ),
+        )
+        report(EngineProgress())
+        named.mapIndexed { i, item ->
+            async {
+                slots.withPermit {
+                    val dir = File(job.workDir, "$ITEM_PREFIX${i + 1}").apply { mkdirs() }
+                    val own = ProgressListener { p ->
+                        p.percent?.let { shares.set(i, it.toInt().coerceIn(0, 100)) }
+                        report(p)
+                    }
+                    when (val result = fetch(job, item.file, item.title, dir, own, throttle, ytDlpTurn)) {
+                        is EngineResult.Success -> {
+                            shares.set(i, 100)
+                            done.incrementAndGet()
+                            report(EngineProgress())
+                            result.files
+                        }
+                        is EngineResult.Failure ->
+                            throw FileFailed(result.error.copy(engine = type, message = "File ${i + 1} of ${named.size}: ${result.error.message}"))
+                    }
+                }
+            }
+        }.awaitAll().flatten()
     }
 
     private fun clearItems(workDir: File) {
@@ -134,22 +173,39 @@ class InstagramEngine @Inject constructor(
         return EngineResult.Success(left, alreadyDownloaded = left.isEmpty())
     }
 
-    private suspend fun fetch(job: EngineJob, file: InstagramFile, title: String, dir: File, listener: ProgressListener, done: Int): EngineResult {
+    private suspend fun fetch(
+        job: EngineJob,
+        file: InstagramFile,
+        title: String,
+        dir: File,
+        listener: ProgressListener,
+        throttle: Throttle?,
+        ytDlpTurn: Mutex,
+    ): EngineResult {
         val manifest = file.dashManifest
         // Only worth a merge when it beats the ready-made file.
         if (file.isVideo && manifest != null && file.dashHeight > file.height) {
             val mpd = File(dir, ".post.mpd").apply { writeText(manifest) }
             val ref = PageMediaRef(Uri.fromFile(mpd).toString(), MediaKind.VIDEO, title)
-            val result = ytDlp.download(files.ytDlpJob(job, ref, dir, listOf("--enable-file-urls"))) { p ->
-                listener.onProgress(p.copy(filesDone = done, title = title))
+            val result = ytDlpTurn.withLock {
+                ytDlp.download(files.ytDlpJob(job, ref, dir, listOf("--enable-file-urls")), listener)
             }
             if (result is EngineResult.Success || (result as EngineResult.Failure).error.reason == FailureReason.CANCELED) return result
             Log.i(TAG, "${job.taskId}: best quality failed, taking the ready-made file: ${result.error.message}")
             dir.listFiles()?.forEach { it.deleteRecursively() }
         }
-        val kind = if (file.isVideo) MediaKind.VIDEO else MediaKind.IMAGE
-        return files.downloadOne(job, PageMediaRef(file.url, kind, title), dir, listener, done)
+        val ref = PageMediaRef(file.url, if (file.isVideo) MediaKind.VIDEO else MediaKind.IMAGE, title)
+        // The ready-made file is an MP4 already; starting yt-dlp for it only costs time.
+        if (!file.isVideo || !job.options.needsYtDlp()) {
+            val result = files.fetch(job, ref, dir, listener, 0, throttle)
+            if (!file.isVideo || result is EngineResult.Success || files.isCanceled(job.taskId)) return result
+            dir.listFiles()?.forEach { it.deleteRecursively() }
+        }
+        return ytDlpTurn.withLock { files.downloadOne(job, ref, dir, listener, 0) }
     }
+
+    private fun DownloadOptions.needsYtDlp(): Boolean =
+        audioOnly || container == VideoContainer.MKV || container == VideoContainer.WEBM || customArgs.isNotEmpty()
 
     override fun cancel(taskId: String) = files.cancel(taskId)
 
@@ -168,5 +224,8 @@ class InstagramEngine @Inject constructor(
     private companion object {
         const val TAG = "InstagramEngine"
         const val ITEM_PREFIX = ".ig-"
+
+        /** From the file servers, without the login; a phone app loads a post's pictures the same way. */
+        const val PARALLEL_FILES = 4
     }
 }

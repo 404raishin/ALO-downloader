@@ -39,17 +39,17 @@ class InstagramPageWork(private val context: Context) {
     }
 
     private companion object {
-        const val TICK_MS = 1_000L
+        const val TICK_MS = 500L
 
         /**
          * Returns `{href, item, status, message}`. The page's own data normally holds the post, so
-         * nothing extra is requested. Only when it is still missing after a few ticks the page asks
+         * nothing extra is requested. Only when it is still missing after a few seconds the page asks
          * Instagram's web API once for this post, as Instagram's own page does.
          */
         val SCRIPT = """
             (function(){
-              var S = window.__alo || (window.__alo = {ticks: 0});
-              S.ticks++;
+              var S = window.__alo || (window.__alo = {since: Date.now()});
+              var waited = Date.now() - S.since;
               function largest(list){
                 return (list || []).slice().sort(function(a, b){ return (b.width||0)*(b.height||0) - (a.width||0)*(a.height||0); })[0] || {};
               }
@@ -85,12 +85,12 @@ class InstagramPageWork(private val context: Context) {
                 });
               }
               // What the page loaded by itself (see profile-list.js).
-              var known = S.ticks >= 3 && window.__aloList && window.__aloList.byKey[code];
+              var known = waited >= 2000 && window.__aloList && window.__aloList.byKey[code];
               if (!S.item && known && known.full) {
                 S.item = {code: code, user: known.user, caption: known.cap, files: known.files.map(function(f){
                   return {i: f.vid ? f.t : f.u, ih: f.h, v: f.vid ? f.u : '', vh: f.h, d: ''}; })};
               }
-              if (!S.item && !S.asked && /(^|\.)instagram\.com$/.test(location.hostname) && code && code.length <= 28 && S.ticks >= 5) {
+              if (!S.item && !S.asked && /(^|\.)instagram\.com$/.test(location.hostname) && code && code.length <= 28 && waited >= 4000) {
                 S.asked = true;
                 try {
                   var abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', id = BigInt(0);

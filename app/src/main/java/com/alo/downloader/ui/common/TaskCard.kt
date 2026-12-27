@@ -133,7 +133,7 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                     Spacer(Modifier.height(4.dp))
                     val engine = EngineType.fromId(task.engine)?.displayName
                     Text(
-                        text = listOfNotNull(platform.displayName, engine, stringResource(statusText(task.status))).joinToString(" · "),
+                        text = listOfNotNull(platform.label(LocalContext.current), engine, stringResource(statusText(task.status))).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -212,7 +212,7 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                 DownloadStatus.PAUSED -> if (task.errorReason != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        stringResource(R.string.paused_by_site, platform.displayName),
+                        stringResource(R.string.paused_by_site, platform.label(LocalContext.current)),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -284,7 +284,7 @@ private fun LiveLine(live: LiveStatus.Entry) {
     }
     live.line?.let {
         Text(
-            it,
+            EngineText.localize(LocalContext.current, it),
             style = MaterialTheme.typography.labelSmall,
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
@@ -387,7 +387,7 @@ fun ErrorPanel(
         } else if (!message.isNullOrBlank()) {
             Spacer(Modifier.height(6.dp))
             Text(
-                message,
+                EngineText.localize(context, message),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
                 maxLines = 4,
@@ -429,7 +429,7 @@ fun ErrorPanel(
             FilledTonalButton(onClick = { if (siteUrl != null) onSiteLogin(siteUrl) else onLogin(platform) }) {
                 Icon(Icons.AutoMirrored.Outlined.Login, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                val site = siteUrl?.let(SiteAddress::hostOf)?.removePrefix("www.") ?: platform.displayName
+                val site = siteUrl?.let(SiteAddress::hostOf)?.removePrefix("www.") ?: platform.label(context)
                 Text(stringResource(R.string.action_login_platform, site))
             }
         }

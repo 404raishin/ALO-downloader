@@ -30,9 +30,4 @@ data class EngineSwitches(
 
     /** The engines in [order] that the switches turned off, for the "turned off" message. */
     fun turnedOff(order: List<EngineType>): List<EngineType> = order.filter { it !in routable }
-
-    companion object {
-        const val OFF_MESSAGE = "The download methods this link needs are turned off in Settings > Engines"
-        const val ALL_OFF_MESSAGE = "All download methods (yt-dlp, gallery-dl, page scan) are turned off in Settings > Engines"
-    }
 }

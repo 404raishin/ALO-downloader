@@ -52,7 +52,7 @@ class PageMediaEngine @Inject constructor(
     override val type = EngineType.BROWSER
 
     private val canceled = ConcurrentHashMap.newKeySet<String>()
-    private val calls = ConcurrentHashMap<String, Call>()
+    private val calls = ConcurrentHashMap<String, MutableSet<Call>>()
 
     override suspend fun download(job: EngineJob, listener: ProgressListener): EngineResult {
         val refs = job.options.pageMedia
@@ -111,6 +111,7 @@ class PageMediaEngine @Inject constructor(
     /** Forgets an earlier cancel of this task; call before the first [downloadOne]. */
     fun begin(taskId: String) {
         canceled.remove(taskId)
+        calls.remove(taskId)
     }
 
     fun isCanceled(taskId: String): Boolean = taskId in canceled
@@ -159,17 +160,24 @@ class PageMediaEngine @Inject constructor(
         )
     }
 
-    /** Fetches [ref] as a plain file. */
-    private suspend fun fetch(job: EngineJob, ref: PageMediaRef, dir: File, listener: ProgressListener, done: Int): EngineResult {
+    /** Fetches [ref] as a plain file. Files of one task fetched side by side share one [throttle]. */
+    suspend fun fetch(
+        job: EngineJob,
+        ref: PageMediaRef,
+        dir: File,
+        listener: ProgressListener,
+        done: Int,
+        throttle: Throttle? = Throttle.of(job.options.rateLimit),
+    ): EngineResult {
         val builder = Request.Builder()
             .url(ref.url)
             .header("User-Agent", userAgent())
             .header("Referer", job.url)
             .header("Accept", "image/avif,image/webp,image/*,video/*,*/*;q=0.8")
         cookieHeader(ref.url)?.let { builder.header("Cookie", it) }
-        val throttle = Throttle.of(job.options.rateLimit)
         val call = http.withProxy(job.options.proxy).newCall(builder.build())
-        calls[job.taskId] = call
+        val running = calls.computeIfAbsent(job.taskId) { ConcurrentHashMap.newKeySet() }.apply { add(call) }
+        if (job.taskId in canceled) call.cancel()
         return try {
             runInterruptible(Dispatchers.IO) {
                 call.execute().use { response ->
@@ -224,13 +232,13 @@ class PageMediaEngine @Inject constructor(
             val text = e.message ?: e.toString()
             EngineResult.Failure(DownloadError(FailureReason.NETWORK, text, type, text))
         } finally {
-            calls.remove(job.taskId, call)
+            running.remove(call)
         }
     }
 
     override fun cancel(taskId: String) {
         canceled += taskId
-        calls[taskId]?.cancel()
+        calls[taskId]?.forEach { it.cancel() }
         ytDlp.cancel(taskId)
     }
 

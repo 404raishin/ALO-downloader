@@ -2,12 +2,16 @@ package com.alo.downloader.ui.telegram
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alo.downloader.core.model.Platform
+import com.alo.downloader.download.DownloadManager
 import com.alo.downloader.telegram.TelegramAuth
 import com.alo.downloader.telegram.TelegramRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -15,7 +19,10 @@ import javax.inject.Inject
 data class TelegramError(val text: String, val resend: Boolean)
 
 @HiltViewModel
-class TelegramViewModel @Inject constructor(private val repository: TelegramRepository) : ViewModel() {
+class TelegramViewModel @Inject constructor(
+    private val repository: TelegramRepository,
+    private val downloads: DownloadManager,
+) : ViewModel() {
     val auth: StateFlow<TelegramAuth> = repository.auth
 
     private val _busy = MutableStateFlow(false)
@@ -25,6 +32,10 @@ class TelegramViewModel @Inject constructor(private val repository: TelegramRepo
 
     init {
         viewModelScope.launch { repository.ensureSession() }
+        viewModelScope.launch {
+            // Posts that failed for want of this login go on by themselves.
+            auth.drop(1).filter { it == TelegramAuth.Ready }.collect { downloads.resumeAfterLogin(Platform.TELEGRAM) }
+        }
     }
 
     fun configure(apiId: String, apiHash: String) = act { repository.configure(apiId, apiHash) }
