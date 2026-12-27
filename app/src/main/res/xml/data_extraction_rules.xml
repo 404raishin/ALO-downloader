@@ -1,13 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Cookies and Telegram sessions never leave the device. -->
+        <!-- Site logins (cookies, web views) and Telegram sessions never leave the device. -->
         <exclude domain="sharedpref" path="alo_cookies.xml" />
         <exclude domain="file" path="tdlib" />
         <exclude domain="file" path="work" />
+        <exclude domain="external" path="." />
+        <exclude domain="root" path="app_webview" />
+        <exclude domain="root" path="app_webview_background_browser" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="alo_cookies.xml" />
         <exclude domain="file" path="tdlib" />
+        <exclude domain="external" path="." />
+        <exclude domain="root" path="app_webview" />
+        <exclude domain="root" path="app_webview_background_browser" />
     </device-transfer>
 </data-extraction-rules>
