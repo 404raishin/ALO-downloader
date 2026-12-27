@@ -68,6 +68,11 @@ class InstagramTest {
         assertEquals(FailureReason.COOKIE_EXPIRED, reason(raw(at("/accounts/login/"))))
         assertEquals(FailureReason.COOKIE_EXPIRED, reason(raw(at("/p/A/"), session = false)))
         assertEquals(FailureReason.RATE_LIMITED, reason(raw(null, page = 429)))
+        assertEquals(FailureReason.RATE_LIMITED, reason(raw(at("/p/A/", ""","status":400,"message":"feedback_required""""))))
+        assertEquals(FailureReason.RATE_LIMITED, reason(raw(at("/p/A/"), page = 403)))
+        assertEquals(FailureReason.COOKIE_EXPIRED, reason(raw(at("/p/A/", ""","status":401"""))))
+        // The page moved on after the script last ran.
+        assertEquals(FailureReason.ACCOUNT_CHECK, reason(raw(at("/p/A/")).copy(finalUrl = "$ig/challenge/")))
         assertEquals(FailureReason.NOT_FOUND, reason(raw(at("/p/A/", ""","status":404"""))))
         assertEquals(FailureReason.NO_MEDIA, reason(raw(at("/p/A/"))))
         assertEquals(FailureReason.NO_MEDIA, reason(raw("not json")))

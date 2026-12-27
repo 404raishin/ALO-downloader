@@ -148,8 +148,6 @@ class DownloadManager @Inject constructor(
         if (task.status == DownloadStatus.COMPLETED) {
             val options = DownloadOptionsCodec.decode(task.optionsJson)
             if (options.useArchive) taskDao.setOptions(id, DownloadOptionsCodec.encode(options.copy(useArchive = false)))
-            // The new copy replaces the entries, which may point at files deleted since.
-            fileDao.deleteForTask(id)
         }
         taskDao.requeue(id)
         notifier.cancel(id)

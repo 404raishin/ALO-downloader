@@ -3,6 +3,8 @@ package com.alo.downloader.engine.instagram
 import android.annotation.SuppressLint
 import android.annotation.TargetApi
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -36,6 +38,7 @@ class InstagramPageWork(private val context: Context) {
         var rendererGone = false
         var pageStatus = 0
         var script: String? = null
+        var finalUrl: String? = null
         try {
             LoginWebView.configure(webView)
             webView.webViewClient = object : WebViewClient() {
@@ -68,15 +71,17 @@ class InstagramPageWork(private val context: Context) {
                     if (seen is InstagramPageResult.Found || InstagramPage.stopReason(webView.url) != null || pageStatus >= 400) break
                 }
             }
+            if (!rendererGone) finalUrl = webView.url
         } finally {
             if (!rendererGone) {
                 runCatching { webView.stopLoading(); webView.loadUrl("about:blank") }
-                webView.postDelayed({ runCatching { webView.destroy() } }, DESTROY_DELAY_MS)
+                // Not View.postDelayed: this view is never attached, so that would never run.
+                Handler(Looper.getMainLooper()).postDelayed({ runCatching { webView.destroy() } }, DESTROY_DELAY_MS)
             } else {
                 webView.destroy()
             }
         }
-        InstagramPageRaw(script, pageStatus, sessionAlive = html != null || hasSession())
+        InstagramPageRaw(script, pageStatus, sessionAlive = html != null || hasSession(), finalUrl = finalUrl)
     }
 
     private fun hasSession(): Boolean =

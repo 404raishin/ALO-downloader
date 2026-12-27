@@ -115,6 +115,7 @@ class BackgroundBrowserService : Service() {
                 putString(P.KEY_SCRIPT_JSON, raw.script)
                 putInt(P.KEY_HTTP_STATUS, raw.pageStatus)
                 putBoolean(P.KEY_SESSION_ALIVE, raw.sessionAlive)
+                putString(P.KEY_PAGE_URL, raw.finalUrl)
             }
         }
 

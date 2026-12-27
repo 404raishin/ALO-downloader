@@ -48,10 +48,6 @@ class EngineRegistry @Inject constructor(
         return EngineRouter.route(url, platform, forced, engines.keys intersect usable, allowFallback).mapNotNull(engines::get)
     }
 
-    /**
-     * Logged out, Instagram's page shows only its login form. Before Android 9 the page opens in
-     * the app's own browser, which does not get logins imported from a file.
-     */
-    private suspend fun canBrowseInstagram() = cookies.isLoggedIn(Platform.INSTAGRAM) &&
-        (BrowserProcess.supported || cookies.webViewLogin(Platform.INSTAGRAM).isNotEmpty())
+    /** Logged out, Instagram's page shows only its login form; before Android 9 there is no separate browser. */
+    private suspend fun canBrowseInstagram() = BrowserProcess.supported && cookies.isLoggedIn(Platform.INSTAGRAM)
 }

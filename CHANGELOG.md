@@ -5,6 +5,39 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Full review: Instagram, logins, queue, storage and buttons
+
+A front-to-back inspection of the app (method: the pstack skills). About 40 problems found; the ones worth fixing are below.
+
+**Instagram looked like a bot.**
+- Why: ALO passed `--sleep-request 1` to gallery-dl, which cut its own 6 to 12 second pause between Instagram requests down to 1 second. yt-dlp and gallery-dl also sent the saved login from what looks like a different computer than the login browser, and after a refusal ALO tried a second engine, updated the engines and tried again.
+- What: posts and reels are opened in the hidden browser that holds the login; pictures and videos then come from Instagram's file servers without the login. One Instagram task runs at a time with a random pause of 8 to 20 seconds and a rest of 1 to 2.5 minutes after every 12. When Instagram asks for a check, refuses the login or limits requests, ALO stops, holds the other waiting Instagram tasks and says what to do. It never fills in Instagram's checks. Stories and profiles still use gallery-dl, now at its own pace. Switch: Settings > Engines > "Instagram in the built-in browser".
+- Files: new `core/instagram/`, `core/queue/SitePace.kt`, `app/.../engine/instagram/`; `EngineRouter`, `FallbackRunner`, `GalleryDlArgs`, `EngineRegistry`, `BackgroundBrowserService`, `DownloadExecutor`.
+
+**Errors that named the wrong cause.**
+- Python's own `ssl` deprecation warning was read as a network error; an Instagram login that was sent to the home page now says "login expired". New reason `ACCOUNT_CHECK`. The copied report says whether a login was sent. Files: `ErrorClassifier`, `DownloadError`, `Labels`.
+
+**Logins.**
+- Saving from a logged-out browser no longer overwrites a saved login; a refused Instagram login shows as expired; logging out also removes `Secure` and host-only cookies and YouTube's Google login; the login page survives rotation and a reclaimed page renderer; held tasks continue after a new login or import. Files: `CookieRepository`, `CookieVault`, `ui/accounts/`.
+
+**Queue and files.**
+- One unexpected error no longer ends every download; links left when the network goes away start again by themselves; pausing while files are being saved no longer loses them; files in a folder the user chose can really be deleted; partial files are cleaned up; Wi-Fi-only takes effect at once. Files: `DownloadExecutor`, `DownloadManager`, `DownloadQueueWorker`, `OutputStorage`, `Daos`.
+
+**Engines.**
+- yt-dlp: thumbnails with webm and wav, container choice, AV1 sorting, a retry without subtitles when only those fail. gallery-dl: a waiting task can be canceled. An app update no longer keeps running older downloaded engines. Files: `YtDlpArgs`, `YtDlpEngine`, `GalleryDlEngine`, `EngineUpdater`, `alo_versions.py`, `alo_gallerydl.py`, `alo_ytdlp.py`.
+
+**Telegram.**
+- Posts the web preview cannot show go through the logged-in account; a closed session recovers; logout works offline. Files: `telegram/`.
+
+**Screens.**
+- Swipe and zoom in the photo viewer, playback pauses in the background, two shares close together both count, playlist picks go to the engine that listed them, "Resume all", file opening errors are shown. Files: `ui/`, `share/`, `picker/`.
+
+**Updates that keep the app's data.**
+- Why: all 17 betas were signed with a different one-off key, so each one needed an uninstall, which deletes the saved logins.
+- What: `tools/setup-signing.sh` creates one key and stores it in the repository secrets (run once by the owner). The version comes from the release tag. Release notes warn while no key is set. Files: `tools/setup-signing.sh`, `app/build.gradle.kts`, `build.yml`.
+
+**Tests.** 21 new core tests; new `InstagramInstrumentedTest` (made-up pages, Instagram itself is not contacted). Not tested: any real login or download on a phone.
+
 ### Downloads: "Save in folder" also in the normal picker for websites
 
 - What: the normal "Choose what to download" picker for a general website (when yt-dlp or gallery-dl lists several items, for example 161 pictures) now has the same "Save in folder" field as the page-scan picker: filled with `<domain>/<page title + date>`, editable (sub folders with `/`), cleared = no folder. The picked files are saved there, below the download folder and without the "Other" platform folder. It follows the same setting, renamed to Settings > Download > "Folders for picked website items" (on by default; off hides the field). Telegram, Instagram, X and other known platforms, single videos, "Download all" and links that skip the picker are saved as before.

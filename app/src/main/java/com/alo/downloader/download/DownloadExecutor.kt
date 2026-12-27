@@ -1,5 +1,7 @@
 package com.alo.downloader.download
 
+import androidx.core.net.toUri
+import com.alo.downloader.core.instagram.InstagramLinks
 import com.alo.downloader.data.cookie.CookieRepository
 import com.alo.downloader.core.queue.SitePace
 import com.alo.downloader.core.model.DownloadError
@@ -120,7 +122,9 @@ class DownloadExecutor @Inject constructor(
                     val tasks = taskDao.withStatus(
                         listOf(DownloadStatus.QUEUED, DownloadStatus.SCHEDULED, DownloadStatus.PREPARING, DownloadStatus.RUNNING),
                     )
-                    val entries = tasks.map { it.toQueueEntry() }
+                    // A task that was paused or has just ended still holds its place until it has let go.
+                    val ending = jobs.keys.filter { id -> tasks.none { it.id == id } }.mapNotNull { taskDao.get(it) }
+                    val entries = (tasks + ending).map { it.toQueueEntry() }
                     val plan = QueuePlanner.plan(entries, settings.maxConcurrent, System.currentTimeMillis(), networkAllowed(settings))
                     plan.dueScheduled.forEach { taskDao.setStatus(it, DownloadStatus.QUEUED) }
                     for (id in plan.toStart) {
@@ -186,6 +190,8 @@ class DownloadExecutor @Inject constructor(
 
     private suspend fun runTask(id: String) = coroutineScope {
         val task = taskDao.get(id) ?: return@coroutineScope
+        // Paused, held or canceled since the queue was read.
+        if (task.status != DownloadStatus.QUEUED && !task.status.isActive) return@coroutineScope
         val settings = settingsRepository.current()
         val platform = Platform.fromId(task.platform)
         val options = DownloadOptionsCodec.decode(task.optionsJson)
@@ -294,8 +300,12 @@ class DownloadExecutor @Inject constructor(
             reporter.cancel()
             val result = outcome.result
             if (result is EngineResult.Success) {
-                // Nothing was asked for a post ALO already had.
-                if (result.alreadyDownloaded) askedInstagram = false
+                // A post known by its link was not even opened.
+                if (result.alreadyDownloaded && outcome.successfulEngine?.type == EngineType.INSTAGRAM &&
+                    InstagramLinks.shortcode(task.url) != null
+                ) {
+                    askedInstagram = false
+                }
                 finishSuccess(current, result, platform, settings, workDir, outcome.attempts)
                 return@coroutineScope
             }
@@ -311,13 +321,14 @@ class DownloadExecutor @Inject constructor(
                 attempts = outcome.attempts.joinToString(" → "),
                 finishedAt = System.currentTimeMillis(),
             )
-            taskDao.update(failed)
-            notifier.showFailed(failed, error.reason, error.message)
-            if (error.reason == FailureReason.COOKIE_EXPIRED) cookies.markExpired(platform)
             if (EngineRouter.stopsAccount(platform, error.reason)) {
                 val held = taskDao.holdQueued(platform.id, error.reason)
                 Log.w(TAG, "${platform.id} stopped with ${error.reason}; $held waiting task(s) held")
+                // Elsewhere the same error may be about one post (members only, age limit).
+                if (error.reason == FailureReason.COOKIE_EXPIRED) cookies.markExpired(platform)
             }
+            taskDao.update(failed)
+            notifier.showFailed(failed, error.reason, error.message)
         } catch (e: CancellationException) {
             plan.forEach { it.cancel(id) }
             withContext(NonCancellable) {
@@ -366,6 +377,8 @@ class DownloadExecutor @Inject constructor(
         attempts: List<String>,
     ) = withContext(NonCancellable) {
         val stored = mutableListOf<StoredFile>()
+        // "Download again": entries of copies deleted since would open nothing.
+        if (result.files.isNotEmpty()) fileDao.forTask(task.id).filterNot { storage.exists(it.uri.toUri()) }.forEach { fileDao.delete(it.id) }
         try {
             // Items picked into their own folder (<domain>/<title date> or the user's name) need no
             // "Other" folder around them. Page-scan batches are already in theirs; engine downloads

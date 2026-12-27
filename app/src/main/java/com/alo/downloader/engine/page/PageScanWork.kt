@@ -1,5 +1,7 @@
 package com.alo.downloader.engine.page
 
+import android.os.Handler
+import android.os.Looper
 import android.annotation.SuppressLint
 import android.annotation.TargetApi
 import android.content.Context
@@ -141,7 +143,8 @@ class PageScanWork(private val context: Context) {
             webView.stopLoading()
             webView.loadUrl("about:blank")
         }
-        webView.postDelayed({ runCatching { webView.destroy() } }, DESTROY_DELAY_MS)
+        // Not View.postDelayed: this view is never attached, so that would never run.
+        Handler(Looper.getMainLooper()).postDelayed({ runCatching { webView.destroy() } }, DESTROY_DELAY_MS)
     }
 
     private fun isMediaRequest(url: String): Boolean =

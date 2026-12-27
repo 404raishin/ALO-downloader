@@ -101,6 +101,9 @@ object ErrorClassifier {
         val errorLines = output.lineSequence()
             .filter { !isWarning(it) && (it.contains("error", ignoreCase = true) || it.contains("exception", ignoreCase = true)) }
             .joinToString("\n")
+        // yt-dlp says this about any Instagram page without data. With a login it is the post, not the
+        // account; ALO must not call the login expired or hold the queue over it.
+        if (INSTAGRAM_EMPTY.containsMatchIn(errorLines)) return if (hasCookies) FailureReason.NOT_FOUND else FailureReason.LOGIN_REQUIRED
         var reason = match(errorLines) ?: match(output) ?: FailureReason.UNKNOWN
         // yt-dlp warns when a site wants a browser-like client and none is bundled; the
         // failure that follows (usually HTTP 403) comes from that, not from the content.
@@ -119,6 +122,8 @@ object ErrorClassifier {
 
     /** True when yt-dlp said the site needs impersonation and this build can't do it. */
     fun needsImpersonation(output: String): Boolean = impersonationMissing.any { it.containsMatchIn(output) }
+
+    private val INSTAGRAM_EMPTY = rx("""requested content is not available, rate-limit reached or login required""")
 
     private val pythonWarning = Regex("""^\S.*:\d+: \w*Warning: """)
 

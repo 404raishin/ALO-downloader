@@ -47,6 +47,7 @@ class AccountsViewModel @Inject constructor(
                 } ?: error("Cannot read file")
                 cookies.importCookies(text).also { require(it.total > 0) { "No cookies found in file" } }
             }
+            result.getOrNull()?.perPlatform?.keys?.forEach { if (cookies.isLoggedIn(it)) downloadManager.resumeHeld(it) }
             onDone(result)
         }
     }

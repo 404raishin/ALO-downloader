@@ -6,6 +6,7 @@ import com.alo.downloader.core.engine.DownloadEngine
 import com.alo.downloader.core.engine.EngineJob
 import com.alo.downloader.core.engine.EngineProgress
 import com.alo.downloader.core.engine.EngineResult
+import com.alo.downloader.core.engine.OutputScanner
 import com.alo.downloader.core.engine.ProgressListener
 import com.alo.downloader.core.instagram.InstagramFile
 import com.alo.downloader.core.instagram.InstagramLinks
@@ -40,7 +41,7 @@ class InstagramEngine @Inject constructor(
         files.begin(job.taskId)
         val archive = job.archiveFile.takeIf { job.options.useArchive }
         InstagramLinks.shortcode(job.url)?.let { code ->
-            if (archive.has(code)) return EngineResult.Success(emptyList(), alreadyDownloaded = true)
+            if (archive.has(code)) return known(job)
         }
         listener.onProgress(EngineProgress(line = "[ALO] Opening the post in ALO's browser"))
         val post = when (val page = browser.open(job.url)) {
@@ -52,7 +53,7 @@ class InstagramEngine @Inject constructor(
         }
         if (files.isCanceled(job.taskId)) return failure(FailureReason.CANCELED, "Canceled")
         // A share link shows its code only now.
-        if (archive.has(post.code)) return EngineResult.Success(emptyList(), alreadyDownloaded = true)
+        if (archive.has(post.code)) return known(job)
         val result = save(post, job, listener)
         if (result is EngineResult.Success && archive != null && post.code.isNotEmpty()) archive.appendText("${archiveLine(post.code)}\n")
         return result
@@ -60,35 +61,50 @@ class InstagramEngine @Inject constructor(
 
     /** Downloads the post's files into the task's folder. */
     suspend fun save(post: InstagramPost, job: EngineJob, listener: ProgressListener): EngineResult {
-        job.workDir.mkdirs()
+        // What an earlier attempt or another engine left behind would mix with this one's files.
+        OutputScanner.scan(job.workDir).forEach { it.delete() }
+        clearItems(job.workDir)
         // No cookies: the file servers need none.
         val fileJob = job.copy(
             cookieFile = null,
             options = job.options.copy(filenameTemplate = "%(title).150B.%(ext)s", formatId = null, embedThumbnail = false),
         )
-        val saved = mutableListOf<File>()
+        val fetched = mutableListOf<File>()
         for ((i, file) in post.files.withIndex()) {
             listener.onProgress(
                 EngineProgress(
                     percent = i * 100f / post.files.size,
-                    filesDone = saved.size,
+                    filesDone = fetched.size,
                     title = post.title,
                     line = "[ALO] Instagram file ${i + 1} of ${post.files.size}",
                 ),
             )
-            val dir = File(job.workDir, ".ig-${i + 1}").apply { deleteRecursively(); mkdirs() }
-            val result = fetch(fileJob, file, post.fileTitle(i), dir, listener, saved.size)
+            val dir = File(job.workDir, "$ITEM_PREFIX${i + 1}").apply { mkdirs() }
+            val result = fetch(fileJob, file, post.fileTitle(i), dir, listener, fetched.size)
             when (result) {
-                is EngineResult.Success -> result.files.forEach { saved += files.moveOut(it, job.workDir) }
+                is EngineResult.Success -> fetched += result.files
                 is EngineResult.Failure -> {
                     // All or nothing: a post with a hole in it would look complete.
+                    clearItems(job.workDir)
                     val error = result.error.copy(engine = type, message = "File ${i + 1} of ${post.files.size}: ${result.error.message}")
                     return EngineResult.Failure(error.copy(log = ErrorLog.combine(listOf(error))))
                 }
             }
-            dir.deleteRecursively()
         }
+        // Only now: files in the task folder count as a finished post, also after a restart.
+        val saved = fetched.map { files.moveOut(it, job.workDir) }
+        clearItems(job.workDir)
         return EngineResult.Success(saved, post.title)
+    }
+
+    private fun clearItems(workDir: File) {
+        workDir.listFiles { f -> f.name.startsWith(ITEM_PREFIX) }?.forEach { it.deleteRecursively() }
+    }
+
+    /** In the archive already; files still in the task folder are from an attempt that could not store them. */
+    private fun known(job: EngineJob): EngineResult {
+        val left = OutputScanner.scan(job.workDir)
+        return EngineResult.Success(left, alreadyDownloaded = left.isEmpty())
     }
 
     private suspend fun fetch(job: EngineJob, file: InstagramFile, title: String, dir: File, listener: ProgressListener, done: Int): EngineResult {
@@ -120,5 +136,6 @@ class InstagramEngine @Inject constructor(
 
     private companion object {
         const val TAG = "InstagramEngine"
+        const val ITEM_PREFIX = ".ig-"
     }
 }

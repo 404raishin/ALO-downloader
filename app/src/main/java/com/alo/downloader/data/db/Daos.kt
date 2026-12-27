@@ -104,9 +104,6 @@ interface FileDao {
     @Query("SELECT * FROM files WHERE taskId = :taskId")
     suspend fun forTask(taskId: String): List<DownloadedFileEntity>
 
-    @Query("DELETE FROM files WHERE taskId = :taskId")
-    suspend fun deleteForTask(taskId: String)
-
     @Query("DELETE FROM files WHERE id = :id")
     suspend fun delete(id: Long)
 }

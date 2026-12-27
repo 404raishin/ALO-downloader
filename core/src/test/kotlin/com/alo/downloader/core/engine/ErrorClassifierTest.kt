@@ -44,8 +44,9 @@ class ErrorClassifierTest {
     @Test
     fun `login error with cookies means cookies expired`() {
         val out = "ERROR: [Instagram] xyz: Requested content is not available, rate-limit reached or login required"
-        // rate-limit wording wins over login wording because it is checked first
-        assertEquals(FailureReason.RATE_LIMITED, ErrorClassifier.classify(out, hasCookies = true))
+        // yt-dlp's catch-all for an empty Instagram page says nothing about the account.
+        assertEquals(FailureReason.NOT_FOUND, ErrorClassifier.classify(out, hasCookies = true))
+        assertEquals(FailureReason.LOGIN_REQUIRED, ErrorClassifier.classify(out))
         val login = "[instagram][error] AuthorizationError: Login required"
         assertEquals(FailureReason.COOKIE_EXPIRED, ErrorClassifier.classify(login, hasCookies = true))
     }

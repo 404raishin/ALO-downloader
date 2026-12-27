@@ -208,6 +208,11 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
     fun workDir(taskId: String): File =
         File(context.getExternalFilesDir(null) ?: context.filesDir, "work/$taskId")
 
+    fun exists(uri: Uri): Boolean = runCatching {
+        if (uri.scheme == "file") File(uri.path!!).exists()
+        else context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+    }.getOrDefault(false)
+
     fun workDirs(): List<File> = workDir("x").parentFile?.listFiles()?.filter { it.isDirectory }.orEmpty()
 
     fun archiveFile(name: String): File = File(context.filesDir, "archive/$name").apply { parentFile?.mkdirs() }

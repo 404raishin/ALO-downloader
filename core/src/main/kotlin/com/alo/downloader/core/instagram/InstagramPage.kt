@@ -41,6 +41,8 @@ data class InstagramPageRaw(
     val pageStatus: Int,
     /** Whether the browser still held a session cookie at the end. */
     val sessionAlive: Boolean,
+    /** Where the browser ended up; may have moved on after [script] ran. */
+    val finalUrl: String? = null,
 )
 
 sealed interface InstagramPageResult {
@@ -71,11 +73,15 @@ object InstagramPage {
         post(answer?.get("item") as? JsonObject)?.let { return InstagramPageResult.Found(it) }
         val status = (answer?.get("status") as? JsonPrimitive)?.intOrNull ?: 0
         val message = answer?.str("message").orEmpty()
-        val reason = stopReason(answer?.str("href"))
+        val reason = stopReason(raw.finalUrl) ?: stopReason(answer?.str("href"))
             ?: when {
                 "checkpoint_required" in message || "challenge_required" in message -> FailureReason.ACCOUNT_CHECK
-                raw.pageStatus == 429 || status == 429 || "wait a few minutes" in message -> FailureReason.RATE_LIMITED
-                !raw.sessionAlive || "login_required" in message -> FailureReason.COOKIE_EXPIRED
+                raw.pageStatus == 429 || status == 429 || "wait a few minutes" in message ||
+                    "feedback_required" in message -> FailureReason.RATE_LIMITED
+                !raw.sessionAlive || "login_required" in message ||
+                    raw.pageStatus == 401 || status == 401 -> FailureReason.COOKIE_EXPIRED
+                // Refused without a reason: stop as well, rather than let another engine ask.
+                raw.pageStatus == 403 || status == 403 -> FailureReason.RATE_LIMITED
                 raw.pageStatus == 404 || status == 404 -> FailureReason.NOT_FOUND
                 else -> FailureReason.NO_MEDIA
             }
@@ -119,7 +125,7 @@ object InstagramPage {
 
     private val SUMMARY = mapOf(
         FailureReason.ACCOUNT_CHECK to "Instagram wants to check the account (checkpoint_required)",
-        FailureReason.RATE_LIMITED to "Instagram says there were too many requests",
+        FailureReason.RATE_LIMITED to "Instagram refuses more requests for now",
         FailureReason.COOKIE_EXPIRED to "Instagram did not accept the saved login",
         FailureReason.NOT_FOUND to "Instagram says this post does not exist",
         FailureReason.NO_MEDIA to "No media found on the Instagram page",
