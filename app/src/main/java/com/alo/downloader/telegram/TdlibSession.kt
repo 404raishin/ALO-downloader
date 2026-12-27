@@ -23,8 +23,11 @@ import dev.g000sha256.tdl.dto.MessageVoiceNote
 import dev.g000sha256.tdl.dto.Proxy
 import dev.g000sha256.tdl.dto.ProxyTypeHttp
 import dev.g000sha256.tdl.dto.ProxyTypeSocks5
+import dev.g000sha256.tdl.dto.ResendCodeReasonUserRequest
 import android.util.Log
 import com.alo.downloader.core.net.ProxyAddress
+import com.alo.downloader.core.telegram.TelegramArchive
+import com.alo.downloader.core.telegram.TelegramLink
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +48,11 @@ sealed interface TelegramAuth {
     data object NotConfigured : TelegramAuth
     data object Starting : TelegramAuth
     data object WaitPhone : TelegramAuth
-    data class WaitCode(val phone: String?) : TelegramAuth
+    data class WaitCode(
+        val phone: String?,
+        /** When Telegram accepts a request for another code. Also tells a newly sent code from the last one. */
+        val resendAtMillis: Long,
+    ) : TelegramAuth
     data class WaitPassword(val hint: String?) : TelegramAuth
     data class WaitOtherDevice(val link: String) : TelegramAuth
     data object Ready : TelegramAuth
@@ -58,7 +65,7 @@ sealed interface TelegramAuth {
 class TelegramException(val code: Int, message: String) : Exception(message)
 
 /** A downloadable file inside a Telegram message. */
-data class TelegramMedia(val fileId: Int, val fileName: String, val size: Long)
+data class TelegramMedia(val fileId: Int, val fileName: String, val size: Long, val archiveKey: String)
 
 /**
  * Thin coroutine wrapper around one TDLib client: login flow, resolving message links and
@@ -156,7 +163,10 @@ class TdlibSession(
         }
         _auth.value = when (state) {
             is AuthorizationStateWaitPhoneNumber -> TelegramAuth.WaitPhone
-            is AuthorizationStateWaitCode -> TelegramAuth.WaitCode(state.codeInfo.phoneNumber)
+            is AuthorizationStateWaitCode -> TelegramAuth.WaitCode(
+                phone = state.codeInfo.phoneNumber,
+                resendAtMillis = System.currentTimeMillis() + state.codeInfo.timeout * 1000L,
+            )
             is AuthorizationStateWaitPassword -> TelegramAuth.WaitPassword(state.passwordHint.takeIf { it.isNotBlank() })
             is AuthorizationStateWaitOtherDeviceConfirmation -> TelegramAuth.WaitOtherDevice(state.link)
             is AuthorizationStateReady -> TelegramAuth.Ready
@@ -165,8 +175,13 @@ class TdlibSession(
         }
     }
 
+    /** Also starts over with another number while TDLib waits for the code or the password. */
     suspend fun sendPhone(phone: String) {
         client.setAuthenticationPhoneNumber(phone, null).getOrThrow()
+    }
+
+    suspend fun resendCode() {
+        client.resendAuthenticationCode(ResendCodeReasonUserRequest()).getOrThrow()
     }
 
     suspend fun sendCode(code: String) {
@@ -206,11 +221,11 @@ class TdlibSession(
     suspend fun awaitReady(timeoutMs: Long = 15_000): Boolean =
         withTimeoutOrNull(timeoutMs) { auth.filter { it !is TelegramAuth.Starting }.first() } is TelegramAuth.Ready
 
-    /** Resolves a t.me link to its message (and the rest of its album, if any). */
+    /** Resolves a t.me link to its message (and the rest of its album, unless the link says `?single`). */
     suspend fun messagesForLink(url: String): List<Message> {
         val info = client.getMessageLinkInfo(url).getOrThrow()
         val message = info.message ?: throw TelegramException(404, "Message not found or not accessible")
-        if (message.mediaAlbumId == 0L) return listOf(message)
+        if (message.mediaAlbumId == 0L || TelegramLink.parse(url)?.single == true) return listOf(message)
         val around = client.getChatHistory(message.chatId, message.id, -10, 20, false).getOrNull()?.messages.orEmpty().filterNotNull()
         val album = around.filter { it.mediaAlbumId == message.mediaAlbumId }.sortedBy { it.id }
         return album.ifEmpty { listOf(message) }
@@ -245,6 +260,9 @@ class TdlibSession(
 
     fun mediaOf(message: Message): List<TelegramMedia> {
         val base = "telegram_${message.chatId}_${message.id shr 20}"
+        val key = TelegramArchive.accountKey(message.chatId, message.id shr 20)
+        fun media(file: TdFile, name: String) =
+            TelegramMedia(file.id, name, file.size.takeIf { it > 0 } ?: file.expectedSize, key)
         return when (val c = message.content) {
             is MessageVideo -> listOf(media(c.video.video, c.video.fileName.ifBlank { "$base.mp4" }))
             is MessagePhoto -> listOfNotNull(c.photo.sizes.maxByOrNull { it.width * it.height }?.let { media(it.photo, "$base.jpg") })
@@ -256,8 +274,6 @@ class TdlibSession(
             else -> emptyList()
         }
     }
-
-    private fun media(file: TdFile, name: String) = TelegramMedia(file.id, name, file.size.takeIf { it > 0 } ?: file.expectedSize)
 
     /**
      * Downloads a file through TDLib and reports progress as (bytes done, total bytes).

@@ -6,6 +6,7 @@ import com.alo.downloader.core.engine.EngineJob
 import com.alo.downloader.core.engine.EngineProgress
 import com.alo.downloader.core.engine.EngineResult
 import com.alo.downloader.core.engine.ErrorClassifier
+import com.alo.downloader.core.engine.OutputScanner
 import com.alo.downloader.core.engine.ProgressListener
 import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.core.model.EngineType
@@ -14,10 +15,15 @@ import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.picker.MediaListing
 import com.alo.downloader.core.picker.MediaListings
 import com.alo.downloader.core.picker.PickerRules
+import com.alo.downloader.core.telegram.TelegramArchive
 import com.alo.downloader.core.telegram.TelegramEmbed
 import com.alo.downloader.core.telegram.TelegramEmbedParser
 import com.alo.downloader.core.telegram.TelegramLink
+import com.alo.downloader.core.telegram.TelegramPreviewFile
+import com.alo.downloader.core.telegram.channelFiles
+import com.alo.downloader.core.telegram.postFiles
 import com.alo.downloader.core.util.FileNames
+import com.alo.downloader.core.util.Throttle
 import com.alo.downloader.core.util.TransferMeter
 import com.alo.downloader.net.withProxy
 import kotlinx.coroutines.CancellationException
@@ -26,6 +32,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.ensureActive
@@ -84,12 +91,11 @@ class TelegramEngine @Inject constructor(
                 }
                 Log.i(TAG, "${job.taskId}: $PARTIAL_LINE")
             }
-            val urls = picked(embed.mediaUrls, job.options)
-            if (urls.isEmpty()) return failure(FailureReason.NO_MEDIA, "None of the picked items are in this post any more")
+            val items = picked(embed.postFiles(link), job.options)
+            if (items.isEmpty()) return failure(FailureReason.NO_MEDIA, "None of the picked items are in this post any more")
             // On every update, because each one replaces the line shown on the task card.
             val noted = if (embed.needsApp) ProgressListener { listener.onProgress(it.copy(line = PARTIAL_LINE)) } else listener
-            val files = fetchAll(client, urls, "${link.username}_${link.messageId}", job, noted)
-            return EngineResult.Success(files, title = titleOf(embed, link))
+            return fetchAll(client, items, job, noted, titleOf(embed, link))
         }
         // The preview hides documents and large videos; TDLib can still get them.
         downloadWithTdlib(job, listener)?.let { return it }
@@ -116,14 +122,13 @@ class TelegramEngine @Inject constructor(
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             TelegramEmbedParser.parse(response.body?.string().orEmpty())
         }
-        val recent = embed.mediaUrls.takeLast(limit)
+        val recent = embed.channelFiles(link.username, limit)
         if (recent.isEmpty()) {
             return failure(FailureReason.LOGIN_REQUIRED, "The public preview of this channel shows no media. Log in to Telegram in ALO.")
         }
-        val urls = picked(recent, job.options)
-        if (urls.isEmpty()) return failure(FailureReason.NO_MEDIA, "None of the picked items are in this channel's preview any more")
-        val files = fetchAll(client, urls, link.username, job, listener)
-        return EngineResult.Success(files, title = embed.channelTitle ?: link.username)
+        val items = picked(recent, job.options)
+        if (items.isEmpty()) return failure(FailureReason.NO_MEDIA, "None of the picked items are in this channel's preview any more")
+        return fetchAll(client, items, job, listener, embed.channelTitle ?: link.username)
     }
 
     /** Invite links only work for chats the account already belongs to; ALO never joins chats. */
@@ -164,8 +169,10 @@ class TelegramEngine @Inject constructor(
         listener: ProgressListener,
         title: String?,
     ): EngineResult {
-        val media = picked(messages.flatMap { session.mediaOf(it) }, job.options)
-        if (media.isEmpty()) return failure(FailureReason.NO_MEDIA, "No downloadable media in this message")
+        val all = picked(messages.flatMap { session.mediaOf(it) }, job.options)
+        if (all.isEmpty()) return failure(FailureReason.NO_MEDIA, "No downloadable media in this message")
+        val archive = archiveOf(job)
+        val media = missing(all, archive, job.options) { it.archiveKey }
         val progress = AlbumProgress(media.size, listener)
         // A few files at once: one TDLib download rarely fills the connection, and albums
         // and channel batches are often many small files.
@@ -182,11 +189,35 @@ class TelegramEngine @Inject constructor(
                         }
                         progress.finish(i)
                         keepCopy(session, m.fileId, cached, FileNames.sanitize(m.fileName), job.workDir)
+                            .also { archive?.record(m.archiveKey, it) }
                     }
                 }
             }.awaitAll()
         }
-        return EngineResult.Success(files, title = title ?: media.first().fileName.substringBeforeLast('.'))
+        return finished(files, skipped = media.size < all.size, job, title ?: all.first().fileName.substringBeforeLast('.'))
+    }
+
+    private fun archiveOf(job: EngineJob): TelegramArchive? =
+        job.archiveFile?.takeIf { job.options.useArchive }?.let(::TelegramArchive)
+
+    /** The [items] still to fetch. What the user picked by hand is always fetched. */
+    private fun <T> missing(items: List<T>, archive: TelegramArchive?, options: DownloadOptions, key: (T) -> String?): List<T> =
+        if (archive == null || PickerRules.pickedIndices(options, type) != null) items
+        else items.filterNot { item -> key(item)?.let { it in archive } == true }
+
+    /** Not a file whose name [OutputScanner] passes over: [finished] could not find it again after a failed save. */
+    private fun TelegramArchive.record(key: String?, file: File) {
+        if (key != null && file.length() > 0 && !OutputScanner.isPartial(file)) add(key)
+    }
+
+    /**
+     * The result of a run. Files of skipped items may still lie in the task folder, when an
+     * earlier attempt was paused or could not save them; they belong to it too.
+     */
+    private fun finished(fetched: List<File>, skipped: Boolean, job: EngineJob, title: String?): EngineResult {
+        val left = if (skipped) OutputScanner.scan(job.workDir, includeSidecars = true) else emptyList()
+        val files = (fetched + left).distinct()
+        return EngineResult.Success(files, title, alreadyDownloaded = files.isEmpty())
     }
 
     /**
@@ -252,26 +283,39 @@ class TelegramEngine @Inject constructor(
         return file
     }
 
-    private suspend fun fetchAll(client: OkHttpClient, urls: List<String>, base: String, job: EngineJob, listener: ProgressListener): List<File> {
+    private suspend fun fetchAll(
+        client: OkHttpClient,
+        all: List<TelegramPreviewFile>,
+        job: EngineJob,
+        listener: ProgressListener,
+        title: String?,
+    ): EngineResult {
+        val archive = archiveOf(job)
+        val items = missing(all, archive, job.options) { it.archiveKey }
+        val throttle = Throttle.of(job.options.rateLimit)
         val meter = TransferMeter()
         var finishedBytes = 0L
-        return urls.mapIndexed { i, url ->
+        val files = items.mapIndexed { i, item ->
+            val url = item.url
             val ext = URI(url).path.orEmpty().substringAfterLast('.', "").takeIf { it.length in 2..4 }
                 ?: if (url.contains("video") || url.contains(".mp4")) "mp4" else "jpg"
-            val name = if (urls.size == 1) "$base.$ext" else "${base}_${i + 1}.$ext"
-            fetchFile(client, url, File(job.workDir, name)) { done, total ->
+            fetchFile(client, url, File(job.workDir, "${item.name}.$ext"), throttle) { done, total ->
                 val p = if (total > 0) done.toFloat() / total else 0f
-                val reading = meter.update(finishedBytes + done, if (urls.size == 1) total else -1)
+                val reading = meter.update(finishedBytes + done, if (items.size == 1) total else -1)
                 listener.onProgress(
                     EngineProgress(
-                        percent = (i + p) * 100f / urls.size,
+                        percent = (i + p) * 100f / items.size,
                         speed = reading.speed,
                         etaSeconds = reading.etaSeconds,
                         filesDone = i,
                     ),
                 )
-            }.also { finishedBytes += it.length() }
+            }.also {
+                finishedBytes += it.length()
+                archive?.record(item.archiveKey, it)
+            }
         }
+        return finished(files, skipped = items.size < all.size, job, title)
     }
 
     private fun fetchEmbed(client: OkHttpClient, link: TelegramLink.PublicPost): TelegramEmbed {
@@ -287,14 +331,14 @@ class TelegramEngine @Inject constructor(
      * because Telegram's file servers send each connection slower than a phone can take.
      * Partial files survive a pause, and a resumed task carries on from them.
      */
-    private suspend fun fetchFile(client: OkHttpClient, url: String, target: File, onBytes: (Long, Long) -> Unit): File {
+    private suspend fun fetchFile(client: OkHttpClient, url: String, target: File, throttle: Throttle?, onBytes: (Long, Long) -> Unit): File {
         if (target.exists() && target.length() > 0) return target
         target.parentFile?.mkdirs()
         if (!File(target.path + ".part").exists()) {
             val size = runCatching { rangeSize(client, url) }.getOrNull()
             if (size != null && size >= PARALLEL_MIN_BYTES) {
                 try {
-                    return fetchInParts(client, url, target, size, onBytes)
+                    return fetchInParts(client, url, target, size, throttle, onBytes)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: IOException) {
@@ -303,7 +347,7 @@ class TelegramEngine @Inject constructor(
                 }
             }
         }
-        return fetchWhole(client, url, target, onBytes)
+        return fetchWhole(client, url, target, throttle, onBytes)
     }
 
     /** Size of [url] when its server answers range requests, else null. */
@@ -317,7 +361,7 @@ class TelegramEngine @Inject constructor(
 
     private fun partFiles(target: File) = (0 until PARALLEL_PARTS).map { File("${target.path}.part$it") }
 
-    private suspend fun fetchInParts(client: OkHttpClient, url: String, target: File, size: Long, onBytes: (Long, Long) -> Unit): File {
+    private suspend fun fetchInParts(client: OkHttpClient, url: String, target: File, size: Long, throttle: Throttle?, onBytes: (Long, Long) -> Unit): File {
         val parts = partFiles(target)
         val chunk = (size + PARALLEL_PARTS - 1) / PARALLEL_PARTS
         val ranges = parts.indices.map { i -> i * chunk to minOf(size, (i + 1) * chunk) - 1 }
@@ -336,13 +380,14 @@ class TelegramEngine @Inject constructor(
                         val body = response.body ?: throw IOException("Empty response")
                         body.byteStream().use { input ->
                             java.io.FileOutputStream(part, true).use { output ->
-                                val buffer = ByteArray(BUFFER_BYTES)
+                                val buffer = ByteArray(throttle?.blockSize(BUFFER_BYTES) ?: BUFFER_BYTES)
                                 while (true) {
                                     coroutineContext.ensureActive()
                                     val n = input.read(buffer)
                                     if (n < 0) break
                                     output.write(buffer, 0, n)
                                     onBytes(done.addAndGet(n.toLong()), size)
+                                    throttle?.let { delay(it.take(n)) }
                                 }
                             }
                         }
@@ -364,7 +409,7 @@ class TelegramEngine @Inject constructor(
     }
 
     /** One connection, resuming a `.part` file left by a paused task (HTTP Range). */
-    private suspend fun fetchWhole(client: OkHttpClient, url: String, target: File, onBytes: (Long, Long) -> Unit): File {
+    private suspend fun fetchWhole(client: OkHttpClient, url: String, target: File, throttle: Throttle?, onBytes: (Long, Long) -> Unit): File {
         val partial = File(target.path + ".part")
         val offset = partial.length()
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT)
@@ -383,7 +428,7 @@ class TelegramEngine @Inject constructor(
             val total = body.contentLength().let { if (it > 0) it + start else -1L }
             body.byteStream().use { input ->
                 java.io.FileOutputStream(partial, resumed).use { output ->
-                    val buffer = ByteArray(BUFFER_BYTES)
+                    val buffer = ByteArray(throttle?.blockSize(BUFFER_BYTES) ?: BUFFER_BYTES)
                     var read = start
                     while (true) {
                         coroutineContext.ensureActive()
@@ -392,6 +437,7 @@ class TelegramEngine @Inject constructor(
                         output.write(buffer, 0, n)
                         read += n
                         onBytes(read, total)
+                        throttle?.let { delay(it.take(n)) }
                     }
                 }
             }

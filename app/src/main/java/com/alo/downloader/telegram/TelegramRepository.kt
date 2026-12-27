@@ -116,6 +116,7 @@ class TelegramRepository @Inject constructor(
     }
 
     suspend fun sendPhone(phone: String) = ensureSession()?.sendPhone(phone)
+    suspend fun resendCode() = ensureSession()?.resendCode()
     suspend fun sendCode(code: String) = ensureSession()?.sendCode(code)
     suspend fun sendPassword(password: String) = ensureSession()?.sendPassword(password)
 
