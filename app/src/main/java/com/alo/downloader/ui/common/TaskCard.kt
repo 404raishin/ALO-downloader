@@ -70,6 +70,7 @@ import coil3.video.videoFramePercent
 import com.alo.downloader.R
 import com.alo.downloader.core.engine.EngineStage
 import com.alo.downloader.core.login.SiteAddress
+import com.alo.downloader.core.model.DownloadOptionsCodec
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.Platform
@@ -99,6 +100,8 @@ data class TaskActions(
      * fallback). Null where that is not offered (page scan switched off, or the screen has no picker).
      */
     val onFindInPage: ((TaskWithFiles) -> Unit)? = null,
+    /** Takes the next part of a profile that was cut at the limit. */
+    val onContinueProfile: ((String) -> Unit)? = null,
 )
 
 @Composable
@@ -130,7 +133,7 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                     Spacer(Modifier.height(4.dp))
                     val engine = EngineType.fromId(task.engine)?.displayName
                     Text(
-                        text = listOfNotNull(platform.displayName, engine, stringResource(statusText(task.status))).joinToString(" · "),
+                        text = listOfNotNull(platform.label(LocalContext.current), engine, stringResource(statusText(task.status))).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -209,7 +212,7 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                 DownloadStatus.PAUSED -> if (task.errorReason != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        stringResource(R.string.paused_by_site, platform.displayName),
+                        stringResource(R.string.paused_by_site, platform.label(LocalContext.current)),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -245,6 +248,14 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    val options = remember(task.optionsJson) { DownloadOptionsCodec.decode(task.optionsJson) }
+                    val goOn = actions.onContinueProfile
+                    if (goOn != null && options.profileNext > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        FilledTonalButton(onClick = { goOn(task.id) }) {
+                            Text(stringResource(R.string.action_continue_profile, options.profileLimit))
+                        }
+                    }
                 }
                 else -> Unit
             }
@@ -273,7 +284,7 @@ private fun LiveLine(live: LiveStatus.Entry) {
     }
     live.line?.let {
         Text(
-            it,
+            EngineText.localize(LocalContext.current, it),
             style = MaterialTheme.typography.labelSmall,
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
@@ -376,7 +387,7 @@ fun ErrorPanel(
         } else if (!message.isNullOrBlank()) {
             Spacer(Modifier.height(6.dp))
             Text(
-                message,
+                EngineText.localize(context, message),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
                 maxLines = 4,
@@ -418,7 +429,7 @@ fun ErrorPanel(
             FilledTonalButton(onClick = { if (siteUrl != null) onSiteLogin(siteUrl) else onLogin(platform) }) {
                 Icon(Icons.AutoMirrored.Outlined.Login, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                val site = siteUrl?.let(SiteAddress::hostOf)?.removePrefix("www.") ?: platform.displayName
+                val site = siteUrl?.let(SiteAddress::hostOf)?.removePrefix("www.") ?: platform.label(context)
                 Text(stringResource(R.string.action_login_platform, site))
             }
         }

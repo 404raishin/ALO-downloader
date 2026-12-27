@@ -181,7 +181,10 @@ fun WebLoginScreen(
                 )
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (platform == Platform.INSTAGRAM) InstagramWarning(Modifier.padding(12.dp))
+            if (platform == Platform.INSTAGRAM) {
+                LoginNote(stringResource(R.string.instagram_warning) + "\n\n" + stringResource(R.string.login_note_instagram_check), Modifier.padding(12.dp))
+            }
+            if (platform == Platform.YOUTUBE) LoginNote(stringResource(R.string.login_note_youtube), Modifier.padding(12.dp))
             problem?.let { (kind, detail) ->
                 LoginProblemCard(
                     text = when (kind) {

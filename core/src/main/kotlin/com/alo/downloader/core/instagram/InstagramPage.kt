@@ -1,6 +1,8 @@
 package com.alo.downloader.core.instagram
 
 import com.alo.downloader.core.model.FailureReason
+import com.alo.downloader.core.model.Platform
+import com.alo.downloader.core.router.PlatformResolver
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -23,14 +25,19 @@ data class InstagramFile(val url: String, val isVideo: Boolean, val height: Int,
 
 data class InstagramPost(val code: String, val username: String, val caption: String, val files: List<InstagramFile>) {
     /** Name of file [index] (0-based), without extension. */
-    fun fileTitle(index: Int): String =
-        listOfNotNull(username.ifEmpty { "Instagram" }, code, (index + 1).toString().takeIf { files.size > 1 }).joinToString(" ")
+    fun fileTitle(index: Int): String = fileTitle(username, code, index, files.size)
 
-    val title: String
-        get() {
+    val title: String get() = title(username, caption, code)
+
+    companion object {
+        fun fileTitle(username: String, code: String, index: Int, count: Int): String =
+            listOfNotNull(username.ifEmpty { "Instagram" }, code, (index + 1).toString().takeIf { count > 1 }).joinToString(" ")
+
+        fun title(username: String, caption: String, code: String): String {
             val firstLine = caption.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(80)
             return listOfNotNull(username.ifEmpty { null }, firstLine).joinToString(": ").ifEmpty { code }
         }
+    }
 }
 
 /** What ALO's browser saw after opening a post. */
@@ -43,12 +50,15 @@ data class InstagramPageRaw(
     val sessionAlive: Boolean,
     /** Where the browser ended up; may have moved on after [script] ran. */
     val finalUrl: String? = null,
+    /** False when no login was saved for the site (Threads shows public posts without one). */
+    val hadLogin: Boolean = true,
 )
 
 sealed interface InstagramPageResult {
     data class Found(val post: InstagramPost) : InstagramPageResult
 
-    data class Failed(val reason: FailureReason, val message: String) : InstagramPageResult
+    /** [final]: waiting longer cannot help. */
+    data class Failed(val reason: FailureReason, val message: String, val final: Boolean = false) : InstagramPageResult
 }
 
 object InstagramPage {
@@ -59,8 +69,14 @@ object InstagramPage {
      * clicks through Instagram's own checks; the user does that.
      */
     fun stopReason(href: String?): FailureReason? {
-        val path = runCatching { URI(href.orEmpty()).path }.getOrNull() ?: return null
+        val uri = runCatching { URI(href.orEmpty()) }.getOrNull() ?: return null
+        val path = uri.path ?: return null
         return when {
+            uri.host != null && PlatformResolver.fromHost(uri.host) == Platform.THREADS -> when {
+                CHECK_PATHS.any { path.startsWith(it) } -> FailureReason.ACCOUNT_CHECK
+                path.startsWith("/login") -> FailureReason.COOKIE_EXPIRED
+                else -> null
+            }
             CHECK_PATHS.any { path.startsWith(it) } -> FailureReason.ACCOUNT_CHECK
             // A login Instagram no longer accepts lands on the login page or the home page.
             path.startsWith("/accounts/login") || path == "/" -> FailureReason.COOKIE_EXPIRED
@@ -70,10 +86,23 @@ object InstagramPage {
 
     fun read(raw: InstagramPageRaw): InstagramPageResult {
         val answer = parse(raw.script)
-        post(answer?.get("item") as? JsonObject)?.let { return InstagramPageResult.Found(it) }
-        val status = (answer?.get("status") as? JsonPrimitive)?.intOrNull ?: 0
-        val message = answer?.str("message").orEmpty()
-        val reason = stopReason(raw.finalUrl) ?: stopReason(answer?.str("href"))
+        val item = answer?.get("item") as? JsonObject
+        post(item)?.let { return InstagramPageResult.Found(it) }
+        if (item != null) return InstagramPageResult.Failed(FailureReason.NO_MEDIA, "This post has no photo or video", final = true)
+        return failure(
+            raw,
+            (answer?.get("status") as? JsonPrimitive)?.intOrNull ?: 0,
+            answer?.str("message").orEmpty(),
+            answer?.str("href"),
+        )
+    }
+
+    /** Why a round of listing stopped, or null when the site did not refuse anything. */
+    fun refusal(raw: InstagramPageRaw, part: ListPart?): InstagramPageResult.Failed? =
+        failure(raw, part?.status ?: 0, part?.message.orEmpty(), part?.href).takeIf { it.reason != FailureReason.NO_MEDIA }
+
+    private fun failure(raw: InstagramPageRaw, status: Int, message: String, href: String?): InstagramPageResult.Failed {
+        val reason = stopReason(raw.finalUrl) ?: stopReason(href)
             ?: when {
                 "checkpoint_required" in message || "challenge_required" in message -> FailureReason.ACCOUNT_CHECK
                 raw.pageStatus == 429 || status == 429 || "wait a few minutes" in message ||
@@ -87,11 +116,12 @@ object InstagramPage {
             }
         val detail = listOfNotNull(
             "page HTTP ${raw.pageStatus}".takeIf { raw.pageStatus != 0 },
-            "media info HTTP $status".takeIf { status != 0 },
+            "data HTTP $status".takeIf { status != 0 },
             message.take(200).ifEmpty { null },
             "session cookie gone".takeIf { !raw.sessionAlive },
         ).joinToString(", ")
-        return InstagramPageResult.Failed(reason, SUMMARY.getValue(reason) + if (detail.isEmpty()) "" else " ($detail)")
+        val shown = if (reason == FailureReason.COOKIE_EXPIRED && !raw.hadLogin) FailureReason.LOGIN_REQUIRED else reason
+        return InstagramPageResult.Failed(shown, SUMMARY.getValue(shown) + if (detail.isEmpty()) "" else " ($detail)")
     }
 
     private fun post(item: JsonObject?): InstagramPost? {
@@ -127,7 +157,8 @@ object InstagramPage {
         FailureReason.ACCOUNT_CHECK to "Instagram wants to check the account (checkpoint_required)",
         FailureReason.RATE_LIMITED to "Instagram refuses more requests for now",
         FailureReason.COOKIE_EXPIRED to "Instagram did not accept the saved login",
-        FailureReason.NOT_FOUND to "Instagram says this post does not exist",
-        FailureReason.NO_MEDIA to "No media found on the Instagram page",
+        FailureReason.LOGIN_REQUIRED to "The site shows this only after a login",
+        FailureReason.NOT_FOUND to "Instagram says this page does not exist",
+        FailureReason.NO_MEDIA to "No media found on the page",
     )
 }

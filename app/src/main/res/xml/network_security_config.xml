@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Any website may be a download source, and some still have no https. The platforms ALO knows
+     (core Platform.domains, checked by NetworkSecurityConfigTest) all do, so their logins never
+     travel unencrypted. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">youtube.com</domain>
+        <domain includeSubdomains="true">youtu.be</domain>
+        <domain includeSubdomains="true">youtube-nocookie.com</domain>
+        <domain includeSubdomains="true">music.youtube.com</domain>
+        <domain includeSubdomains="true">instagram.com</domain>
+        <domain includeSubdomains="true">instagr.am</domain>
+        <domain includeSubdomains="true">x.com</domain>
+        <domain includeSubdomains="true">twitter.com</domain>
+        <domain includeSubdomains="true">t.co</domain>
+        <domain includeSubdomains="true">fxtwitter.com</domain>
+        <domain includeSubdomains="true">vxtwitter.com</domain>
+        <domain includeSubdomains="true">fixupx.com</domain>
+        <domain includeSubdomains="true">tiktok.com</domain>
+        <domain includeSubdomains="true">facebook.com</domain>
+        <domain includeSubdomains="true">fb.watch</domain>
+        <domain includeSubdomains="true">fb.com</domain>
+        <domain includeSubdomains="true">threads.net</domain>
+        <domain includeSubdomains="true">threads.com</domain>
+        <domain includeSubdomains="true">reddit.com</domain>
+        <domain includeSubdomains="true">redd.it</domain>
+        <domain includeSubdomains="true">pinterest.com</domain>
+        <domain includeSubdomains="true">pin.it</domain>
+        <domain includeSubdomains="true">pinterest.co.uk</domain>
+        <domain includeSubdomains="true">pinterest.jp</domain>
+        <domain includeSubdomains="true">pinterest.de</domain>
+        <domain includeSubdomains="true">pinterest.fr</domain>
+        <domain includeSubdomains="true">tumblr.com</domain>
+        <domain includeSubdomains="true">bilibili.com</domain>
+        <domain includeSubdomains="true">b23.tv</domain>
+        <domain includeSubdomains="true">bilibili.tv</domain>
+        <domain includeSubdomains="true">weibo.com</domain>
+        <domain includeSubdomains="true">weibo.cn</domain>
+        <domain includeSubdomains="true">pixiv.net</domain>
+        <domain includeSubdomains="true">deviantart.com</domain>
+        <domain includeSubdomains="true">imgur.com</domain>
+        <domain includeSubdomains="true">flickr.com</domain>
+        <domain includeSubdomains="true">flic.kr</domain>
+        <domain includeSubdomains="true">vimeo.com</domain>
+        <domain includeSubdomains="true">twitch.tv</domain>
+        <domain includeSubdomains="true">soundcloud.com</domain>
+        <domain includeSubdomains="true">on.soundcloud.com</domain>
+        <domain includeSubdomains="true">t.me</domain>
+        <domain includeSubdomains="true">telegram.me</domain>
+        <domain includeSubdomains="true">telegram.dog</domain>
+    </domain-config>
+</network-security-config>

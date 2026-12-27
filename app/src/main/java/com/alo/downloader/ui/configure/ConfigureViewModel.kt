@@ -153,9 +153,13 @@ class ConfigureViewModel @Inject constructor(
         st.copy(playlistSelection = if (all) st.info?.entries?.map { it.index }?.toSet().orEmpty() else emptySet())
     }
 
+    /** A second quick tap must not queue the links again before the sheet has closed. */
+    private var queueing = false
+
     fun download(onQueued: (Int) -> Unit) {
         val st = _state.value
-        if (st.urls.isEmpty()) return
+        if (st.urls.isEmpty() || queueing) return
+        queueing = true
         viewModelScope.launch {
             val base = settingsRepository.current().toDownloadOptions()
             val playlist = st.info?.isPlaylist == true
@@ -190,6 +194,6 @@ class ConfigureViewModel @Inject constructor(
                 },
             )
             onQueued(ids.size)
-        }
+        }.invokeOnCompletion { queueing = false }
     }
 }

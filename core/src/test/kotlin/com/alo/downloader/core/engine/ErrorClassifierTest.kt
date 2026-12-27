@@ -3,7 +3,10 @@ package com.alo.downloader.core.engine
 import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
+import com.alo.downloader.core.model.Platform
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ErrorClassifierTest {
@@ -149,5 +152,38 @@ class ErrorClassifierTest {
         val page = "[instagram][error] HTTP redirect to challenge page (https://www.instagram.com/challenge/)"
         assertEquals(FailureReason.ACCOUNT_CHECK, ErrorClassifier.classify(page, hasCookies = true))
         assertEquals(FailureReason.ACCOUNT_CHECK, ErrorClassifier.classify("ERROR: checkpoint_required", hasCookies = true))
+    }
+
+    private val deadLogins = mapOf(
+        Platform.YOUTUBE to "WARNING: [youtube] The provided YouTube account cookies are no longer valid. They have likely been rotated in the browser as a security measure.",
+        Platform.INSTAGRAM to "WARNING: [Instagram] The provided Instagram account cookies are no longer valid",
+        Platform.X to "ERROR: [twitter] 1: Error(s) while querying API: Could not authenticate you",
+        Platform.PIXIV to "[pixiv][error] Invalid 'PHPSESSID' cookie",
+    )
+
+    @Test
+    fun `a dead login is recognised only from the site's own message`() {
+        deadLogins.forEach { (platform, line) -> assertTrue("$platform", ErrorClassifier.saysLoginInvalid(platform, "first line\n$line")) }
+        assertTrue(ErrorClassifier.saysLoginInvalid(Platform.X, "[twitter][error] AbortExtraction: 'Could not authenticate you'"))
+        assertFalse(ErrorClassifier.saysLoginInvalid(Platform.TIKTOK, deadLogins.values.joinToString("\n")))
+    }
+
+    @Test
+    fun `errors about one post never mean a dead login`() {
+        listOf(
+            "ERROR: [youtube] a: Join this channel to get access to members-only content",
+            "ERROR: [youtube] a: Sign in to confirm your age. This video may be inappropriate for some users",
+            "ERROR: [youtube] a: Sign in to confirm you\u2019re not a bot",
+            "[download] Destination: /w/The provided YouTube account cookies are no longer valid.mp4",
+        ).forEach { assertFalse(it, ErrorClassifier.saysLoginInvalid(Platform.YOUTUBE, it)) }
+        assertFalse(ErrorClassifier.saysLoginInvalid(Platform.X, "[twitter][error] 'NsfwLoggedOut'"))
+        assertFalse(ErrorClassifier.saysLoginInvalid(Platform.PIXIV, "[pixiv][warning] 1: 'My pixiv' locked"))
+    }
+
+    @Test
+    fun `a refused X or Pixiv login asks for a new one`() {
+        listOf(Platform.X, Platform.PIXIV).forEach {
+            assertEquals(FailureReason.COOKIE_EXPIRED, ErrorClassifier.classify(deadLogins.getValue(it), hasCookies = true))
+        }
     }
 }

@@ -75,7 +75,7 @@ fun AppearanceSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = 
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (selected) Icon(Icons.Outlined.Check, palette.name, tint = Color.White)
+                    if (selected) Icon(Icons.Outlined.Check, stringResource(palette.name), tint = Color.White)
                 }
             }
         }

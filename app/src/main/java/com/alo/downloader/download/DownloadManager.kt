@@ -1,5 +1,7 @@
 package com.alo.downloader.download
 
+import com.alo.downloader.core.model.FailureReason
+import com.alo.downloader.core.router.EngineRouter
 import com.alo.downloader.core.model.Platform
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -17,12 +19,14 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import com.alo.downloader.core.engine.CommandLine
 import com.alo.downloader.core.link.LinkExtractor
+import com.alo.downloader.core.login.SiteAddress
 import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.DownloadOptionsCodec
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.picker.PickerRules
 import com.alo.downloader.core.router.PlatformResolver
+import com.alo.downloader.core.router.ProfileLinks
 import com.alo.downloader.data.db.DownloadTaskEntity
 import com.alo.downloader.data.db.FileDao
 import com.alo.downloader.data.db.TaskDao
@@ -128,16 +132,35 @@ class DownloadManager @Inject constructor(
     suspend fun resume(id: String) {
         val task = taskDao.get(id) ?: return
         if (!task.status.canResume) return
-        taskDao.requeue(id)
-        notifier.cancel(id)
-        kick()
+        putBack(listOf(task))
     }
 
-    /** Continues the tasks ALO held for [platform], once the user has logged in again. */
-    suspend fun resumeHeld(platform: Platform) {
-        val ids = taskDao.heldIds(platform.id)
-        ids.forEach { taskDao.requeue(it) }
-        if (ids.isNotEmpty()) kick()
+    /**
+     * Continues what waited for a login on [platform]: tasks ALO held, and recent ones that failed
+     * over the login. Other websites share one platform, so there only links on [sites] count.
+     */
+    suspend fun resumeAfterLogin(platform: Platform, sites: Set<String> = emptySet()) {
+        val since = System.currentTimeMillis() - LOGIN_RETRY_MS
+        val tasks = (if (platform in EngineRouter.instagramFamily) EngineRouter.instagramFamily else setOf(platform)).flatMap { taskDao.waitingForLogin(it.id, since) }
+        putBack(tasks.filter { t -> platform != Platform.GENERIC || LinkExtractor.hostOf(t.url)?.let(SiteAddress::siteOf) in sites })
+    }
+
+    /** Holds the waiting tasks of an account the site stopped, as a failed download does. */
+    suspend fun holdAccount(platform: Platform, reason: FailureReason) {
+        if (EngineRouter.stopsAccount(platform, reason)) EngineRouter.heldWith(platform, reason).forEach { taskDao.holdQueued(it.id, reason) }
+    }
+
+    /** Into the queue, or back to waiting when the start time is still to come. */
+    private suspend fun putBack(tasks: List<DownloadTaskEntity>) {
+        val now = System.currentTimeMillis()
+        val (later, ready) = tasks.partition { (it.scheduledAt ?: 0) > now }
+        later.forEach {
+            taskDao.reschedule(it.id)
+            scheduleStart(it.id, it.scheduledAt!!)
+        }
+        ready.forEach { taskDao.requeue(it.id) }
+        tasks.forEach { notifier.cancel(it.id) }
+        if (ready.isNotEmpty()) kick()
     }
 
     suspend fun retry(id: String) {
@@ -152,6 +175,27 @@ class DownloadManager @Inject constructor(
         taskDao.requeue(id)
         notifier.cancel(id)
         kick()
+    }
+
+    /** Queues the next part of a profile that was cut at the limit; false when there is none. */
+    suspend fun continueProfile(id: String): Boolean {
+        val task = taskDao.get(id) ?: return false
+        val options = DownloadOptionsCodec.decode(task.optionsJson)
+        if (options.profileNext <= 0) return false
+        // The button goes with it, so a second tap cannot queue the same part twice.
+        taskDao.setOptions(id, DownloadOptionsCodec.encode(options.copy(profileNext = 0)))
+        enqueue(
+            ProfileLinks.continueUrls(task.url).map { url ->
+                Request(
+                    url = url,
+                    options = options.copy(profileOffset = options.profileNext, profileNext = 0),
+                    title = task.title,
+                    // The other engine counts the profile's files differently.
+                    forcedEngine = EngineType.fromId(task.engine),
+                )
+            },
+        )
+        return true
     }
 
     suspend fun cancel(id: String) {
@@ -239,6 +283,7 @@ class DownloadManager @Inject constructor(
     companion object {
         const val QUEUE_WORK = "download-queue"
         private const val LATER_SECONDS = 20L
+        private const val LOGIN_RETRY_MS = 24 * 60 * 60 * 1000L
         private const val TAG = "DownloadManager"
     }
 }

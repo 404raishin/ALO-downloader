@@ -1,5 +1,6 @@
 package com.alo.downloader.data.settings
 
+import com.alo.downloader.core.queue.PaceSpeed
 import com.alo.downloader.core.router.EngineSwitches
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -18,6 +19,7 @@ import com.alo.downloader.core.model.VideoContainer
 import com.alo.downloader.core.model.VideoQuality
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -83,6 +85,8 @@ data class AppSettings(
     val requestSleepSeconds: Double = 1.0,
     /** How many recent posts to fetch when a whole Telegram channel is shared. */
     val channelItemLimit: Int = 30,
+    /** How much of a whole profile to take before asking whether to go on; 0 takes everything. */
+    val profileItemLimit: Int = 50,
     // Engines
     val engineFallback: Boolean = true,
     /** Download methods the user can switch off (Settings > Engines); see [EngineSwitches]. */
@@ -92,6 +96,7 @@ data class AppSettings(
     val usePageScan: Boolean = true,
     /** Read Instagram posts in ALO's browser first (needs a saved login). */
     val instagramBrowser: Boolean = true,
+    val instagramSpeed: PaceSpeed = PaceSpeed.NORMAL,
     val updateChannel: UpdateChannel = UpdateChannel.STABLE,
     val autoUpdateEngines: Boolean = true,
     val lastEngineUpdateCheck: Long = 0,
@@ -101,6 +106,9 @@ data class AppSettings(
 ) {
     /** The on/off switches of the three download methods. */
     val engineSwitches: EngineSwitches get() = EngineSwitches(useYtDlp, useGalleryDl, usePageScan, instagramBrowser)
+
+    /** The proxy to use, or null when it is switched off or empty. */
+    val activeProxy: String? get() = proxyUrl.takeIf { proxyEnabled && it.isNotBlank() }
 
     /** Default options for a new task, derived from the settings. */
     fun toDownloadOptions(): DownloadOptions = DownloadOptions(
@@ -125,12 +133,13 @@ data class AppSettings(
         restrictFilenames = restrictFilenames,
         filenameTemplate = filenameTemplate,
         rateLimit = rateLimit.takeIf { it.isNotBlank() },
-        proxy = proxyUrl.takeIf { proxyEnabled && it.isNotBlank() },
+        proxy = activeProxy,
         concurrentFragments = concurrentFragments,
         useAria2c = useAria2c,
         forceIpv4 = forceIpv4,
         requestSleepSeconds = requestSleepSeconds,
         maxItems = channelItemLimit,
+        profileLimit = profileItemLimit,
     )
 }
 
@@ -178,11 +187,13 @@ object SettingKeys {
     val forceIpv4 = booleanPreferencesKey("force_ipv4")
     val requestSleepSeconds = doublePreferencesKey("request_sleep_seconds")
     val channelItemLimit = intPreferencesKey("channel_item_limit")
+    val profileItemLimit = intPreferencesKey("profile_item_limit")
     val engineFallback = booleanPreferencesKey("engine_fallback")
     val useYtDlp = booleanPreferencesKey("use_yt_dlp")
     val useGalleryDl = booleanPreferencesKey("use_gallery_dl")
     val usePageScan = booleanPreferencesKey("use_page_scan")
     val instagramBrowser = booleanPreferencesKey("instagram_browser")
+    val instagramSpeed = stringPreferencesKey("instagram_speed")
     val updateChannel = stringPreferencesKey("update_channel")
     val autoUpdateEngines = booleanPreferencesKey("auto_update_engines")
     val lastEngineUpdateCheck = longPreferencesKey("last_engine_update_check")
@@ -196,8 +207,10 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
 
     val settings: Flow<AppSettings> = store.data.map { it.toSettings() }
 
-    suspend fun current(): AppSettings = settings.first()
+    /** [AppSettings.activeProxy] now and after every change. */
+    val proxy: Flow<String?> = settings.map { it.activeProxy }.distinctUntilChanged()
 
+    suspend fun current(): AppSettings = settings.first()
     suspend fun <T> set(key: Preferences.Key<T>, value: T?) {
         store.edit { prefs -> if (value == null) prefs.remove(key) else prefs[key] = value }
     }
@@ -251,11 +264,13 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             forceIpv4 = this[k.forceIpv4] ?: d.forceIpv4,
             requestSleepSeconds = this[k.requestSleepSeconds] ?: d.requestSleepSeconds,
             channelItemLimit = this[k.channelItemLimit] ?: d.channelItemLimit,
+            profileItemLimit = this[k.profileItemLimit] ?: d.profileItemLimit,
             engineFallback = this[k.engineFallback] ?: d.engineFallback,
             useYtDlp = this[k.useYtDlp] ?: d.useYtDlp,
             useGalleryDl = this[k.useGalleryDl] ?: d.useGalleryDl,
             usePageScan = this[k.usePageScan] ?: d.usePageScan,
             instagramBrowser = this[k.instagramBrowser] ?: d.instagramBrowser,
+            instagramSpeed = enumOf(this[k.instagramSpeed], d.instagramSpeed),
             updateChannel = enumOf(this[k.updateChannel], d.updateChannel),
             autoUpdateEngines = this[k.autoUpdateEngines] ?: d.autoUpdateEngines,
             lastEngineUpdateCheck = this[k.lastEngineUpdateCheck] ?: d.lastEngineUpdateCheck,

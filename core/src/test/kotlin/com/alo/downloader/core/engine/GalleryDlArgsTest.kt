@@ -67,4 +67,31 @@ class GalleryDlArgsTest {
         assertEquals("20", sleep(20.0))
         assertEquals(false, "--sleep-request" in GalleryDlArgs.listArgs(url, DownloadOptions(requestSleepSeconds = 1.0)))
     }
+
+    private fun template(replace: Boolean, engine: EngineType = EngineType.GALLERY_DL) = DownloadOptions(
+        rateLimit = "1M", requestSleepSeconds = 20.0, proxy = "socks5://h:1",
+        customArgs = listOf("--no-skip"), customReplacesDefaults = replace, customArgsEngine = engine,
+    )
+
+    private fun full(options: DownloadOptions, url: String = "https://example.com/a") =
+        GalleryDlArgs.build(url, options, File("/w"), File("/c.txt"), File("/a.sqlite3"))
+
+    @Test
+    fun `a replacing template drops the optional defaults and keeps what ALO needs`() {
+        val optional = listOf("--download-archive", "--limit-rate", "--sleep-request")
+        val args = full(template(replace = true))
+        optional.forEach { assertFalse(it, it in args) }
+        listOf("--directory", "--cookies", "--proxy", "output.mode=pipe", "--no-skip").forEach { assertTrue(it, it in args) }
+        assertFalse("--sleep-request" in GalleryDlArgs.listArgs("https://example.com/a", template(replace = true)))
+        // Added to the defaults, or written for yt-dlp: nothing is dropped.
+        optional.forEach { assertTrue(it, it in full(template(replace = false))) }
+        optional.forEach { assertTrue(it, it in full(template(replace = true, engine = EngineType.YT_DLP))) }
+    }
+
+    @Test
+    fun `a replacing template never drops Instagram's pace`() {
+        val args = full(template(replace = true), "https://www.instagram.com/someone/")
+        assertEquals("20", args.valueOf("--sleep-request"))
+        assertTrue("extractor.instagram.browser=chrome:windows" in args)
+    }
 }

@@ -14,6 +14,7 @@ import com.alo.downloader.core.engine.PlayCapture
 import com.alo.downloader.core.engine.ProgressListener
 import com.alo.downloader.core.engine.YtDlpArgs
 import com.alo.downloader.core.engine.YtDlpOutput
+import com.alo.downloader.core.router.ProfileLinks
 import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
@@ -133,7 +134,7 @@ class YtDlpEngine @Inject constructor(
 
     private suspend fun runOnce(job: EngineJob, listener: ProgressListener, extraArgs: List<String>): EngineResult {
         val metaFile = File(job.workDir, ".meta/info.tsv").apply { parentFile?.mkdirs(); delete() }
-        val args = YtDlpArgs.build(job.options, job.workDir, job.cookieFile, job.archiveFile, aria2cCaCertificate = runtime.caCertificate) +
+        val args = YtDlpArgs.build(job.options, job.workDir, job.cookieFile, job.archiveFile, aria2cCaCertificate = runtime.caCertificate, url = job.url) +
             extraArgs + listOf("--print-to-file", "video:%(title)s\t%(thumbnail)s", metaFile.absolutePath) + job.url
         val log = OutputTail()
         val callback = ProgressCallback(listener, log, metaFile)
@@ -154,12 +155,18 @@ class YtDlpEngine @Inject constructor(
         val title = callback.title ?: readTitle(metaFile)
         if (response.exitCode != 0) {
             val text = (response.err + "\n" + log.text()).trim().ifEmpty { "yt-dlp exited with code ${response.exitCode}" }
-            return EngineResult.Failure(ErrorClassifier.toError(text, type, job.cookieFile != null))
+            val error = ErrorClassifier.toError(text, type, job.cookieFile != null)
+            // A channel without Shorts, for one.
+            return EngineResult.Failure(if (NO_TAB in text) error.copy(reason = FailureReason.NO_MEDIA) else error)
         }
         val files = OutputScanner.scan(job.workDir)
         return when {
             files.isNotEmpty() || callback.alreadyDone ->
-                EngineResult.Success(files, title, alreadyDownloaded = files.isEmpty())
+                EngineResult.Success(
+                    files, title,
+                    alreadyDownloaded = files.isEmpty(),
+                    mayHaveMore = ProfileLinks.part(job.url, job.options)?.let { callback.listTotal >= it.count() } == true,
+                )
             else -> EngineResult.Failure(
                 ErrorClassifier.toError(log.text() + "\n" + response.err, type, job.cookieFile != null).let {
                     if (it.reason == FailureReason.UNKNOWN) it.copy(reason = FailureReason.NO_MEDIA) else it
@@ -180,6 +187,7 @@ class YtDlpEngine @Inject constructor(
     ) : YtDlpCallback {
         @Volatile var title: String? = null
         @Volatile var alreadyDone = false
+        @Volatile var listTotal = 0
         private var lastMetaCheck = 0L
         private var stage: EngineStage? = null
         private var percent: Float? = null
@@ -199,6 +207,7 @@ class YtDlpEngine @Inject constructor(
             // Errors and warnings come back with the result; the task card shows progress lines.
             if (stream != "out") return
             log.add(line)
+            YtDlpOutput.playlistTotal(line)?.let { listTotal = maxOf(listTotal, it) }
             val now = System.currentTimeMillis()
             if (title == null && now - lastMetaCheck > 1000) {
                 lastMetaCheck = now
@@ -239,6 +248,7 @@ class YtDlpEngine @Inject constructor(
         const val RETRY_WITHOUT_ARIA2C = "[ALO] aria2c failed, retrying with yt-dlp's own downloader"
         const val RETRY_WITHOUT_SUBTITLES = "[ALO] Subtitles could not be downloaded, retrying without them"
 
+        private val NO_TAB = Regex("does not have an? \\w+ tab")
         private const val SUBTITLES_FAILED = "Unable to download video subtitles"
 
         /** Failures another attempt with different options cannot fix. */

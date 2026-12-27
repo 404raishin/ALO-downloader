@@ -39,7 +39,12 @@ enum class CaptureResult {
 /** Cookies saved for one website outside the built-in login list, grouped by site (example.com). */
 data class SiteStatus(val site: String, val cookieCount: Int, val savedAt: Long?)
 
-data class ImportResult(val total: Int, val perPlatform: Map<Platform, Int>)
+data class ImportResult(
+    val total: Int,
+    val perPlatform: Map<Platform, Int>,
+    /** The websites the cookies are for, as in [SiteStatus.site]. */
+    val sites: Set<String>,
+)
 
 @Singleton
 class CookieRepository @Inject constructor(private val vault: CookieVault) {
@@ -87,9 +92,15 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
 
     fun isExpired(platform: Platform): Boolean = accounts.value.any { it.platform == platform && it.expired }
 
-    /** Called when a site refused the saved login, so Accounts stops calling it connected. */
-    suspend fun markExpired(platform: Platform) {
-        withContext(Dispatchers.IO) { if (vault.get(platform) != null) vault.markExpired(platform) }
+    /**
+     * Called when a site refused the saved login, so Accounts stops calling it connected. A login
+     * saved after [sentAt] is not the one the site refused.
+     */
+    suspend fun markExpired(platform: Platform, sentAt: Long = Long.MAX_VALUE) {
+        withContext(Dispatchers.IO) {
+            val stored = vault.get(platform)
+            if (stored != null && stored.savedAt <= sentAt && hasSavedLogin(platform)) vault.markExpired(platform)
+        }
         refreshStatus()
     }
 
@@ -118,7 +129,7 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
             vault.put(platform, merged, CookieSource.IMPORT)
         }
         refreshStatus()
-        ImportResult(parsed.size, groups.mapValues { it.value.size })
+        ImportResult(parsed.size, groups.mapValues { it.value.size }, parsed.map { SiteAddress.siteOf(it.domain) }.toSet())
     }
 
     /**
@@ -194,7 +205,7 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
     /** The values of the auth cookies the WebView holds for [platform]; empty when logged out. */
     fun webViewLogin(platform: Platform): Set<String> =
         webViewCookies(platform, System.currentTimeMillis() / 1000)
-            .filter { it.name in platform.authCookies && it.value.isNotBlank() }
+            .filter { NetscapeCookies.isAuthCookie(platform, it) }
             .map { "${it.name}=${it.value}" }.toSet()
 
     /** Forgets the stored cookies and logs the WebView out of the platform. */

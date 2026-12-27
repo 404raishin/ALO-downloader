@@ -4,6 +4,7 @@ import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.ErrorLog
 import com.alo.downloader.core.model.FailureReason
+import com.alo.downloader.core.model.Platform
 
 /**
  * Turns raw engine output (yt-dlp / gallery-dl stderr, HTTP errors) into a [FailureReason]
@@ -30,7 +31,7 @@ object ErrorClassifier {
             rx("""AuthorizationError"""), rx("""AuthRequired"""), rx("""not logged in"""),
             rx("""login_required"""), rx("""age[- ]restricted"""),
             rx("""confirm your age"""), rx("""inappropriate for some users"""),
-            rx("""you need to log in"""), rx("""members[- ]only"""), rx("""join this channel"""),
+            rx("""you need to log in"""), rx("""could not authenticate you"""), rx("""invalid 'PHPSESSID' cookie"""), rx("""members[- ]only"""), rx("""join this channel"""),
             rx("""AuthenticationError"""), rx("""sensitive content"""), rx("""NSFW"""),
             // Instagram sends anonymous requests to its login page instead of the post.
             // A login it no longer accepts is sent to the home page instead (seen Dec 21).
@@ -109,6 +110,25 @@ object ErrorClassifier {
         // failure that follows (usually HTTP 403) comes from that, not from the content.
         if (reason in blockedLooksLike && needsImpersonation(output)) reason = FailureReason.SITE_BLOCKED
         return if (reason == FailureReason.LOGIN_REQUIRED && hasCookies) FailureReason.COOKIE_EXPIRED else reason
+    }
+
+    private val invalidLogin = mapOf(
+        Platform.YOUTUBE to rx("""provided YouTube account cookies are no longer valid"""),
+        Platform.INSTAGRAM to rx("""provided Instagram account cookies are no longer valid"""),
+        Platform.X to rx("""could not authenticate you"""),
+        Platform.PIXIV to rx("""invalid 'PHPSESSID' cookie"""),
+    )
+
+    /** Other lines hold titles and file names, which can say anything. */
+    private val messageLine = rx("""^\s*((WARNING|ERROR):|\[[^\]]+]\[(warning|error)])""")
+
+    /**
+     * True when the engine said that the saved login itself is dead. [FailureReason.COOKIE_EXPIRED]
+     * alone does not prove that: members-only and age-limited posts give it too.
+     */
+    fun saysLoginInvalid(platform: Platform, output: String): Boolean {
+        val pattern = invalidLogin[platform] ?: return false
+        return output.lineSequence().any { messageLine.containsMatchIn(it) && pattern.containsMatchIn(it) }
     }
 
     private val blockedLooksLike = setOf(

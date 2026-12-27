@@ -66,6 +66,7 @@ import com.alo.downloader.data.db.TaskWithFiles
 import com.alo.downloader.ui.common.EmptyState
 import com.alo.downloader.ui.common.TaskActions
 import com.alo.downloader.ui.common.TaskCard
+import com.alo.downloader.ui.common.label
 import com.alo.downloader.ui.home.copyToClipboard
 import com.alo.downloader.ui.home.openLink
 
@@ -97,6 +98,11 @@ fun LibraryScreen(
         onCopyLink = { copyToClipboard(context, it) },
         onOpenLink = { openLink(context, it) },
         onOpen = onOpenItem,
+        onContinueProfile = { id ->
+            viewModel.continueProfile(id) {
+                Toast.makeText(context, context.resources.getQuantityString(R.plurals.queued_count, 1, 1), Toast.LENGTH_SHORT).show()
+            }
+        },
     )
 
     Scaffold(
@@ -221,7 +227,7 @@ private fun LibraryFilters(
                 FilterChip(
                     selected = platform == p,
                     onClick = { viewModel.platform.value = if (platform == p) null else p },
-                    label = { Text(p.displayName) },
+                    label = { Text(p.label(LocalContext.current)) },
                 )
             }
         }

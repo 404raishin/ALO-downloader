@@ -42,6 +42,10 @@ sealed interface EngineResult {
         val title: String? = null,
         /** True when the archive said everything was already downloaded. */
         val alreadyDownloaded: Boolean = false,
+        /** True when a profile was cut at `DownloadOptions.profileLimit` and may hold more. */
+        val mayHaveMore: Boolean = false,
+        /** Lines for the job's archive file, to be written once the files are saved for good. */
+        val archiveKeys: List<String> = emptyList(),
     ) : EngineResult
 
     data class Failure(val error: DownloadError) : EngineResult

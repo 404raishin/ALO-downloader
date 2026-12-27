@@ -11,6 +11,8 @@ data class TelegramEmbed(
     val needsApp: Boolean,
     /** The same files as [mediaUrls], in the same order, with their type and preview picture. */
     val files: List<MediaListings.WebFile> = mediaUrls.map { MediaListings.WebFile(it, isVideo = false) },
+    /** The message each of [files] belongs to, where the page says so. */
+    val messageIds: List<Long?> = emptyList(),
 )
 
 /**
@@ -20,6 +22,7 @@ data class TelegramEmbed(
 object TelegramEmbedParser {
     private val tag = Regex("""<(a|div|video|i)\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val classAttr = Regex("""class\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE)
+    private val hrefAttr = Regex("""\shref\s*=\s*"([^"]+)"""", RegexOption.IGNORE_CASE)
     private val srcAttr = Regex("""\ssrc\s*=\s*"([^"]+)"""", RegexOption.IGNORE_CASE)
     private val bgImage = Regex("""background-image\s*:\s*url\(\s*['"]?([^'")]+)['"]?\s*\)""", RegexOption.IGNORE_CASE)
     private val metaContent = { prop: String ->
@@ -33,9 +36,11 @@ object TelegramEmbedParser {
     fun channelPreviewUrl(username: String): String = "https://t.me/s/$username"
 
     fun parse(html: String): TelegramEmbed {
-        val media = mutableListOf<MediaListings.WebFile>()
+        val found = mutableListOf<Pair<MediaListings.WebFile, Long?>>()
         // The still frame of a video comes just before its <video> tag.
         var videoThumb: String? = null
+        // So does the link around it, which names the message.
+        var videoMessage: Long? = null
         for (match in tag.findAll(html)) {
             val element = match.value
             val classes = classAttr.find(element)?.groupValues?.get(1).orEmpty()
@@ -43,19 +48,26 @@ object TelegramEmbedParser {
                 match.groupValues[1].equals("video", true) &&
                     (classes.contains("message_video") || classes.contains("message_roundvideo")) ->
                     srcAttr.find(element)?.groupValues?.get(1)?.let {
-                        media += MediaListings.WebFile(decode(it), isVideo = true, thumbnailUrl = videoThumb)
+                        found += MediaListings.WebFile(decode(it), isVideo = true, thumbnailUrl = videoThumb) to videoMessage
                         videoThumb = null
+                        videoMessage = null
                     }
                 classes.contains("tgme_widget_message_video_thumb") || classes.contains("tgme_widget_message_roundvideo_thumb") ->
                     videoThumb = bgImage.find(element)?.groupValues?.get(1)?.let(::decode)
+                classes.contains("tgme_widget_message_video_player") || classes.contains("tgme_widget_message_roundvideo_player") ->
+                    videoMessage = messageId(element)
                 classes.contains("tgme_widget_message_photo_wrap") -> {
                     videoThumb = null
-                    bgImage.find(element)?.groupValues?.get(1)?.let { media += MediaListings.WebFile(decode(it), isVideo = false) }
+                    videoMessage = null
+                    bgImage.find(element)?.groupValues?.get(1)?.let {
+                        found += MediaListings.WebFile(decode(it), isVideo = false) to messageId(element)
+                    }
                 }
             }
         }
-        val files = media.distinctBy { it.url }.filter { it.url.startsWith("http") }
-        val needsApp = html.contains("tgme_widget_message_video_player") && media.none { it.url.contains(".mp4") || it.url.contains("video") } ||
+        val kept = found.distinctBy { it.first.url }.filter { it.first.url.startsWith("http") }
+        val files = kept.map { it.first }
+        val needsApp = html.contains("tgme_widget_message_video_player") && found.none { (it, _) -> it.url.contains(".mp4") || it.url.contains("video") } ||
             html.contains("Media is too big", ignoreCase = true) ||
             html.contains("tgme_widget_message_document", ignoreCase = true)
         return TelegramEmbed(
@@ -64,8 +76,12 @@ object TelegramEmbedParser {
             channelTitle = metaContent("og:title").find(html)?.groupValues?.get(1)?.let(::decode),
             needsApp = needsApp,
             files = files,
+            messageIds = kept.map { it.second },
         )
     }
+
+    private fun messageId(element: String): Long? =
+        hrefAttr.find(element)?.let { TelegramLink.parse(decode(it.groupValues[1])) as? TelegramLink.PublicPost }?.messageId
 
     private fun decode(s: String): String = s
         .replace("&amp;", "&")

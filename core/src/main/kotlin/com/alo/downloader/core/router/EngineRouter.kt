@@ -22,6 +22,9 @@ object EngineRouter {
         Platform.FLICKR, Platform.TUMBLR, Platform.WEIBO,
     )
 
+    /** Sites behind one Meta account: downloaded one at a time, at one shared pace. */
+    val instagramFamily = setOf(Platform.INSTAGRAM, Platform.THREADS)
+
     fun route(
         url: String,
         platform: Platform = PlatformResolver.resolve(url),
@@ -48,6 +51,8 @@ object EngineRouter {
                 }
                 if (InstagramLinks.isPost(url)) listOf(EngineType.INSTAGRAM) + engines else engines
             }
+            // Neither yt-dlp nor gallery-dl knows Threads.
+            Platform.THREADS -> listOf(EngineType.INSTAGRAM)
             Platform.X -> when {
                 "status" in segments && "video" in segments -> listOf(YT, GDL)
                 "status" in segments -> listOf(YT, GDL) // video tweets; image tweets fall back to gallery-dl
@@ -72,11 +77,15 @@ object EngineRouter {
     fun shouldFallback(platform: Platform, reason: FailureReason): Boolean =
         shouldFallback(reason) && !stopsAccount(platform, reason)
 
+    /** The platforms to hold with [platform]: a check or limit is on the account, a lapsed login only on its site. */
+    fun heldWith(platform: Platform, reason: FailureReason): Set<Platform> =
+        if (platform in instagramFamily && reason != FailureReason.COOKIE_EXPIRED) instagramFamily else setOf(platform)
+
     /**
      * True when more requests with this account would make things worse. The queue then holds the
      * platform's other tasks until the user has dealt with it.
      */
     fun stopsAccount(platform: Platform, reason: FailureReason): Boolean =
-        platform == Platform.INSTAGRAM &&
+        platform in instagramFamily &&
             reason in setOf(FailureReason.ACCOUNT_CHECK, FailureReason.COOKIE_EXPIRED, FailureReason.RATE_LIMITED)
 }

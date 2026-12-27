@@ -42,6 +42,8 @@ extended to many platforms. All code, the name and the logo are original.
 |---|---|---|
 | YouTube, Vimeo, Twitch, SoundCloud, Bilibili, TikTok videos, Facebook videos, Reddit videos | yt-dlp | gallery-dl |
 | Instagram posts, carousels, reels (logged in) | ALO's built-in browser | gallery-dl / yt-dlp |
+| Instagram profiles, stories, highlights (logged in); Threads profiles | ALO's built-in browser lists them, you pick | none after a refusal |
+| Threads posts | ALO's built-in browser | none |
 | Instagram reels / TV (not logged in) | yt-dlp | gallery-dl |
 | Instagram stories, profiles, posts (not logged in) | gallery-dl | yt-dlp |
 | X status links | yt-dlp (video) | gallery-dl (images) |
@@ -59,7 +61,10 @@ extended to many platforms. All code, the name and the logo are original.
   task card. Each grab is saved in `<download folder>/<domain>/<page title + date>/`; the picker lets you
   rename that folder, and Settings > Download > "Folders for picked website items" turns it off. The
   normal picker for websites (items listed by yt-dlp or gallery-dl) has the same folder field.
-- Instagram downloads run one at a time with random pauses. When Instagram asks for a check or
+- Profile, board and channel links: 50 items per go (Settings > Download > "Items per profile"), then
+  "Continue" on the finished card
+- Instagram and Threads downloads run one at a time with random pauses (Settings > Engines: Steady,
+  Normal, Fast; faster means a higher chance of being flagged). When Instagram asks for a check or
   refuses the login, ALO stops and holds the rest until you have dealt with it
 - Settings > Engines > Download methods: switch yt-dlp, gallery-dl, Instagram in the built-in browser and the page scan on or off;
   a method that is off is skipped (all on by default)

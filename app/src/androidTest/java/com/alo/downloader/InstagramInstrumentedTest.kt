@@ -11,6 +11,8 @@ import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
+import com.alo.downloader.core.picker.MediaKind
+import com.alo.downloader.core.picker.PageMediaRef
 import com.alo.downloader.data.cookie.CaptureResult
 import com.alo.downloader.data.db.DownloadTaskEntity
 import com.alo.downloader.di.AppEntryPoint
@@ -49,6 +51,85 @@ class InstagramInstrumentedTest {
         val post = (result as InstagramPageResult.Found).post
         assertEquals("alo.test", post.username)
         assertEquals(listOf("https://cdn.example/big.jpg", "https://cdn.example/clip.mp4"), post.files.map { it.url })
+    }
+
+    @Test
+    fun threadsPostIsReadWithoutALogin() = runBlocking {
+        val page = """<!DOCTYPE html><html><body><script type="application/json" data-sjs>
+            {"data":{"edges":[{"node":{"thread_items":[
+              {"post":{"code":"PARENT1","user":{"username":"else"},"image_versions2":{"candidates":[{"url":"https://cdn.example/no.jpg","width":9,"height":9}]}}},
+              {"post":{"code":"ALOthrd","user":{"username":"alo.test"},"caption":{"text":"Hi"},
+                "image_versions2":{"candidates":[{"url":"https://cdn.example/yes.jpg","width":9,"height":9}]}}}
+            ]}}]}}</script></body></html>"""
+        val result = graph.instagramBrowser().open("https://www.threads.com/@alo.test/post/ALOthrd", html = page)
+        assertTrue("$result", result is InstagramPageResult.Found)
+        assertEquals(listOf("https://cdn.example/yes.jpg"), (result as InstagramPageResult.Found).post.files.map { it.url })
+    }
+
+    /** A grid of four posts that fetches four more whenever its end scrolls into view, [pages] times in all. */
+    private fun profilePage(pages: Int, lastAnswer: String? = null): String {
+        fun answer(n: Int): String {
+            if (n == pages && lastAnswer != null) return lastAnswer
+            val nodes = (1..4).joinToString(",") { i ->
+                """{"node":{"code":"POST$n$i","user":{"username":"alo.test"},"media_type":1,"image_versions2":{"candidates":[{"url":"https://cdn.example/$n$i.jpg","width":1080,"height":1080}]}}}"""
+            }
+            return """{"data":{"timeline":{"edges":[$nodes],"page_info":{"has_next_page":${n < pages}}}}}"""
+        }
+        val later = (2..pages).joinToString(",") { "'" + android.util.Base64.encodeToString(answer(it).toByteArray(), android.util.Base64.NO_WRAP) + "'" }
+        return """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"></head><body>
+            <script type="application/json">${answer(1)}</script>
+            <div id="grid"><div style="height:1600px">first</div></div><div id="end" style="height:20px"></div>
+            <script>
+              var later = [$later];
+              new IntersectionObserver(function(seen) {
+                if (!seen[0].isIntersecting || !later.length) return;
+                fetch('data:application/json;base64,' + later.shift()).then(function(r) { return r.json(); }).then(function() {
+                  var d = document.createElement('div'); d.style.height = '1600px'; document.getElementById('grid').appendChild(d);
+                });
+              }).observe(document.getElementById('end'));
+            </script></body></html>"""
+    }
+
+    @Test
+    fun profileIsListedInParts() = runBlocking {
+        val feed = graph.instagramBrowser().feed("https://www.instagram.com/alo.test/", profilePage(3))
+        try {
+            var parts = 0
+            val first = feed.load(5) { parts++ }
+            assertEquals("$first", 5, feed.profile.posts.size)
+            assertTrue("$first", first.more && first.reason == null && parts >= 2)
+            val rest = feed.load(50) {}
+            assertEquals("$rest", 12, feed.profile.posts.size)
+            assertFalse("$rest", rest.more)
+            assertEquals("POST11", feed.profile.posts.first().code)
+        } finally {
+            feed.close()
+        }
+    }
+
+    @Test
+    fun listingStopsAtACheckAndKeepsWhatItHas() = runBlocking {
+        val feed = graph.instagramBrowser().feed("https://www.instagram.com/alo.test/", profilePage(2, """{"message":"checkpoint_required","status":"fail"}"""))
+        try {
+            val end = feed.load(50) {}
+            assertEquals("$end", FailureReason.ACCOUNT_CHECK, end.reason)
+            assertEquals(4, feed.profile.posts.size)
+            assertTrue(end.more)
+        } finally {
+            feed.close()
+        }
+    }
+
+    @Test
+    fun pickedPhotosAreSavedWithoutOpeningThePost() = runBlocking {
+        val options = Fixtures.quietOptions().copy(
+            itemsEngine = EngineType.INSTAGRAM,
+            pageMedia = listOf(PageMediaRef(Fixtures.imageUrl, MediaKind.IMAGE, "alo.test ALOtest1 2")),
+        )
+        val job = Fixtures.job(postUrl, options, platform = Platform.INSTAGRAM)
+        val result = graph.instagramEngine().download(job) {}
+        assertTrue("$result", result is EngineResult.Success)
+        assertEquals(listOf("alo.test ALOtest1 2.png"), (result as EngineResult.Success).files.map { it.name })
     }
 
     @Test
@@ -98,15 +179,26 @@ class InstagramInstrumentedTest {
     fun refusedLoginHoldsTheWaitingPosts() = runBlocking {
         val dao = graph.taskDao()
         val held = DownloadTaskEntity(id = "test-held", url = postUrl, platform = Platform.INSTAGRAM.id, status = DownloadStatus.QUEUED, optionsJson = "{}", createdAt = 1)
+        val scheduled = held.copy(id = "test-scheduled", status = DownloadStatus.SCHEDULED, scheduledAt = 2)
+        val failed = held.copy(id = "test-failed", status = DownloadStatus.FAILED, errorReason = FailureReason.LOGIN_REQUIRED, finishedAt = 100)
         val other = held.copy(id = "test-other", platform = Platform.GENERIC.id, status = DownloadStatus.PAUSED)
         try {
             dao.insert(held)
-            dao.insert(other)
-            assertEquals(1, dao.holdQueued(Platform.INSTAGRAM.id, FailureReason.COOKIE_EXPIRED))
-            assertEquals(listOf("test-held"), dao.heldIds(Platform.INSTAGRAM.id))
-            assertEquals(emptyList<String>(), dao.heldIds(Platform.GENERIC.id))
+            dao.insertAll(listOf(scheduled, failed, other))
+            assertEquals(2, dao.holdQueued(Platform.INSTAGRAM.id, FailureReason.COOKIE_EXPIRED))
+            suspend fun waiting(platform: Platform, since: Long) = dao.waitingForLogin(platform.id, since).map { it.id }.filter { it.startsWith("test-") }.toSet()
+            assertEquals(setOf("test-held", "test-scheduled", "test-failed"), waiting(Platform.INSTAGRAM, 100))
+            assertEquals(setOf("test-held", "test-scheduled"), waiting(Platform.INSTAGRAM, 101))
+            assertEquals(emptySet<String>(), waiting(Platform.GENERIC, 0))
+            dao.startDue("test-scheduled")
+            assertEquals(DownloadStatus.PAUSED, dao.get("test-scheduled")?.status)
+            dao.reschedule("test-scheduled")
+            assertEquals(2L, dao.get("test-scheduled")?.scheduledAt)
+            assertEquals(DownloadStatus.SCHEDULED, dao.get("test-scheduled")?.status)
         } finally {
             dao.delete("test-held")
+            dao.delete("test-scheduled")
+            dao.delete("test-failed")
             dao.delete("test-other")
         }
     }

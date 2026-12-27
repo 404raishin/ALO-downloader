@@ -1,9 +1,9 @@
 package com.alo.downloader.download
 
+import com.alo.downloader.core.telegram.TelegramArchive
 import androidx.core.net.toUri
 import com.alo.downloader.core.instagram.InstagramLinks
 import com.alo.downloader.data.cookie.CookieRepository
-import com.alo.downloader.core.queue.SitePace
 import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.R
 import android.content.Context
@@ -13,6 +13,7 @@ import com.alo.downloader.core.engine.DownloadEngine
 import com.alo.downloader.core.engine.EngineJob
 import com.alo.downloader.core.engine.EngineProgress
 import com.alo.downloader.core.engine.EngineResult
+import com.alo.downloader.core.engine.ErrorClassifier
 import com.alo.downloader.core.engine.FallbackRunner
 import com.alo.downloader.core.engine.ProgressListener
 import com.alo.downloader.core.model.ErrorLog
@@ -24,7 +25,6 @@ import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.picker.PageMedia
 import com.alo.downloader.core.picker.PickerRules
 import com.alo.downloader.core.router.EngineRouter
-import com.alo.downloader.core.router.EngineSwitches
 import com.alo.downloader.core.queue.QueueEntry
 import com.alo.downloader.core.queue.QueuePlanner
 import com.alo.downloader.data.db.DownloadTaskEntity
@@ -34,6 +34,7 @@ import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.engine.EngineRegistry
+import com.alo.downloader.engine.instagram.InstagramPace
 import com.alo.downloader.update.EngineUpdater
 import com.alo.downloader.core.update.SelfUpdatePolicy
 import com.alo.downloader.core.engine.EngineStage
@@ -75,8 +76,8 @@ class DownloadExecutor @Inject constructor(
     private val liveStatus: LiveStatus,
     private val updater: EngineUpdater,
     private val cookies: CookieRepository,
+    private val instagramPace: InstagramPace,
 ) {
-    private val instagramPace = SitePace()
 
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -126,7 +127,7 @@ class DownloadExecutor @Inject constructor(
                     val ending = jobs.keys.filter { id -> tasks.none { it.id == id } }.mapNotNull { taskDao.get(it) }
                     val entries = (tasks + ending).map { it.toQueueEntry() }
                     val plan = QueuePlanner.plan(entries, settings.maxConcurrent, System.currentTimeMillis(), networkAllowed(settings))
-                    plan.dueScheduled.forEach { taskDao.setStatus(it, DownloadStatus.QUEUED) }
+                    plan.dueScheduled.forEach { taskDao.startDue(it) }
                     for (id in plan.toStart) {
                         // Register before starting so a task that ends instantly cannot leave a stale entry.
                         val job = launch(start = CoroutineStart.LAZY) { runTask(id) }
@@ -174,7 +175,7 @@ class DownloadExecutor @Inject constructor(
             priority = priority,
             scheduledAt = scheduledAt,
             exclusiveGroup = when {
-                platform == Platform.INSTAGRAM.id -> platform // one at a time, see SitePace
+                Platform.fromId(platform) in EngineRouter.instagramFamily -> Platform.INSTAGRAM.id // one at a time, see InstagramPace
                 else -> plannedEngine?.takeIf { it == EngineType.GALLERY_DL.id }
             },
         )
@@ -204,8 +205,8 @@ class DownloadExecutor @Inject constructor(
             // Every download method this link could use is switched off: say so instead of
             // failing with a vague "no engine".
             val wanted = EngineRouter.route(task.url, platform, forced, EngineType.entries.toSet(), fallback)
-            val message = if (switches.allOff) EngineSwitches.ALL_OFF_MESSAGE else {
-                EngineSwitches.OFF_MESSAGE + " (" + switches.turnedOff(wanted).joinToString(", ") { it.displayName } + ")"
+            val message = if (switches.allOff) context.getString(R.string.methods_all_off) else {
+                context.getString(R.string.methods_needed_off, switches.turnedOff(wanted).joinToString(", ") { it.displayName })
             }
             Log.w(TAG, "$id: $message")
             val failed = task.copy(
@@ -248,17 +249,16 @@ class DownloadExecutor @Inject constructor(
         val listener = ProgressListener { progress.value = it }
         var auth: TaskCredentials.Prepared? = null
         var askedInstagram = false
+        var hasTurn = false
 
         try {
             auth = credentials.prepare(platform, File(workDir, ".meta"))
             val cookieFile = auth.cookieFile
             val tried = mutableSetOf<EngineType>()
-            if (platform == Platform.INSTAGRAM) {
-                val wait = instagramPace.waitMillis(System.currentTimeMillis())
-                if (wait > 0) {
-                    progress.value = EngineProgress(line = context.getString(R.string.instagram_pause_line))
-                    delay(wait)
-                }
+            // Files with a known address come from the file servers; the site is not asked.
+            if (platform in EngineRouter.instagramFamily && options.pageMedia.isEmpty()) {
+                instagramPace.start { progress.value = EngineProgress(line = context.getString(R.string.instagram_pause_line)) }
+                hasTurn = true
                 askedInstagram = true
             }
             suspend fun attempt() = FallbackRunner.run(
@@ -294,11 +294,18 @@ class DownloadExecutor @Inject constructor(
                 progress.value = EngineProgress(stage = EngineStage.EXTRACTING, line = context.getString(R.string.updating_engines_line))
                 if (updater.updateForRetry() && taskDao.get(id)?.status?.isActive == true) {
                     val retry = attempt()
-                    outcome = retry.copy(attempts = outcome.attempts + "engines updated" + retry.attempts)
+                    outcome = retry.copy(attempts = outcome.attempts + context.getString(R.string.attempt_engines_updated) + retry.attempts)
                 }
             }
             reporter.cancel()
-            val result = outcome.result
+            val result = outcome.result.let {
+                // "Continue" past the end of a profile that held exactly one more round number of files.
+                if (it is EngineResult.Failure && it.error.reason == FailureReason.NO_MEDIA && options.profileOffset > 0) {
+                    EngineResult.Success(emptyList(), alreadyDownloaded = true)
+                } else {
+                    it
+                }
+            }
             if (result is EngineResult.Success) {
                 // A post known by its link was not even opened.
                 if (result.alreadyDownloaded && outcome.successfulEngine?.type == EngineType.INSTAGRAM &&
@@ -322,10 +329,14 @@ class DownloadExecutor @Inject constructor(
                 finishedAt = System.currentTimeMillis(),
             )
             if (EngineRouter.stopsAccount(platform, error.reason)) {
-                val held = taskDao.holdQueued(platform.id, error.reason)
+                val held = EngineRouter.heldWith(platform, error.reason).sumOf { taskDao.holdQueued(it.id, error.reason) }
                 Log.w(TAG, "${platform.id} stopped with ${error.reason}; $held waiting task(s) held")
-                // Elsewhere the same error may be about one post (members only, age limit).
-                if (error.reason == FailureReason.COOKIE_EXPIRED) cookies.markExpired(platform)
+            }
+            // Outside Instagram COOKIE_EXPIRED may be about one post (members only, age limit).
+            if (cookieFile != null && (EngineRouter.stopsAccount(platform, error.reason) && error.reason == FailureReason.COOKIE_EXPIRED ||
+                    ErrorClassifier.saysLoginInvalid(platform, error.log))
+            ) {
+                cookies.markExpired(platform, sentAt = current.startedAt ?: 0)
             }
             taskDao.update(failed)
             notifier.showFailed(failed, error.reason, error.message)
@@ -354,7 +365,7 @@ class DownloadExecutor @Inject constructor(
                 notifier.showFailed(failed, FailureReason.UNKNOWN, failed.errorMessage.orEmpty())
             }
         } finally {
-            if (askedInstagram) instagramPace.finished(System.currentTimeMillis())
+            if (hasTurn) instagramPace.finished(askedInstagram)
             reporter.cancel()
             liveStatus.clear(id)
             activeEngines.remove(id)
@@ -415,14 +426,26 @@ class DownloadExecutor @Inject constructor(
             speed = null,
             etaSeconds = null,
             filesDone = stored.size,
+            optionsJson = withNextPart(latest, result),
             title = result.title ?: latest.title ?: stored.firstOrNull()?.displayName?.substringBeforeLast('.'),
             alreadyDownloaded = result.alreadyDownloaded,
             attempts = attempts.joinToString(" → "),
             finishedAt = System.currentTimeMillis(),
         )
         taskDao.update(done)
+        if (result.archiveKeys.isNotEmpty()) {
+            val archive = TelegramArchive(storage.archiveFile(archiveName(EngineType.TELEGRAM)))
+            runCatching { result.archiveKeys.forEach(archive::add) }.onFailure { Log.w(TAG, "could not write the archive", it) }
+        }
         workDir.deleteRecursively()
         notifier.showCompleted(done, stored.firstOrNull()?.uri, stored.firstOrNull()?.mimeType, stored.size)
+    }
+
+    /** Remembers where a cut profile goes on, for the card's "Continue" button. */
+    private fun withNextPart(task: DownloadTaskEntity, result: EngineResult.Success): String {
+        val options = DownloadOptionsCodec.decode(task.optionsJson)
+        val next = if (result.mayHaveMore) options.profileOffset + options.profileLimit else 0
+        return if (next == options.profileNext) task.optionsJson else DownloadOptionsCodec.encode(options.copy(profileNext = next))
     }
 
     private suspend fun record(taskId: String, file: StoredFile, platform: Platform) {

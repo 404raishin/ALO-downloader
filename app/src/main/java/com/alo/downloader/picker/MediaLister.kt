@@ -1,8 +1,15 @@
 package com.alo.downloader.picker
 
+import com.alo.downloader.core.instagram.ListedProfile
 import android.content.Context
 import android.util.Log
 import com.alo.downloader.core.engine.ErrorClassifier
+import com.alo.downloader.core.instagram.InstagramLinks
+import com.alo.downloader.core.instagram.ListEnd
+import com.alo.downloader.engine.browser.BrowserProcess
+import com.alo.downloader.engine.instagram.InstagramBrowser
+import com.alo.downloader.engine.instagram.InstagramFeed
+import com.alo.downloader.engine.instagram.InstagramPace
 import com.alo.downloader.core.engine.GalleryDlGeneric
 import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.FailureReason
@@ -42,10 +49,41 @@ class MediaLister @Inject constructor(
     private val galleryDl: GalleryDlLister,
     private val telegram: TelegramEngine,
     private val scanner: PageMediaScanner,
+    private val instagram: InstagramBrowser,
+    private val instagramPace: InstagramPace,
 ) {
     /** Whether [url] should be listed before downloading (setting on, website or Telegram). */
     suspend fun wantsListing(url: String): Boolean =
-        settingsRepository.current().pickMediaItems && PickerRules.appliesTo(PlatformResolver.resolve(url))
+        (settingsRepository.current().pickMediaItems && PickerRules.appliesTo(PlatformResolver.resolve(url))) || wantsFeed(url)
+
+    /**
+     * Whether [url] is a profile or story ALO's own browser lists. That holds whatever the picker
+     * setting says: a whole profile is never what someone wants by accident.
+     */
+    suspend fun wantsFeed(url: String): Boolean {
+        if (InstagramLinks.page(url) == null || !BrowserProcess.supported || !settingsRepository.current().instagramBrowser) return false
+        // Threads shows public profiles to anyone; Instagram shows a login form.
+        return PlatformResolver.resolve(url) == Platform.THREADS || cookies.isLoggedIn(Platform.INSTAGRAM)
+    }
+
+    /** Opens [url] in ALO's browser; the caller closes it. */
+    fun openFeed(url: String): InstagramFeed = instagram.feed(url)
+
+    /** Posts to list per go; 0 means everything. */
+    suspend fun feedLimit(): Int = settingsRepository.current().profileItemLimit
+
+    /** Lists up to [max] more posts, when no download is asking the site; a refused login is marked. */
+    suspend fun load(url: String, feed: InstagramFeed, max: Int, onPosts: (ListedProfile) -> Unit): ListEnd {
+        instagramPace.start(feed)
+        val end = try {
+            feed.load(max, onPosts)
+        } finally {
+            instagramPace.finished()
+        }
+        if (end.reason != null) instagramPace.forget(feed)
+        if (end.reason == FailureReason.COOKIE_EXPIRED) cookies.markExpired(PlatformResolver.resolve(url))
+        return end
+    }
 
     /**
      * The listing to show in the picker, or null when the link should simply be downloaded:

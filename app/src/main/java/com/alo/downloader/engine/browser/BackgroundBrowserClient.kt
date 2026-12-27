@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.util.Log
+import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.engine.browser.BackgroundBrowserProtocol as P
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.Closeable
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -34,6 +36,7 @@ import kotlin.coroutines.resumeWithException
 class BackgroundBrowserClient @Inject constructor(
     @ApplicationContext private val context: Context,
     private val cookies: BrowserCookies,
+    private val settings: SettingsRepository,
 ) {
     /**
      * Runs [op] (one of [BackgroundBrowserProtocol]'s `OP_` names) with [args] and returns its
@@ -57,6 +60,7 @@ class BackgroundBrowserClient @Inject constructor(
         val request = Bundle(args).apply {
             putString(P.KEY_OP, op)
             putString(P.KEY_COOKIES, runCatching { cookies.collect(cookiePageUrl) }.getOrNull())
+            putString(P.KEY_PROXY, settings.current().activeProxy)
         }
         return try {
             withContext(Dispatchers.Main) { withTimeout(timeoutMs + START_MARGIN_MS) { send(request, onProgress) } }
@@ -125,6 +129,28 @@ class BackgroundBrowserClient @Inject constructor(
         if (!started) gone("could not start")
 
         cont.invokeOnCancellation { main.post { finish(Result.failure(BackgroundBrowserException("cancelled"))) } }
+    }
+
+    /**
+     * Keeps the service, and with it the pages it has open, alive between [call]s until the result
+     * is closed. Android starts the process again if it dies meanwhile; its pages are gone then.
+     */
+    fun hold(): Closeable {
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) = Unit
+            override fun onServiceDisconnected(name: ComponentName) = Unit
+        }
+        val main = Handler(Looper.getMainLooper())
+        var open = true
+        main.post {
+            runCatching { context.bindService(Intent(context, BackgroundBrowserService::class.java), connection, Context.BIND_AUTO_CREATE) }
+        }
+        return Closeable {
+            main.post {
+                if (open) runCatching { context.unbindService(connection) }
+                open = false
+            }
+        }
     }
 
     private companion object {

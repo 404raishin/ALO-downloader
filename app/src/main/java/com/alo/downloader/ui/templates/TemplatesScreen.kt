@@ -108,7 +108,7 @@ private fun TemplateEditor(initial: CommandTemplateEntity, onDismiss: () -> Unit
     var args by remember { mutableStateOf(initial.arguments) }
     var engine by remember { mutableStateOf(EngineType.fromId(initial.engine) ?: EngineType.YT_DLP) }
     var replace by remember { mutableStateOf(initial.replaceDefaults) }
-    val parseError = runCatching { CommandLine.split(args) }.exceptionOrNull()?.message
+    val parseError = runCatching { CommandLine.split(args) }.isFailure
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -134,8 +134,8 @@ private fun TemplateEditor(initial: CommandTemplateEntity, onDismiss: () -> Unit
                     placeholder = { Text("-f \"bv*[height<=720]+ba\" --embed-chapters", fontFamily = FontFamily.Monospace) },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                     minLines = 3,
-                    isError = parseError != null,
-                    supportingText = { Text(parseError ?: stringResource(R.string.template_arguments_hint)) },
+                    isError = parseError,
+                    supportingText = { Text(stringResource(if (parseError) R.string.template_quote_error else R.string.template_arguments_hint)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -154,7 +154,7 @@ private fun TemplateEditor(initial: CommandTemplateEntity, onDismiss: () -> Unit
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank() && args.isNotBlank() && parseError == null,
+                enabled = name.isNotBlank() && args.isNotBlank() && !parseError,
                 onClick = { onSave(initial.copy(name = name.trim(), arguments = args.trim(), engine = engine.id, replaceDefaults = replace)) },
             ) { Text(stringResource(R.string.save)) }
         },

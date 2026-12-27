@@ -13,7 +13,7 @@ enum class Platform(
     val domains: List<String>,
     /** Page opened by the built-in WebView login, or null when login is not supported. */
     val loginUrl: String? = null,
-    /** Cookie names whose presence means "the user is logged in". */
+    /** Cookie names that mean "the user is logged in"; see NetscapeCookies.isAuthCookie for the values. */
     val authCookies: List<String> = emptyList(),
 ) {
     YOUTUBE(
@@ -78,7 +78,7 @@ enum class Platform(
         folderName = "Pinterest",
         domains = listOf("pinterest.com", "pin.it", "pinterest.co.uk", "pinterest.jp", "pinterest.de", "pinterest.fr"),
         loginUrl = "https://www.pinterest.com/login/",
-        authCookies = listOf("_pinterest_sess"),
+        authCookies = listOf("_auth"),
     ),
     TUMBLR(
         id = "tumblr",
@@ -102,7 +102,8 @@ enum class Platform(
         folderName = "Weibo",
         domains = listOf("weibo.com", "weibo.cn"),
         loginUrl = "https://passport.weibo.com/sso/signin",
-        authCookies = listOf("SUB"),
+        // Visitors get SUB and SUBP too; these two only come with a login.
+        authCookies = listOf("ALF", "SSOLoginState"),
     ),
     PIXIV(
         id = "pixiv",

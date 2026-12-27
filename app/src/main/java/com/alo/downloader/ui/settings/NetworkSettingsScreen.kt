@@ -18,10 +18,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
 import com.alo.downloader.core.engine.YtDlpArgs
+import com.alo.downloader.core.net.ProxyAddress
 import com.alo.downloader.data.settings.SettingKeys
 
 private val RATE = Regex("""^\d+(\.\d+)?[KMG]?$""", RegexOption.IGNORE_CASE)
-private val PROXY = Regex("""^(https?|socks4a?|socks5h?)://\S+$""", RegexOption.IGNORE_CASE)
 private val PROXY_WITHOUT_PORT = Regex("""^(\w+)://((?:[^/@\s]*@)?(?:\[[^\]]+\]|[^/:\s]+)):?(/.*)?$""")
 
 /** Each engine assumes another port when a proxy address has none, so ALO always stores one. */
@@ -63,7 +63,8 @@ fun NetworkSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
         TextPreference(
             title = stringResource(R.string.pref_rate_limit),
             value = s.rateLimit,
-            summary = YtDlpArgs.rateLimit(s.rateLimit) ?: stringResource(R.string.pref_rate_limit_none),
+            summary = YtDlpArgs.rateLimit(s.rateLimit)?.let { stringResource(R.string.pref_rate_limit_summary, it) }
+                ?: stringResource(R.string.pref_rate_limit_none),
             onValueChange = { viewModel.set(SettingKeys.rateLimit, YtDlpArgs.rateLimit(it).orEmpty()) },
             placeholder = stringResource(R.string.pref_rate_limit_hint),
             icon = Icons.Outlined.Speed,
@@ -84,7 +85,7 @@ fun NetworkSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
             placeholder = "socks5://127.0.0.1:1080",
             enabled = s.proxyEnabled,
             icon = Icons.Outlined.Lan,
-            validate = { if (it.isBlank() || PROXY.matches(it.trim())) null else context.getString(R.string.pref_proxy_error) },
+            validate = { if (it.isBlank() || ProxyAddress.parse(it) != null) null else context.getString(R.string.pref_proxy_error) },
         )
         SwitchPreference(
             title = stringResource(R.string.pref_force_ipv4),

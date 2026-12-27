@@ -63,11 +63,20 @@ interface TaskDao {
     @Query("UPDATE tasks SET status = 'FAILED', errorReason = :reason, errorMessage = :message, finishedAt = :at WHERE id = :id")
     suspend fun setFailed(id: String, reason: FailureReason, message: String, at: Long)
 
+    /** Back to the queue, to start as soon as there is room; a start time it had is over. */
     @Query(
-        "UPDATE tasks SET status = 'QUEUED', errorReason = NULL, errorMessage = NULL, errorLog = NULL, progress = -1, " +
+        "UPDATE tasks SET status = 'QUEUED', scheduledAt = NULL, errorReason = NULL, errorMessage = NULL, errorLog = NULL, progress = -1, " +
             "speed = NULL, etaSeconds = NULL, finishedAt = NULL WHERE id = :id",
     )
     suspend fun requeue(id: String)
+
+    /** Back to waiting for its start time. */
+    @Query("UPDATE tasks SET status = 'SCHEDULED', errorReason = NULL, errorMessage = NULL, errorLog = NULL, finishedAt = NULL WHERE id = :id")
+    suspend fun reschedule(id: String)
+
+    /** Only from SCHEDULED: the task may have been paused or held since the queue was read. */
+    @Query("UPDATE tasks SET status = 'QUEUED' WHERE id = :id AND status = 'SCHEDULED'")
+    suspend fun startDue(id: String)
 
     @Query("UPDATE tasks SET optionsJson = :optionsJson WHERE id = :id")
     suspend fun setOptions(id: String, optionsJson: String)
@@ -77,11 +86,15 @@ interface TaskDao {
     suspend fun resetInterrupted(): Int
 
     /** Holds a platform's waiting tasks; [reason] marks them as held by ALO, not paused by the user. */
-    @Query("UPDATE tasks SET status = 'PAUSED', errorReason = :reason WHERE platform = :platform AND status = 'QUEUED'")
+    @Query("UPDATE tasks SET status = 'PAUSED', errorReason = :reason WHERE platform = :platform AND status IN ('QUEUED','SCHEDULED')")
     suspend fun holdQueued(platform: String, reason: FailureReason): Int
 
-    @Query("SELECT id FROM tasks WHERE platform = :platform AND status = 'PAUSED' AND errorReason IS NOT NULL")
-    suspend fun heldIds(platform: String): List<String>
+    /** What a new login for [platform] can help: tasks held by ALO, and those that failed over the login since [since]. */
+    @Query(
+        "SELECT * FROM tasks WHERE platform = :platform AND ((status = 'PAUSED' AND errorReason IS NOT NULL) OR " +
+            "(status = 'FAILED' AND errorReason IN ('LOGIN_REQUIRED','COOKIE_EXPIRED') AND finishedAt >= :since))",
+    )
+    suspend fun waitingForLogin(platform: String, since: Long): List<DownloadTaskEntity>
 
     @Query("SELECT id FROM tasks")
     suspend fun allIds(): List<String>

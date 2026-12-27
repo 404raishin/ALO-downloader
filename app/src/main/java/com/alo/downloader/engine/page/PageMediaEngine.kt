@@ -20,7 +20,9 @@ import com.alo.downloader.core.picker.MediaKind
 import com.alo.downloader.core.picker.PageMedia
 import com.alo.downloader.core.picker.PageMediaRef
 import com.alo.downloader.core.util.FileNames
+import com.alo.downloader.core.util.Throttle
 import com.alo.downloader.engine.ytdlp.YtDlpEngine
+import com.alo.downloader.net.withProxy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -30,8 +32,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
-import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -52,7 +52,7 @@ class PageMediaEngine @Inject constructor(
     override val type = EngineType.BROWSER
 
     private val canceled = ConcurrentHashMap.newKeySet<String>()
-    private val calls = ConcurrentHashMap<String, Call>()
+    private val calls = ConcurrentHashMap<String, MutableSet<Call>>()
 
     override suspend fun download(job: EngineJob, listener: ProgressListener): EngineResult {
         val refs = job.options.pageMedia
@@ -111,6 +111,7 @@ class PageMediaEngine @Inject constructor(
     /** Forgets an earlier cancel of this task; call before the first [downloadOne]. */
     fun begin(taskId: String) {
         canceled.remove(taskId)
+        calls.remove(taskId)
     }
 
     fun isCanceled(taskId: String): Boolean = taskId in canceled
@@ -160,15 +161,17 @@ class PageMediaEngine @Inject constructor(
     }
 
     /** Fetches [ref] as a plain file. */
-    private suspend fun fetch(job: EngineJob, ref: PageMediaRef, dir: File, listener: ProgressListener, done: Int): EngineResult {
+    suspend fun fetch(job: EngineJob, ref: PageMediaRef, dir: File, listener: ProgressListener, done: Int): EngineResult {
         val builder = Request.Builder()
             .url(ref.url)
             .header("User-Agent", userAgent())
             .header("Referer", job.url)
             .header("Accept", "image/avif,image/webp,image/*,video/*,*/*;q=0.8")
         cookieHeader(ref.url)?.let { builder.header("Cookie", it) }
-        val call = client(job.options.proxy).newCall(builder.build())
-        calls[job.taskId] = call
+        val call = http.withProxy(job.options.proxy).newCall(builder.build())
+        val throttle = Throttle.of(job.options.rateLimit)
+        val running = calls.computeIfAbsent(job.taskId) { ConcurrentHashMap.newKeySet() }.apply { add(call) }
+        if (job.taskId in canceled) call.cancel()
         return try {
             runInterruptible(Dispatchers.IO) {
                 call.execute().use { response ->
@@ -192,12 +195,13 @@ class PageMediaEngine @Inject constructor(
                     var lastReport = 0L
                     body.byteStream().use { input ->
                         file.outputStream().use { out ->
-                            val buffer = ByteArray(64 * 1024)
+                            val buffer = ByteArray(throttle?.blockSize(BUFFER_BYTES) ?: BUFFER_BYTES)
                             while (true) {
                                 val n = input.read(buffer)
                                 if (n < 0) break
                                 out.write(buffer, 0, n)
                                 written += n
+                                throttle?.let { Thread.sleep(it.take(n)) }
                                 val now = System.currentTimeMillis()
                                 if (total > 0 && now - lastReport > 500) {
                                     lastReport = now
@@ -222,13 +226,13 @@ class PageMediaEngine @Inject constructor(
             val text = e.message ?: e.toString()
             EngineResult.Failure(DownloadError(FailureReason.NETWORK, text, type, text))
         } finally {
-            calls.remove(job.taskId, call)
+            running.remove(call)
         }
     }
 
     override fun cancel(taskId: String) {
         canceled += taskId
-        calls[taskId]?.cancel()
+        calls[taskId]?.forEach { it.cancel() }
         ytDlp.cancel(taskId)
     }
 
@@ -270,17 +274,10 @@ class PageMediaEngine @Inject constructor(
         ?.replace("; wv", "")?.replace(Regex("""Version/\d+\.\d+ """), "")
         ?: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
 
-    private fun client(proxy: String?): OkHttpClient {
-        val uri = proxy?.takeIf { it.isNotBlank() }?.let { runCatching { URI(it.trim()) }.getOrNull() } ?: return http
-        val host = uri.host ?: return http
-        val type = if (uri.scheme?.lowercase()?.startsWith("socks") == true) Proxy.Type.SOCKS else Proxy.Type.HTTP
-        val port = if (uri.port > 0) uri.port else if (type == Proxy.Type.SOCKS) 1080 else 8080
-        return http.newBuilder().proxy(Proxy(type, InetSocketAddress.createUnresolved(host, port))).build()
-    }
-
     private fun hostOf(url: String): String = runCatching { URI(url).host }.getOrNull().orEmpty()
 
     private companion object {
         const val TAG = "PageMediaEngine"
+        const val BUFFER_BYTES = 64 * 1024
     }
 }

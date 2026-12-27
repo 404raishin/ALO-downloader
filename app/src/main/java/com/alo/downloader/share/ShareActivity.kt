@@ -88,7 +88,8 @@ class ShareActivity : AppCompatActivity() {
         }
         starting++
         lifecycleScope.launch {
-            if (settingsRepository.current().configureBeforeDownload) {
+            val profile = links.size == 1 && picker.flow.isProfile(links.single())
+            if (settingsRepository.current().configureBeforeDownload && !profile) {
                 // A second share while the sheet is open adds its links to the first ones.
                 sheetText.value = (listOfNotNull(sheetText.value) + links).joinToString("\n")
                 starting--

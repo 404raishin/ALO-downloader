@@ -1,6 +1,7 @@
 package com.alo.downloader.ui.theme
 
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -18,15 +19,16 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alo.downloader.R
 import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.ThemeMode
 
 /** Fallback palettes used when dynamic color is off or unavailable (Android < 12). */
-data class SeedPalette(val name: String, val light: ColorScheme, val dark: ColorScheme, val swatch: Color)
+data class SeedPalette(@StringRes val name: Int, val light: ColorScheme, val dark: ColorScheme, val swatch: Color)
 
 val seedPalettes = listOf(
     SeedPalette(
-        "Blue",
+        R.string.palette_blue,
         lightColorScheme(
             primary = Color(0xFF1E5BD8), onPrimary = Color.White, primaryContainer = Color(0xFFDBE1FF),
             onPrimaryContainer = Color(0xFF00174B), secondary = Color(0xFF585E71), secondaryContainer = Color(0xFFDCE2F9),
@@ -44,7 +46,7 @@ val seedPalettes = listOf(
         Color(0xFF1E5BD8),
     ),
     SeedPalette(
-        "Green",
+        R.string.palette_green,
         lightColorScheme(
             primary = Color(0xFF2B6A46), onPrimary = Color.White, primaryContainer = Color(0xFFB0F1C3),
             onPrimaryContainer = Color(0xFF00210F), secondary = Color(0xFF4F6354), secondaryContainer = Color(0xFFD2E8D5),
@@ -60,7 +62,7 @@ val seedPalettes = listOf(
         Color(0xFF2B6A46),
     ),
     SeedPalette(
-        "Violet",
+        R.string.palette_violet,
         lightColorScheme(
             primary = Color(0xFF6750A4), onPrimary = Color.White, primaryContainer = Color(0xFFEADDFF),
             onPrimaryContainer = Color(0xFF21005D), secondary = Color(0xFF625B71), secondaryContainer = Color(0xFFE8DEF8),
@@ -74,7 +76,7 @@ val seedPalettes = listOf(
         Color(0xFF6750A4),
     ),
     SeedPalette(
-        "Amber",
+        R.string.palette_amber,
         lightColorScheme(
             primary = Color(0xFF8A5100), onPrimary = Color.White, primaryContainer = Color(0xFFFFDCBE),
             onPrimaryContainer = Color(0xFF2C1600), secondary = Color(0xFF725A42), secondaryContainer = Color(0xFFFFDCBE),
@@ -88,7 +90,7 @@ val seedPalettes = listOf(
         Color(0xFF8A5100),
     ),
     SeedPalette(
-        "Rose",
+        R.string.palette_rose,
         lightColorScheme(
             primary = Color(0xFFA4384A), onPrimary = Color.White, primaryContainer = Color(0xFFFFDADB),
             onPrimaryContainer = Color(0xFF40000F), secondary = Color(0xFF775657), secondaryContainer = Color(0xFFFFDADB),

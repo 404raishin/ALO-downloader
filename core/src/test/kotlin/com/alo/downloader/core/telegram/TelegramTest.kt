@@ -17,6 +17,7 @@ class TelegramTest {
         assertEquals(TelegramLink.Channel("durov"), TelegramLink.parse("https://t.me/durov"))
         assertEquals(TelegramLink.Invite("AbCdEf"), TelegramLink.parse("https://t.me/+AbCdEf"))
         assertEquals(TelegramLink.Invite("xyz"), TelegramLink.parse("https://t.me/joinchat/xyz"))
+        assertEquals(TelegramLink.PrivatePost(-1001234567890, 55, single = true), TelegramLink.parse("https://t.me/c/1234567890/55?single"))
         assertNull(TelegramLink.parse("https://t.me/addstickers/pack"))
         assertNull(TelegramLink.parse("https://example.com/durov/1"))
     }

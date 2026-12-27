@@ -2,7 +2,11 @@ package com.alo.downloader.picker
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alo.downloader.core.instagram.ListEnd
+import com.alo.downloader.core.instagram.ListedProfile
 import com.alo.downloader.core.model.EngineType
+import com.alo.downloader.core.model.FailureReason
+import com.alo.downloader.engine.instagram.InstagramFeed
 import com.alo.downloader.core.picker.MediaKind
 import com.alo.downloader.core.picker.PageMedia
 import com.alo.downloader.core.model.Platform
@@ -40,7 +44,13 @@ class MediaPickerFlow(
             val canDownloadAll: Boolean = true,
             /** The picker "Look in browser" was tapped in; Cancel goes back to it. */
             val from: Picking? = null,
+            /** ALO's browser is opening a profile or story. */
+            val openingProfile: Boolean = false,
         ) : State
+
+        /** The site stopped ALO's browser before it showed a single post. */
+        data class Refused(val url: String, val reason: FailureReason) : State
+
         data class Picking(
             val url: String,
             val listing: MediaListing,
@@ -54,12 +64,30 @@ class MediaPickerFlow(
              * the automatic name and the user may edit it. Null: no folder (setting off).
              */
             val folderName: String? = null,
+            /** Set for a profile or story, whose posts are listed in parts. */
+            val feed: Feed? = null,
         ) : State {
             /** Found by the background browser: may be smaller copies than the originals. */
             val fromBrowser: Boolean get() = listing.engine == EngineType.BROWSER
             val kinds: List<MediaKind> get() = listing.items.map { it.kind }.distinct()
             fun allOf(kind: MediaKind): Boolean = listing.items.filter { it.kind == kind }.all { it.index in selected }
         }
+    }
+
+    /** How far a profile has been listed. */
+    data class Feed(
+        val posts: Int,
+        val loading: Boolean,
+        /** Going on until the end of the profile. */
+        val loadingAll: Boolean = false,
+        val more: Boolean = true,
+        /** Posts per go; 0 when the setting is "no limit". */
+        val limit: Int = 0,
+        /** Why listing stopped early, if it did. */
+        val reason: FailureReason? = null,
+    ) {
+        /** The site stopped ALO: asking again would make things worse. */
+        val refused: Boolean get() = reason in REFUSALS
     }
 
     private val _state = MutableStateFlow<State>(State.Idle)
@@ -79,9 +107,18 @@ class MediaPickerFlow(
     private var current: Link? = null
     private var listJob: Job? = null
     private var openBatches = 0
+    private var feed: InstagramFeed? = null
+
+    init {
+        // The page must not stay open when the screen goes away.
+        scope.coroutineContext[Job]?.invokeOnCompletion { feed?.close() }
+    }
 
     /** True when every submitted link has been handled. */
     val isIdle: Boolean get() = openBatches == 0
+
+    /** Whether [url] is a profile or story, which always goes through the picker. */
+    suspend fun isProfile(url: String): Boolean = lister.wantsFeed(url)
 
     /** True when at least one of [requests] would be listed first. */
     suspend fun needsListing(requests: List<DownloadManager.Request>): Boolean = requests.any { lister.wantsListing(it.url) }
@@ -112,6 +149,7 @@ class MediaPickerFlow(
     /** Ends the current link, of which [queued] tasks were made, and moves on. */
     private fun handled(link: Link, queued: Int) {
         current = null
+        closeFeed()
         _state.value = State.Idle
         link.batch.queued += queued
         link.batch.left--
@@ -126,6 +164,10 @@ class MediaPickerFlow(
         current = link
         _state.value = State.Analysing(request.url)
         listJob = scope.launch {
+            if (request.forcedEngine == null && lister.wantsFeed(request.url)) {
+                openFeed(link)
+                return@launch
+            }
             val options = request.options ?: downloadManager.defaultOptions()
             val listing = withTimeoutOrNull(LIST_TIMEOUT_MS) {
                 lister.listForPicker(request.url, options, request.forcedEngine) {
@@ -140,6 +182,81 @@ class MediaPickerFlow(
                 _state.value = picking(request.url, listing).copy(canScan = canScan)
             }
         }
+    }
+
+    private suspend fun openFeed(link: Link) {
+        val url = link.request.url
+        _state.value = State.Analysing(url, canDownloadAll = false, openingProfile = true)
+        val opened = lister.openFeed(url)
+        feed = opened
+        val end = load(link, opened, all = false)
+        if (current !== link || opened.profile.posts.isNotEmpty()) return
+        // Another method must not knock again after a refusal. When there was simply nothing ALO
+        // could read, gallery-dl may still know the page.
+        val stop = end.reason?.takeIf { it in REFUSALS }
+        when {
+            stop != null -> _state.value = State.Refused(url, stop)
+            PlatformResolver.resolve(url) == Platform.INSTAGRAM -> queue(link)
+            else -> _state.value = State.Refused(url, end.reason ?: FailureReason.NO_MEDIA)
+        }
+    }
+
+    /** One go of listing, or all of them; shows the posts as they come. */
+    private suspend fun load(link: Link, open: InstagramFeed, all: Boolean): ListEnd {
+        val limit = lister.feedLimit()
+        val toEnd = all || limit == 0
+        updateFeed { it.copy(loading = true, loadingAll = toEnd, reason = null) }
+        var end: ListEnd
+        do {
+            val before = open.profile.posts.size
+            end = lister.load(link.request.url, open, if (limit == 0) DEFAULT_GO else limit) { profile ->
+                // Not after a tap on Download or Cancel: that would bring the sheet back.
+                if (current === link && feed === open && _state.value != State.Idle) showPosts(link.request.url, profile, Feed(profile.posts.size, loading = true, toEnd, limit = limit))
+            }
+            end.reason?.let { downloadManager.holdAccount(PlatformResolver.resolve(link.request.url), it) }
+            val loadingAll = (_state.value as? State.Picking)?.feed?.loadingAll == true
+        } while (toEnd && loadingAll && end.more && end.reason == null && open.profile.posts.size > before)
+        updateFeed { it.copy(loading = false, loadingAll = false, more = end.more, reason = end.reason) }
+        return end
+    }
+
+    private fun updateFeed(change: (Feed) -> Feed) = updatePicking { p -> p.feed?.let { p.copy(feed = change(it)) } ?: p }
+
+    /** New files are ticked when everything of their kind was, so "only photos" keeps its meaning. */
+    private fun showPosts(url: String, profile: ListedProfile, feed: Feed) {
+        val listing = profile.listing()
+        val shown = _state.value as? State.Picking
+        if (shown == null) {
+            _state.value = State.Picking(url, listing, listing.items.map { it.index }.toSet(), feed = feed)
+            return
+        }
+        val known = shown.listing.items.size
+        val everything = shown.selected.size == known
+        val fresh = listing.items.drop(known).filter { if (it.kind in shown.kinds) shown.allOf(it.kind) else everything }
+        // Stop may have been pressed since this part was asked for.
+        val all = feed.loadingAll && (shown.feed?.loadingAll ?: true)
+        _state.value = shown.copy(listing = listing, selected = shown.selected + fresh.map { it.index }, feed = feed.copy(loadingAll = all))
+    }
+
+    /** Lists the next part of the profile, or with [all] everything that is left. */
+    fun loadMore(all: Boolean) {
+        val link = current ?: return
+        val open = feed ?: return
+        if ((_state.value as? State.Picking)?.feed?.loading != false) return
+        updateFeed { it.copy(loading = true, loadingAll = all) }
+        listJob = scope.launch { load(link, open, all) }
+    }
+
+    /** Stops listing; what is there stays. */
+    fun stopLoading() {
+        updateFeed { it.copy(loadingAll = false) }
+        val open = feed ?: return
+        scope.launch { open.stop() }
+    }
+
+    private fun closeFeed() {
+        feed?.close()
+        feed = null
     }
 
     private fun queue(link: Link) {
@@ -171,6 +288,16 @@ class MediaPickerFlow(
         if (p.selected.isEmpty()) return
         // Hide the sheet at once so a second tap cannot queue the link twice.
         _state.value = State.Idle
+        val profile = feed?.profile
+        if (profile != null) {
+            listJob?.cancel()
+            scope.launch {
+                val picks = profile.picks(p.selected, request.options ?: downloadManager.defaultOptions())
+                val requests = picks.map { request.copy(url = it.url, options = it.options, title = it.title, thumbnailUrl = it.thumbnail) }
+                handled(link, downloadManager.enqueue(requests).size)
+            }
+            return
+        }
         scope.launch {
             val base = request.options ?: downloadManager.defaultOptions()
             // The folder as shown (typed or automatic). Page-scan batches: "" when folders are off.
@@ -278,6 +405,14 @@ class MediaPickerFlow(
          * as usual.
          */
         const val LIST_TIMEOUT_MS = 120_000L
+
+        /** Posts per go when the user set no limit. */
+        private const val DEFAULT_GO = 50
+
+        /** Answers after which nothing else may ask the site. */
+        private val REFUSALS = setOf(
+            FailureReason.ACCOUNT_CHECK, FailureReason.COOKIE_EXPIRED, FailureReason.RATE_LIMITED, FailureReason.LOGIN_REQUIRED,
+        )
 
         /** Longest wait for the background browser alone. */
         const val SCAN_TIMEOUT_MS = 60_000L
