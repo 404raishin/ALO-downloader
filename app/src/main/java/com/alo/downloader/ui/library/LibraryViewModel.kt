@@ -32,7 +32,9 @@ class LibraryViewModel @Inject constructor(
         list.map { Platform.fromId(it.task.platform) }.distinct()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val items: StateFlow<List<TaskWithFiles>> = combine(all, query, filter, platform) { list, q, f, p ->
+    val items: StateFlow<List<TaskWithFiles>> = combine(all, query, filter, platform) { list, q, f, chosen ->
+        // The chip of a platform whose last download was deleted is gone, so it could not be unticked.
+        val p = chosen?.takeIf { list.any { item -> item.task.platform == it.id } }
         list.filter { item ->
             (p == null || item.task.platform == p.id) &&
                 (q.isBlank() || (item.task.title ?: "").contains(q, true) || item.task.url.contains(q, true) ||

@@ -9,7 +9,7 @@ object SharedText {
         intent ?: return null
         return when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(
-                intent.getStringExtra(Intent.EXTRA_TEXT),
+                intent.text(),
                 intent.getStringExtra(Intent.EXTRA_SUBJECT)?.takeIf { it.contains("http") },
             ).joinToString("\n").ifBlank { null }
             Intent.ACTION_SEND_MULTIPLE -> {
@@ -19,11 +19,14 @@ object SharedText {
                     @Suppress("DEPRECATION")
                     intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT)
                 }
-                texts?.joinToString("\n") ?: intent.getStringExtra(Intent.EXTRA_TEXT)
+                texts?.joinToString("\n") ?: intent.text()
             }
             Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
             Intent.ACTION_VIEW -> intent.dataString
-            else -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            else -> intent.text()
         }
     }
+
+    /** Some apps share styled text, for which getStringExtra answers null. */
+    private fun Intent.text(): String? = getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
 }

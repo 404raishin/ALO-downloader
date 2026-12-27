@@ -414,4 +414,7 @@
     <string name="pref_custom_command_no_template">No template is selected, so downloads stay as they are. Pick one under Command templates.</string>
     <string name="pref_rate_limit_none">No limit</string>
     <string name="pref_proxy_summary">Used by yt-dlp, gallery-dl and for files found on pages. Logins and the hidden browser connect without it.</string>
+    <string name="paused_by_site">Paused so %1$s is not asked again. Fix the problem on the failed download first, then tap Resume.</string>
+    <string name="action_resume_all">Resume all</string>
+    <string name="no_app_for_file">No app can open this file</string>
 </resources>

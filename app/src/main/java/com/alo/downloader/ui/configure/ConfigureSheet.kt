@@ -74,17 +74,28 @@ import java.util.Date
 
 /**
  * Bottom sheet for picking format, quality, playlist items, engine and start time before
- * queueing. Used from the home screen and from the share sheet.
+ * queueing. Used from the home screen and from the share sheet. [onQueued] runs before
+ * [onDismiss] when the links were queued.
  */
 @Composable
-fun ConfigureSheet(text: String, onDismiss: () -> Unit, viewModel: ConfigureViewModel = hiltViewModel()) {
+fun ConfigureSheet(
+    text: String,
+    onDismiss: () -> Unit,
+    audioOnly: Boolean? = null,
+    onQueued: () -> Unit = {},
+    viewModel: ConfigureViewModel = hiltViewModel(),
+) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(text) { viewModel.load(text) }
+    LaunchedEffect(text) { viewModel.load(text, audioOnly) }
+    val close = {
+        onDismiss()
+        viewModel.reset()
+    }
     var showTimePicker by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -170,7 +181,7 @@ fun ConfigureSheet(text: String, onDismiss: () -> Unit, viewModel: ConfigureView
                 }
             }
 
-            if (info?.isPlaylist == true && info.entries.isNotEmpty()) {
+            if (state.playlistPickable) {
                 PlaylistPicker(state, viewModel)
             }
 
@@ -181,16 +192,18 @@ fun ConfigureSheet(text: String, onDismiss: () -> Unit, viewModel: ConfigureView
             }
 
             Label(stringResource(R.string.engine))
-            val auto = state.urls.firstOrNull()?.let { PlatformResolver.resolve(it) }
+            // See ConfigureState.picksSubset: a partly ticked playlist runs on yt-dlp.
+            val choosable = !state.picksSubset
+            val engine = if (choosable) state.engine else EngineType.YT_DLP
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = state.engine == null, onClick = { viewModel.setEngine(null) }, label = { Text(stringResource(R.string.engine_auto)) })
+                FilterChip(selected = engine == null, enabled = choosable, onClick = { viewModel.setEngine(null) }, label = { Text(stringResource(R.string.engine_auto)) })
                 listOf(EngineType.YT_DLP, EngineType.GALLERY_DL).forEach { e ->
-                    FilterChip(selected = state.engine == e, onClick = { viewModel.setEngine(e) }, label = { Text(e.displayName) })
+                    FilterChip(selected = engine == e, enabled = choosable, onClick = { viewModel.setEngine(e) }, label = { Text(e.displayName) })
                 }
             }
-            auto?.let {
+            state.savedTo?.let {
                 Text(
-                    stringResource(R.string.saved_to, "Download/ALO/${it.folderName}"),
+                    stringResource(R.string.saved_to, it),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
@@ -212,10 +225,11 @@ fun ConfigureSheet(text: String, onDismiss: () -> Unit, viewModel: ConfigureView
                     onClick = {
                         viewModel.download { count ->
                             Toast.makeText(context, context.resources.getQuantityString(R.plurals.queued_count, count, count), Toast.LENGTH_SHORT).show()
-                            onDismiss()
+                            onQueued()
+                            close()
                         }
                     },
-                    enabled = state.urls.isNotEmpty() && (info?.isPlaylist != true || state.playlistSelection.isNotEmpty()),
+                    enabled = state.urls.isNotEmpty() && (!state.playlistPickable || state.playlistSelection.isNotEmpty()),
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(Icons.Outlined.Download, null, Modifier.size(18.dp))

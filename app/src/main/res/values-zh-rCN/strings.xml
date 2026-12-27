@@ -404,4 +404,7 @@
     <string name="pref_custom_command_no_template">尚未选择模板，因此下载不会改变。请在“命令模板”中选择一个。</string>
     <string name="pref_rate_limit_none">不限速</string>
     <string name="pref_proxy_summary">用于 yt-dlp、gallery-dl 和网页中找到的文件。登录和隐藏浏览器不使用代理。</string>
+    <string name="paused_by_site">已暂停，以免再次访问 %1$s。请先解决失败的那个下载的问题，再点“继续”。</string>
+    <string name="action_resume_all">全部继续</string>
+    <string name="no_app_for_file">没有应用可以打开此文件</string>
 </resources>

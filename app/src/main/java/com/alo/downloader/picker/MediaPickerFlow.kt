@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -33,7 +34,13 @@ class MediaPickerFlow(
     sealed interface State {
         data object Idle : State
         /** [scanningPage]: the background browser is looking through the page (the last fallback). */
-        data class Analysing(val url: String, val scanningPage: Boolean = false, val canDownloadAll: Boolean = true) : State
+        data class Analysing(
+            val url: String,
+            val scanningPage: Boolean = false,
+            val canDownloadAll: Boolean = true,
+            /** The picker "Look in browser" was tapped in; Cancel goes back to it. */
+            val from: Picking? = null,
+        ) : State
         data class Picking(
             val url: String,
             val listing: MediaListing,
@@ -58,50 +65,76 @@ class MediaPickerFlow(
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
 
-    private val waiting = ArrayDeque<DownloadManager.Request>()
-    private var current: DownloadManager.Request? = null
+    /** The links of one [submit], which reports once all of them are handled. */
+    private class Batch(val finished: (Int) -> Unit) {
+        var left = 0
+        var queued = 0
+    }
+
+    private class Link(val request: DownloadManager.Request, val batch: Batch)
+
+    private val waiting = ArrayDeque<Link>()
+
+    /** Stays set until the link is queued or skipped, so no other link can start in between. */
+    private var current: Link? = null
     private var listJob: Job? = null
-    private var queued = 0
-    private var onFinished: ((Int) -> Unit)? = null
+    private var openBatches = 0
+
+    /** True when every submitted link has been handled. */
+    val isIdle: Boolean get() = openBatches == 0
 
     /** True when at least one of [requests] would be listed first. */
     suspend fun needsListing(requests: List<DownloadManager.Request>): Boolean = requests.any { lister.wantsListing(it.url) }
 
     /**
-     * Queues [requests]. Links worth listing are shown in the picker first. [finished] gets the
-     * number of tasks queued once every link has been handled (0 if the user skipped them all).
+     * Queues [requests]. Links worth listing are shown in the picker first, after those already
+     * waiting there. [finished] gets the number of tasks queued from [requests] once every one of
+     * them has been handled (0 if the user skipped them all).
      */
     fun submit(requests: List<DownloadManager.Request>, finished: (Int) -> Unit) {
+        val batch = Batch(finished)
+        openBatches++
         scope.launch {
             val (check, direct) = requests.partition { lister.wantsListing(it.url) }
-            if (direct.isNotEmpty()) queued += downloadManager.enqueue(direct).size
-            waiting += check
-            onFinished = finished
-            if (current == null) next()
+            if (direct.isNotEmpty()) batch.queued += downloadManager.enqueue(direct).size
+            batch.left = check.size
+            waiting += check.map { Link(it, batch) }
+            if (check.isEmpty()) finish(batch)
+            next()
         }
     }
 
+    private fun finish(batch: Batch) {
+        openBatches--
+        batch.finished(batch.queued)
+    }
+
+    /** Ends the current link, of which [queued] tasks were made, and moves on. */
+    private fun handled(link: Link, queued: Int) {
+        current = null
+        _state.value = State.Idle
+        link.batch.queued += queued
+        link.batch.left--
+        if (link.batch.left == 0) finish(link.batch)
+        next()
+    }
+
     private fun next() {
-        val request = waiting.removeFirstOrNull()
-        current = request
-        if (request == null) {
-            _state.value = State.Idle
-            val done = queued
-            queued = 0
-            onFinished?.also { onFinished = null }?.invoke(done)
-            return
-        }
+        if (current != null) return
+        val link = waiting.removeFirstOrNull() ?: return
+        val request = link.request
+        current = link
         _state.value = State.Analysing(request.url)
         listJob = scope.launch {
             val options = request.options ?: downloadManager.defaultOptions()
             val listing = withTimeoutOrNull(LIST_TIMEOUT_MS) {
                 lister.listForPicker(request.url, options, request.forcedEngine) {
-                    if (current === request) _state.value = State.Analysing(request.url, scanningPage = true)
+                    if (isActive) _state.value = State.Analysing(request.url, scanningPage = true)
                 }
             }
-            if (current !== request) return@launch
+            if (!isActive) return@launch
             if (listing == null) {
-                queue(request)
+                queue(link)
             } else {
                 val canScan = listing.engine != EngineType.BROWSER && request.forcedEngine == null && lister.canScan(request.url)
                 _state.value = picking(request.url, listing).copy(canScan = canScan)
@@ -109,11 +142,10 @@ class MediaPickerFlow(
         }
     }
 
-    private fun queue(request: DownloadManager.Request) {
-        scope.launch {
-            queued += downloadManager.enqueue(listOf(request)).size
-            next()
-        }
+    private fun queue(link: Link) {
+        // Hide the dialog at once so a second tap cannot queue the link twice.
+        _state.value = State.Idle
+        scope.launch { handled(link, downloadManager.enqueue(listOf(link.request)).size) }
     }
 
     fun toggle(index: Int) = updatePicking { it.copy(selected = if (index in it.selected) it.selected - index else it.selected + index) }
@@ -134,18 +166,18 @@ class MediaPickerFlow(
     /** Queues the ticked items of the link in the picker. */
     fun confirm() {
         val p = _state.value as? State.Picking ?: return
-        val request = current ?: return
+        val link = current ?: return
+        val request = link.request
         if (p.selected.isEmpty()) return
         // Hide the sheet at once so a second tap cannot queue the link twice.
-        current = null
         _state.value = State.Idle
         scope.launch {
             val base = request.options ?: downloadManager.defaultOptions()
             // The folder as shown (typed or automatic). Page-scan batches: "" when folders are off.
             val folder = if (p.fromBrowser) PageMedia.cleanFolder(p.folderName).orEmpty() else PageMedia.cleanFolder(p.folderName)
             val options = PickerRules.applySelection(base, p.listing, p.selected, folder)
-            if (options != null) {
-                queued += downloadManager.enqueue(
+            val queued = if (options != null) {
+                downloadManager.enqueue(
                     listOf(
                         request.copy(
                             options = options,
@@ -154,21 +186,19 @@ class MediaPickerFlow(
                         ),
                     ),
                 ).size
+            } else {
+                0
             }
-            next()
+            handled(link, queued)
         }
     }
 
     /** Stops looking and downloads the link as it would have been without the picker. */
     fun downloadAll() {
-        val request = current ?: return
+        val link = current ?: return
+        if (_state.value !is State.Analysing) return
         listJob?.cancel()
-        current = null
-        _state.value = State.Idle
-        scope.launch {
-            queued += downloadManager.enqueue(listOf(request)).size
-            next()
-        }
+        queue(link)
     }
 
     /**
@@ -177,11 +207,11 @@ class MediaPickerFlow(
      */
     fun scanInBrowser() {
         val p = _state.value as? State.Picking ?: return
-        val request = current ?: return
-        _state.value = State.Analysing(request.url, scanningPage = true)
+        val request = current?.request ?: return
+        _state.value = State.Analysing(request.url, scanningPage = true, from = p)
         listJob = scope.launch {
             val listing = withTimeoutOrNull(SCAN_TIMEOUT_MS) { lister.scanPage(request.url) }
-            if (current !== request) return@launch
+            if (!isActive) return@launch
             _state.value = if (listing != null) {
                 picking(request.url, listing)
             } else {
@@ -197,18 +227,18 @@ class MediaPickerFlow(
      * is being handled.
      */
     fun findInPage(request: DownloadManager.Request, done: (queued: Int, found: Boolean) -> Unit) {
-        if (current != null || waiting.isNotEmpty()) return
-        current = request
-        onFinished = { done(it, true) }
+        if (!isIdle) return
+        var found = true
+        val link = Link(request, Batch { done(it, found) }.apply { left = 1 })
+        openBatches++
+        current = link
         _state.value = State.Analysing(request.url, scanningPage = true, canDownloadAll = false)
         listJob = scope.launch {
             val listing = withTimeoutOrNull(SCAN_TIMEOUT_MS) { lister.scanPage(request.url) }
-            if (current !== request) return@launch
+            if (!isActive) return@launch
             if (listing == null) {
-                current = null
-                onFinished = null
-                _state.value = State.Idle
-                done(0, false)
+                found = false
+                handled(link, 0)
             } else {
                 _state.value = picking(request.url, listing)
             }
@@ -232,12 +262,14 @@ class MediaPickerFlow(
     /** The user edited the folder name in the picker. */
     fun setFolderName(name: String) = updatePicking { if (it.folderName == null) it else it.copy(folderName = name) }
 
-    /** Leaves the current link out and moves on. */
+    /** Leaves the current link out and moves on; from a look in the browser, back to the picker. */
     fun skip() {
-        if (current == null) return
+        val link = current ?: return
+        val shown = _state.value
+        if (shown == State.Idle) return // already being queued
         listJob?.cancel()
-        current = null
-        next()
+        val from = (shown as? State.Analysing)?.from
+        if (from != null) _state.value = from else handled(link, 0)
     }
 
     companion object {

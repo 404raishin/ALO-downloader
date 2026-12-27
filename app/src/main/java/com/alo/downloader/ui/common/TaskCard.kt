@@ -69,6 +69,7 @@ import coil3.request.ImageRequest
 import coil3.video.videoFramePercent
 import com.alo.downloader.R
 import com.alo.downloader.core.engine.EngineStage
+import com.alo.downloader.core.login.SiteAddress
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.Platform
@@ -87,9 +88,12 @@ data class TaskActions(
     val onRetry: (String) -> Unit = {},
     val onDelete: (String) -> Unit = {},
     val onLogin: (Platform) -> Unit = {},
+    /** Opens the login browser on a page, for sites without a built-in login. */
+    val onSiteLogin: (String) -> Unit = {},
     val onCopyLink: (String) -> Unit = {},
     val onOpenLink: (String) -> Unit = {},
-    val onOpen: (TaskWithFiles) -> Unit = {},
+    /** Null on screens whose cards have nothing to open. */
+    val onOpen: ((TaskWithFiles) -> Unit)? = null,
     /**
      * Looks through the page of a failed website download in the background browser (the last
      * fallback). Null where that is not offered (page scan switched off, or the screen has no picker).
@@ -103,9 +107,12 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
     val platform = Platform.fromId(task.platform)
     var menu by remember { mutableStateOf(false) }
 
+    val open = actions.onOpen?.takeIf { item.files.isNotEmpty() }
     Card(
-        onClick = { actions.onOpen(item) },
-        modifier = modifier.fillMaxWidth().animateContentSize(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (open != null) Modifier.clip(MaterialTheme.shapes.large).clickable { open(item) } else Modifier)
+            .animateContentSize(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
@@ -186,7 +193,7 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                 DownloadStatus.FAILED -> {
                     task.errorReason?.let { reason ->
                         Spacer(Modifier.height(10.dp))
-                        ErrorPanel(reason, task.errorMessage, task.attempts, platform, actions.onLogin, url = task.url, log = task.errorLog)
+                        ErrorPanel(reason, task.errorMessage, task.attempts, platform, actions.onLogin, actions.onSiteLogin, url = task.url, log = task.errorLog)
                         val findInPage = actions.onFindInPage
                         if (findInPage != null && PageMedia.offerAfterFailure(platform, reason)) {
                             Spacer(Modifier.height(8.dp))
@@ -197,6 +204,15 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                             }
                         }
                     }
+                }
+                // Paused by ALO, not by the user: the reason is only kept on such tasks.
+                DownloadStatus.PAUSED -> if (task.errorReason != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.paused_by_site, platform.displayName),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 DownloadStatus.SCHEDULED -> task.scheduledAt?.let {
                     Spacer(Modifier.height(6.dp))
@@ -320,6 +336,7 @@ fun ErrorPanel(
     attempts: String?,
     platform: Platform,
     onLogin: (Platform) -> Unit,
+    onSiteLogin: (String) -> Unit,
     url: String = "",
     log: String? = null,
 ) {
@@ -395,16 +412,25 @@ fun ErrorPanel(
         // Sites like Instagram rate-limit anonymous visitors far sooner than logged-in ones.
         val loginHelps = reason.needsLogin && (platform.supportsWebLogin || platform == Platform.TELEGRAM) ||
             reason == com.alo.downloader.core.model.FailureReason.RATE_LIMITED && platform.supportsWebLogin
-        if (loginHelps) {
+        val siteUrl = if (reason.needsLogin) siteLoginUrl(platform, url) else null
+        if (loginHelps || siteUrl != null) {
             Spacer(Modifier.height(10.dp))
-            FilledTonalButton(onClick = { onLogin(platform) }) {
+            FilledTonalButton(onClick = { if (siteUrl != null) onSiteLogin(siteUrl) else onLogin(platform) }) {
                 Icon(Icons.AutoMirrored.Outlined.Login, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.action_login_platform, platform.displayName))
+                val site = siteUrl?.let(SiteAddress::hostOf)?.removePrefix("www.") ?: platform.displayName
+                Text(stringResource(R.string.action_login_platform, site))
             }
         }
     }
 }
+
+/**
+ * Page to open in the login browser for a site without a built-in login: the download's own
+ * link. Null when [platform] has its own login, or [url] is not a web address.
+ */
+internal fun siteLoginUrl(platform: Platform, url: String): String? =
+    if (platform.supportsWebLogin || platform == Platform.TELEGRAM) null else SiteAddress.normalize(url)
 
 /**
  * What a task card shows as its picture: a downloaded photo first, then a frame from a
