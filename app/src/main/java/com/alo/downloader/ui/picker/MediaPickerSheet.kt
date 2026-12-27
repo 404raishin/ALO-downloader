@@ -57,6 +57,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.alo.downloader.R
@@ -90,6 +91,8 @@ fun MediaPickerHost(flow: MediaPickerFlow) {
 private fun AnalysingDialog(url: String, scanningPage: Boolean, onDownloadAll: (() -> Unit)?, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
+        // A stray tap beside the dialog must not throw the link away.
+        properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(stringResource(if (scanningPage) R.string.picker_scanning_page else R.string.picker_checking)) },
         text = {
             Column {
