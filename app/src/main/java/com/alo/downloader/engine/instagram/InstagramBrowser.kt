@@ -31,6 +31,7 @@ class InstagramBrowser @Inject constructor(private val browser: BackgroundBrowse
         }
         return InstagramPage.read(
             InstagramPageRaw(
+                hadLogin = out.getBoolean(P.KEY_HAD_LOGIN, true),
                 script = out.getString(P.KEY_SCRIPT_JSON),
                 pageStatus = out.getInt(P.KEY_HTTP_STATUS),
                 sessionAlive = out.getBoolean(P.KEY_SESSION_ALIVE),
@@ -38,6 +39,9 @@ class InstagramBrowser @Inject constructor(private val browser: BackgroundBrowse
             ),
         )
     }
+
+    /** Opens a profile, story or highlight to read in parts; the caller closes it. */
+    fun feed(url: String, html: String? = null) = InstagramFeed(browser, url, html)
 
     private companion object {
         const val TAG = "InstagramBrowser"

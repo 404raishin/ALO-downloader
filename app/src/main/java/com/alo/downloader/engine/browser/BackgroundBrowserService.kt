@@ -1,5 +1,6 @@
 package com.alo.downloader.engine.browser
 
+import com.alo.downloader.engine.instagram.InstagramListWork
 import com.alo.downloader.engine.instagram.InstagramPageWork
 import com.alo.downloader.engine.page.PageScanRaw
 import com.alo.downloader.engine.page.PageScanWork
@@ -35,6 +36,9 @@ class BackgroundBrowserService : Service() {
     /** Requests running now; cookies are only cleared when no other page is open. */
     private var running = 0
 
+    /** Open profile pages by session, kept until nobody is bound any more. */
+    private val lists = mutableMapOf<String, InstagramListWork>()
+
     private val handler = object : Handler(Looper.getMainLooper()) {
         override fun handleMessage(msg: Message) {
             if (msg.what != P.MSG_REQUEST) return
@@ -51,6 +55,8 @@ class BackgroundBrowserService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        lists.values.forEach { it.close() }
+        lists.clear()
         super.onDestroy()
     }
 
@@ -59,7 +65,10 @@ class BackgroundBrowserService : Service() {
         running++
         val reply = try {
             WebViewProxy.set(request.getString(P.KEY_PROXY))
-            BrowserCookies.load(request.getString(P.KEY_COOKIES), clearFirst = running == 1)
+            // An open page has newer cookies than the saved ones; do not turn those back.
+            if (lists.isEmpty() || (op != P.OP_LIST_STOP && request.getString(P.KEY_SESSION) !in lists)) {
+                BrowserCookies.load(request.getString(P.KEY_COOKIES), clearFirst = running == 1 && lists.isEmpty())
+            }
             Message.obtain(null, P.MSG_RESULT).apply { data = perform(op, request, replyTo) }
         } catch (e: CancellationException) {
             throw e
@@ -116,10 +125,34 @@ class BackgroundBrowserService : Service() {
                 putString(P.KEY_SCRIPT_JSON, raw.script)
                 putInt(P.KEY_HTTP_STATUS, raw.pageStatus)
                 putBoolean(P.KEY_SESSION_ALIVE, raw.sessionAlive)
+                putBoolean(P.KEY_HAD_LOGIN, raw.hadLogin)
                 putString(P.KEY_PAGE_URL, raw.finalUrl)
             }
         }
 
+        P.OP_LIST -> {
+            val session = requireNotNull(request.getString(P.KEY_SESSION)) { "no session" }
+            val url = requireNotNull(request.getString(P.KEY_PAGE_URL)) { "no page address" }
+            // One at a time: an older page left open is of no use to anyone.
+            lists.keys.filter { it != session }.forEach { lists.remove(it)?.close() }
+            val end = lists.getOrPut(session) { InstagramListWork(this, url, request.getString(P.KEY_HTML)) }.load(
+                max = request.getInt(P.KEY_MAX, 50),
+                known = request.getStringArrayList(P.KEY_KNOWN).orEmpty(),
+                timeoutMs = request.getLong(P.KEY_TIMEOUT_MS, 120_000),
+                onPart = { progress(replyTo, Bundle().apply { putString(P.KEY_SCRIPT_JSON, it) }) },
+            )
+            // Do not go on in a page the site refused; the next round opens it again.
+            if (end.reason != null) lists.remove(session)?.close()
+            Bundle().apply {
+                putBoolean(P.KEY_MORE, end.more)
+                putString(P.KEY_REASON, end.reason?.name)
+                putString(P.KEY_ERROR, end.message)
+            }
+        }
+        P.OP_LIST_STOP -> {
+            lists[request.getString(P.KEY_SESSION)]?.stop()
+            Bundle()
+        }
         P.OP_DEBUG_READ_COOKIES -> {
             check(BuildConfig.DEBUG) { "debug builds only" }
             Bundle().apply {

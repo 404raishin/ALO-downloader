@@ -43,7 +43,9 @@ data class DownloadOptions(
     val itemsEngine: EngineType? = null,
     /**
      * Files the user picked from what the background browser found on the page (the last
-     * fallback for unsupported websites). Only used with [itemsEngine] = [EngineType.BROWSER].
+     * fallback for unsupported websites; [itemsEngine] is then [EngineType.BROWSER]), or picked
+     * from an Instagram or Threads list. The Instagram engine tries those addresses first and
+     * opens the post when they no longer work.
      */
     val pageMedia: List<com.alo.downloader.core.picker.PageMediaRef> = emptyList(),
     /** Title of the page [pageMedia] came from; names the batch's folder (see `PageMedia.batchFolder`). */
@@ -70,6 +72,12 @@ data class DownloadOptions(
     val requestSleepSeconds: Double = 0.0,
     /** Upper bound of items for whole channels/profiles; 0 lets the engine decide. */
     val maxItems: Int = 0,
+    /** Files to take from a whole profile per go (see `ProfileLinks`); 0 takes everything. */
+    val profileLimit: Int = 0,
+    /** Files of the profile that earlier goes already covered. */
+    val profileOffset: Int = 0,
+    /** Set on a finished task whose profile holds more: the [profileOffset] to continue with. */
+    val profileNext: Int = 0,
     /** Raw extra arguments appended to the engine command line (custom templates). */
     val customArgs: List<String> = emptyList(),
     /** When true, [customArgs] replace the generated format/post-processing options. */

@@ -15,6 +15,7 @@ enum class EngineStage {
 /** Reads progress and the current stage from yt-dlp's `--newline` output. */
 object YtDlpOutput {
     private val PERCENT = Regex("""^\[download]\s+(\d+(?:\.\d+)?)%""")
+    private val ITEM = Regex("""^\[download] Downloading item \d+ of (\d+)""")
     private val TAG = Regex("""^\[([A-Za-z0-9_:+-]+)]""")
     private val ETA = Regex("""\bETA\s+(?:(\d+):)?(\d+):(\d{2})\b""")
     private val SPEED_UNITS = listOf("B", "KiB", "MiB", "GiB", "TiB")
@@ -28,6 +29,9 @@ object YtDlpOutput {
     /** Download percentage of a `[download]` line, also when its ETA is `Unknown`. */
     fun percent(line: String): Float? =
         PERCENT.find(line.trim())?.groupValues?.get(1)?.toFloatOrNull()?.coerceIn(0f, 100f)
+
+    /** How many items yt-dlp will take, from "[download] Downloading item 3 of 50". */
+    fun playlistTotal(line: String): Int? = ITEM.find(line.trim())?.groupValues?.get(1)?.toIntOrNull()
 
     /** Seconds left from a `[download] … ETA mm:ss` or `ETA h:mm:ss` line; null for `ETA Unknown`. */
     fun etaSeconds(line: String): Long? {

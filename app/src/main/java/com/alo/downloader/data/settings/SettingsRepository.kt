@@ -84,6 +84,8 @@ data class AppSettings(
     val requestSleepSeconds: Double = 1.0,
     /** How many recent posts to fetch when a whole Telegram channel is shared. */
     val channelItemLimit: Int = 30,
+    /** How much of a whole profile to take before asking whether to go on; 0 takes everything. */
+    val profileItemLimit: Int = 50,
     // Engines
     val engineFallback: Boolean = true,
     /** Download methods the user can switch off (Settings > Engines); see [EngineSwitches]. */
@@ -135,6 +137,7 @@ data class AppSettings(
         forceIpv4 = forceIpv4,
         requestSleepSeconds = requestSleepSeconds,
         maxItems = channelItemLimit,
+        profileLimit = profileItemLimit,
     )
 }
 
@@ -182,6 +185,7 @@ object SettingKeys {
     val forceIpv4 = booleanPreferencesKey("force_ipv4")
     val requestSleepSeconds = doublePreferencesKey("request_sleep_seconds")
     val channelItemLimit = intPreferencesKey("channel_item_limit")
+    val profileItemLimit = intPreferencesKey("profile_item_limit")
     val engineFallback = booleanPreferencesKey("engine_fallback")
     val useYtDlp = booleanPreferencesKey("use_yt_dlp")
     val useGalleryDl = booleanPreferencesKey("use_gallery_dl")
@@ -257,6 +261,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             forceIpv4 = this[k.forceIpv4] ?: d.forceIpv4,
             requestSleepSeconds = this[k.requestSleepSeconds] ?: d.requestSleepSeconds,
             channelItemLimit = this[k.channelItemLimit] ?: d.channelItemLimit,
+            profileItemLimit = this[k.profileItemLimit] ?: d.profileItemLimit,
             engineFallback = this[k.engineFallback] ?: d.engineFallback,
             useYtDlp = this[k.useYtDlp] ?: d.useYtDlp,
             useGalleryDl = this[k.useGalleryDl] ?: d.useGalleryDl,

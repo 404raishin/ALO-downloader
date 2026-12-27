@@ -19,6 +19,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.Closeable
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -128,6 +129,28 @@ class BackgroundBrowserClient @Inject constructor(
         if (!started) gone("could not start")
 
         cont.invokeOnCancellation { main.post { finish(Result.failure(BackgroundBrowserException("cancelled"))) } }
+    }
+
+    /**
+     * Keeps the service, and with it the pages it has open, alive between [call]s until the result
+     * is closed. Android starts the process again if it dies meanwhile; its pages are gone then.
+     */
+    fun hold(): Closeable {
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) = Unit
+            override fun onServiceDisconnected(name: ComponentName) = Unit
+        }
+        val main = Handler(Looper.getMainLooper())
+        var open = true
+        main.post {
+            runCatching { context.bindService(Intent(context, BackgroundBrowserService::class.java), connection, Context.BIND_AUTO_CREATE) }
+        }
+        return Closeable {
+            main.post {
+                if (open) runCatching { context.unbindService(connection) }
+                open = false
+            }
+        }
     }
 
     private companion object {

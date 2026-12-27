@@ -6,6 +6,7 @@ import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.SponsorBlockMode
 import com.alo.downloader.core.model.VideoContainer
 import com.alo.downloader.core.model.VideoQuality
+import com.alo.downloader.core.router.ProfileLinks
 import java.io.File
 
 /**
@@ -55,6 +56,8 @@ object YtDlpArgs {
         archiveFile: File? = null,
         aria2cBinary: String = "libaria2c.so",
         aria2cCaCertificate: String? = null,
+        /** The link the options are for; a whole profile is then taken in parts. */
+        url: String? = null,
     ): List<String> {
         val args = mutableListOf<String>()
         fun opt(name: String, value: String? = null) {
@@ -80,6 +83,8 @@ object YtDlpArgs {
         } else {
             opt("--no-playlist")
         }
+        // Without a limit "--no-playlist" still takes every video of a channel.
+        url?.let { ProfileLinks.part(it, options) }?.let { opt("--playlist-items", "${it.first}:${it.last}") }
 
         val custom = options.customArgsFor(EngineType.YT_DLP)
         if (options.customReplacesDefaults && custom.isNotEmpty()) {

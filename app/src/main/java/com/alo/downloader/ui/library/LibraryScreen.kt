@@ -98,6 +98,11 @@ fun LibraryScreen(
         onCopyLink = { copyToClipboard(context, it) },
         onOpenLink = { openLink(context, it) },
         onOpen = onOpenItem,
+        onContinueProfile = { id ->
+            viewModel.continueProfile(id) {
+                Toast.makeText(context, context.resources.getQuantityString(R.plurals.queued_count, 1, 1), Toast.LENGTH_SHORT).show()
+            }
+        },
     )
 
     Scaffold(

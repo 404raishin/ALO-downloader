@@ -105,6 +105,12 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** Downloads the input box, or runs [configure] unless it holds one profile: that has its own picker. */
+    fun downloadOrConfigure(onQueued: (Int) -> Unit, configure: () -> Unit) = viewModelScope.launch {
+        val link = LinkExtractor.extractAll(_input.value).singleOrNull()
+        if (link != null && picker.isProfile(link)) downloadInput(onQueued) else configure()
+    }
+
     /** The format sheet queued the links in [text]. */
     fun onSheetQueued(text: String) {
         markQueued(LinkExtractor.extractAll(text))

@@ -52,6 +52,9 @@ class LibraryViewModel @Inject constructor(
         val left = downloadManager.delete(id, deleteFiles)
         if (left > 0) onFilesLeft(left)
     }
+    fun continueProfile(id: String, onQueued: () -> Unit) = viewModelScope.launch {
+        if (downloadManager.continueProfile(id)) onQueued()
+    }
     fun redownload(id: String) = viewModelScope.launch { downloadManager.retry(id) }
     fun clearHistory() = viewModelScope.launch { downloadManager.clearFinished() }
 }

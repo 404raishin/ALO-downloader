@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -66,7 +67,10 @@ import com.alo.downloader.core.picker.MediaItem
 import com.alo.downloader.core.picker.MediaItemDetails
 import com.alo.downloader.core.picker.MediaKind
 import com.alo.downloader.core.picker.PickerRules
+import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.picker.MediaPickerFlow
+import com.alo.downloader.ui.common.failureHintText
+import com.alo.downloader.ui.common.failureReasonText
 
 /**
  * Shows the "looking at the link" dialog and the media picker for a [MediaPickerFlow]. Shows
@@ -80,24 +84,70 @@ fun MediaPickerHost(flow: MediaPickerFlow) {
         is MediaPickerFlow.State.Analysing -> AnalysingDialog(
             s.url,
             scanningPage = s.scanningPage,
+            openingProfile = s.openingProfile,
             onDownloadAll = flow::downloadAll.takeIf { s.canDownloadAll },
             onCancel = flow::skip,
         )
         is MediaPickerFlow.State.Picking -> PickerSheet(s, flow)
+        is MediaPickerFlow.State.Refused -> RefusedDialog(s, flow::skip)
     }
 }
 
 @Composable
-private fun AnalysingDialog(url: String, scanningPage: Boolean, onDownloadAll: (() -> Unit)?, onCancel: () -> Unit) {
+private fun RefusedDialog(state: MediaPickerFlow.State.Refused, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(failureReasonText(state.reason))) },
+        text = {
+            Column {
+                // "Update the engines" would not help here: no engine was asked.
+                failureHintText(state.reason)?.takeIf { state.reason != FailureReason.NO_MEDIA }?.let {
+                    Text(stringResource(it), style = MaterialTheme.typography.bodyMedium)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    state.url,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(android.R.string.ok)) } },
+    )
+}
+
+@Composable
+private fun AnalysingDialog(
+    url: String,
+    scanningPage: Boolean,
+    openingProfile: Boolean,
+    onDownloadAll: (() -> Unit)?,
+    onCancel: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onCancel,
         // A stray tap beside the dialog must not throw the link away.
         properties = DialogProperties(dismissOnClickOutside = false),
-        title = { Text(stringResource(if (scanningPage) R.string.picker_scanning_page else R.string.picker_checking)) },
+        title = {
+            Text(
+                stringResource(
+                    when {
+                        openingProfile -> R.string.picker_opening_profile
+                        scanningPage -> R.string.picker_scanning_page
+                        else -> R.string.picker_checking
+                    },
+                ),
+            )
+        },
         text = {
             Column {
-                if (scanningPage) {
-                    Text(stringResource(R.string.picker_scanning_page_hint), style = MaterialTheme.typography.bodyMedium)
+                if (scanningPage || openingProfile) {
+                    Text(
+                        stringResource(if (openingProfile) R.string.picker_opening_profile_hint else R.string.picker_scanning_page_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     Spacer(Modifier.height(8.dp))
                 }
                 Text(
@@ -196,6 +246,15 @@ private fun PickerSheet(state: MediaPickerFlow.State.Picking, flow: MediaPickerF
             items(all, key = { it.index }) { item ->
                 ItemTile(item, selected = item.index in state.selected, onClick = { flow.toggle(item.index) })
             }
+            state.feed?.let { feed -> item(span = { GridItemSpan(maxLineSpan) }) { FeedFooter(feed, flow) } }
+        }
+        if (state.feed != null) {
+            Text(
+                stringResource(R.string.picker_profile_pace),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp),
+            )
         }
         Button(
             onClick = flow::confirm,
@@ -208,6 +267,38 @@ private fun PickerSheet(state: MediaPickerFlow.State.Picking, flow: MediaPickerF
             Icon(Icons.Outlined.Download, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(pluralStringResource(R.plurals.picker_download_count, state.selected.size, state.selected.size))
+        }
+    }
+}
+
+/** Below the tiles of a profile: how far it is listed, and the buttons to go on or stop. */
+@Composable
+private fun FeedFooter(feed: MediaPickerFlow.Feed, flow: MediaPickerFlow) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            stringResource(if (feed.loading) R.string.picker_profile_loading else R.string.picker_profile_posts, feed.posts),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        if (feed.loading) {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            TextButton(onClick = flow::stopLoading) { Text(stringResource(R.string.picker_profile_stop)) }
+            return@Column
+        }
+        feed.reason?.let { reason ->
+            Text(
+                stringResource(R.string.picker_profile_stopped, stringResource(failureReasonText(reason))),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (feed.more) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (feed.limit > 0) {
+                    TextButton(onClick = { flow.loadMore(all = false) }) { Text(stringResource(R.string.picker_profile_more, feed.limit)) }
+                }
+                TextButton(onClick = { flow.loadMore(all = true) }) { Text(stringResource(R.string.picker_profile_all)) }
+            }
         }
     }
 }

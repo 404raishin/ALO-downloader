@@ -54,13 +54,31 @@ object BackgroundBrowserProtocol {
     const val KEY_NETWORK = "network"
 
     /**
-     * Open one Instagram post and read its media (`InstagramPageWork`). Takes [KEY_PAGE_URL],
+     * Open one Instagram or Threads post and read its media (`InstagramPageWork`). Takes [KEY_PAGE_URL],
      * [KEY_HTML] and [KEY_TIMEOUT_MS].
      */
     const val OP_INSTAGRAM = "instagram"
     const val KEY_SCRIPT_JSON = "scriptJson"
     const val KEY_HTTP_STATUS = "httpStatus"
     const val KEY_SESSION_ALIVE = "sessionAlive"
+    const val KEY_HAD_LOGIN = "hadLogin"
+
+    /**
+     * Read a profile, story or highlight in parts (`InstagramListWork`). Takes [KEY_PAGE_URL],
+     * [KEY_HTML], [KEY_MAX] posts, the [KEY_KNOWN] ones to leave out and [KEY_TIMEOUT_MS]. Posts
+     * come as progress ([KEY_SCRIPT_JSON]); the answer says whether there is [KEY_MORE] and why it
+     * ended ([KEY_REASON], [KEY_ERROR]). The page stays open under [KEY_SESSION] while the app
+     * holds the service (`BackgroundBrowserClient.hold`).
+     */
+    const val OP_LIST = "list"
+
+    /** Ends the running [OP_LIST] of [KEY_SESSION] with what it has. */
+    const val OP_LIST_STOP = "listStop"
+    const val KEY_SESSION = "session"
+    const val KEY_MAX = "max"
+    const val KEY_KNOWN = "known"
+    const val KEY_MORE = "more"
+    const val KEY_REASON = "reason"
 
     /** Debug builds only (tests): the browser's cookies for [KEY_PAGE_URL] ([KEY_COOKIE_HEADER]) and its [KEY_PID]. */
     const val OP_DEBUG_READ_COOKIES = "debugReadCookies"

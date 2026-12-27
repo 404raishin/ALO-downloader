@@ -9,6 +9,7 @@ import com.alo.downloader.core.engine.GalleryDlArgs
 import com.alo.downloader.core.engine.GalleryDlGeneric
 import com.alo.downloader.core.engine.GalleryDlOutput
 import com.alo.downloader.core.engine.OutputScanner
+import com.alo.downloader.core.router.ProfileLinks
 import com.alo.downloader.core.engine.ProgressListener
 import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.core.model.EngineType
@@ -142,9 +143,11 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
             return@coroutineScope EngineResult.Failure(DownloadError(FailureReason.CANCELED, "Canceled", type))
         }
         val files = OutputScanner.scan(job.workDir)
+        val limit = ProfileLinks.part(url, job.options)?.count()
+        val more = limit != null && done.get() + skipped.get() >= limit
         when {
-            files.isNotEmpty() -> EngineResult.Success(files, title = titleFor(files.size, files.first().nameWithoutExtension))
-            code == 0 && skipped.get() > 0 -> EngineResult.Success(emptyList(), alreadyDownloaded = true)
+            files.isNotEmpty() -> EngineResult.Success(files, title = titleFor(files.size, files.first().nameWithoutExtension), mayHaveMore = more)
+            code == 0 && skipped.get() > 0 -> EngineResult.Success(emptyList(), alreadyDownloaded = true, mayHaveMore = more)
             else -> {
                 val text = log.text().ifBlank { "gallery-dl exited with code $code" }
                 val error = ErrorClassifier.toError(text, type, job.cookieFile != null)

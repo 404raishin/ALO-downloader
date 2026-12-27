@@ -24,6 +24,7 @@ import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.picker.PickerRules
 import com.alo.downloader.core.router.PlatformResolver
+import com.alo.downloader.core.router.ProfileLinks
 import com.alo.downloader.data.db.DownloadTaskEntity
 import com.alo.downloader.data.db.FileDao
 import com.alo.downloader.data.db.TaskDao
@@ -166,6 +167,27 @@ class DownloadManager @Inject constructor(
         taskDao.requeue(id)
         notifier.cancel(id)
         kick()
+    }
+
+    /** Queues the next part of a profile that was cut at the limit; false when there is none. */
+    suspend fun continueProfile(id: String): Boolean {
+        val task = taskDao.get(id) ?: return false
+        val options = DownloadOptionsCodec.decode(task.optionsJson)
+        if (options.profileNext <= 0) return false
+        // The button goes with it, so a second tap cannot queue the same part twice.
+        taskDao.setOptions(id, DownloadOptionsCodec.encode(options.copy(profileNext = 0)))
+        enqueue(
+            listOf(
+                Request(
+                    url = ProfileLinks.continueUrl(task.url),
+                    options = options.copy(profileOffset = options.profileNext, profileNext = 0),
+                    title = task.title,
+                    // The other engine counts the profile's files differently.
+                    forcedEngine = EngineType.fromId(task.engine),
+                ),
+            ),
+        )
+        return true
     }
 
     suspend fun cancel(id: String) {
