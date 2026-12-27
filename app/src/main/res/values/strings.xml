@@ -356,7 +356,6 @@
     <string name="picker_kind_audio">Audio</string>
     <string name="picker_kind_other">File</string>
     <string name="pref_pick_media">Choose items on websites and Telegram</string>
-    <string name="pref_pick_media_summary">When a website or Telegram link holds several videos, GIFs or images, show them first and download only the ones you tick. Instagram, X and other known sites still download everything.</string>
     <plurals name="picker_download_count">
         <item quantity="one">Download %d item</item>
         <item quantity="other">Download %d items</item>
@@ -440,4 +439,5 @@
     <string name="pref_instagram_browser">Instagram and Threads in the built-in browser</string>
     <string name="pref_instagram_browser_summary">Opens posts, profiles and stories in the browser you logged in with, one at a time. For Instagram, the other methods are only used when that finds nothing; Threads has no other method.</string>
     <string name="instagram_pause_line">Waiting a little before the next download from Instagram or Threads</string>
+    <string name="pref_pick_media_summary">When a website or Telegram link holds several videos, GIFs or images, show them first and download only the ones you tick. Instagram and Threads profiles are always shown first; single posts there, X and other known sites download everything.</string>
 </resources>

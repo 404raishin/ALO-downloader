@@ -352,7 +352,6 @@
     <string name="picker_kind_audio">音频</string>
     <string name="picker_kind_other">文件</string>
     <string name="pref_pick_media">网站和 Telegram 链接先选择内容</string>
-    <string name="pref_pick_media_summary">网站或 Telegram 链接中有多个视频、GIF 或图片时，先列出来，只下载你勾选的。Instagram、X 等已知平台仍然全部下载。</string>
     <plurals name="picker_download_count">
         <item quantity="other">下载 %d 项</item>
     </plurals>
@@ -430,4 +429,5 @@
     <string name="pref_instagram_browser">用内置浏览器打开 Instagram 和 Threads</string>
     <string name="pref_instagram_browser_summary">用你登录的浏览器打开帖子、主页和快拍，一次一个。Instagram 找不到内容时才用其他方式；Threads 只有这一种方式。</string>
     <string name="instagram_pause_line">稍等一下，再从 Instagram 或 Threads 下载下一个</string>
+    <string name="pref_pick_media_summary">网站或 Telegram 链接含有多个视频、GIF 或图片时，先显示出来，只下载你勾选的。Instagram 和 Threads 的主页一定会先显示；单个帖子、X 和其他已知网站仍会全部下载。</string>
 </resources>

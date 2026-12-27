@@ -55,6 +55,9 @@ jobs:
       - name: Check translations
         run: python3 tools/check_strings.py
 
+      - name: Test the page scripts
+        run: node --test tools/tests/*.mjs
+
       - name: Unit tests
         run: ./gradlew --stacktrace :core:test :app:testDebugUnitTest
 
