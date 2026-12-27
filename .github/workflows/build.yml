@@ -22,7 +22,7 @@ on:
       live_tests:
         description: "Test classes for the live site check (comma separated)"
         type: string
-        default: "com.alo.downloader.LiveShareTest,com.alo.downloader.LiveSiteTest,com.alo.downloader.LiveWebLoginTest,com.alo.downloader.LiveLoginScreenTest"
+        default: "com.alo.downloader.LiveShareTest,com.alo.downloader.LiveSiteTest,com.alo.downloader.LiveWebLoginTest,com.alo.downloader.LiveLoginScreenTest,com.alo.downloader.LiveThreadsProfileTest"
       release_tag:
         description: "Publish a GitHub Release with this tag, e.g. v0.1.0-beta.1 (a '-' marks it as pre-release)"
         type: string
