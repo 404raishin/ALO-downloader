@@ -17,6 +17,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import com.alo.downloader.core.engine.CommandLine
 import com.alo.downloader.core.link.LinkExtractor
+import com.alo.downloader.core.login.SiteAddress
 import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.DownloadOptionsCodec
 import com.alo.downloader.core.model.DownloadStatus
@@ -128,16 +129,29 @@ class DownloadManager @Inject constructor(
     suspend fun resume(id: String) {
         val task = taskDao.get(id) ?: return
         if (!task.status.canResume) return
-        taskDao.requeue(id)
-        notifier.cancel(id)
-        kick()
+        putBack(listOf(task))
     }
 
-    /** Continues the tasks ALO held for [platform], once the user has logged in again. */
-    suspend fun resumeHeld(platform: Platform) {
-        val ids = taskDao.heldIds(platform.id)
-        ids.forEach { taskDao.requeue(it) }
-        if (ids.isNotEmpty()) kick()
+    /**
+     * Continues what waited for a login on [platform]: tasks ALO held, and recent ones that failed
+     * over the login. Other websites share one platform, so there only links on [sites] count.
+     */
+    suspend fun resumeAfterLogin(platform: Platform, sites: Set<String> = emptySet()) {
+        val tasks = taskDao.waitingForLogin(platform.id, System.currentTimeMillis() - LOGIN_RETRY_MS)
+        putBack(tasks.filter { t -> platform != Platform.GENERIC || LinkExtractor.hostOf(t.url)?.let(SiteAddress::siteOf) in sites })
+    }
+
+    /** Into the queue, or back to waiting when the start time is still to come. */
+    private suspend fun putBack(tasks: List<DownloadTaskEntity>) {
+        val now = System.currentTimeMillis()
+        val (later, ready) = tasks.partition { (it.scheduledAt ?: 0) > now }
+        later.forEach {
+            taskDao.reschedule(it.id)
+            scheduleStart(it.id, it.scheduledAt!!)
+        }
+        ready.forEach { taskDao.requeue(it.id) }
+        tasks.forEach { notifier.cancel(it.id) }
+        if (ready.isNotEmpty()) kick()
     }
 
     suspend fun retry(id: String) {
@@ -239,6 +253,7 @@ class DownloadManager @Inject constructor(
     companion object {
         const val QUEUE_WORK = "download-queue"
         private const val LATER_SECONDS = 20L
+        private const val LOGIN_RETRY_MS = 24 * 60 * 60 * 1000L
         private const val TAG = "DownloadManager"
     }
 }

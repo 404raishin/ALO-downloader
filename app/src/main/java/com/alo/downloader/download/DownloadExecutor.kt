@@ -127,7 +127,7 @@ class DownloadExecutor @Inject constructor(
                     val ending = jobs.keys.filter { id -> tasks.none { it.id == id } }.mapNotNull { taskDao.get(it) }
                     val entries = (tasks + ending).map { it.toQueueEntry() }
                     val plan = QueuePlanner.plan(entries, settings.maxConcurrent, System.currentTimeMillis(), networkAllowed(settings))
-                    plan.dueScheduled.forEach { taskDao.setStatus(it, DownloadStatus.QUEUED) }
+                    plan.dueScheduled.forEach { taskDao.startDue(it) }
                     for (id in plan.toStart) {
                         // Register before starting so a task that ends instantly cannot leave a stale entry.
                         val job = launch(start = CoroutineStart.LAZY) { runTask(id) }

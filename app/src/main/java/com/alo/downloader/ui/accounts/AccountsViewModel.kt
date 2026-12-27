@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alo.downloader.core.login.SiteAddress
 import com.alo.downloader.core.model.Platform
+import com.alo.downloader.core.router.PlatformResolver
 import com.alo.downloader.data.cookie.AccountStatus
 import com.alo.downloader.data.cookie.CaptureResult
 import com.alo.downloader.data.cookie.CookieRepository
@@ -47,7 +49,9 @@ class AccountsViewModel @Inject constructor(
                 } ?: error("Cannot read file")
                 cookies.importCookies(text).also { require(it.total > 0) { "No cookies found in file" } }
             }
-            result.getOrNull()?.perPlatform?.keys?.forEach { if (cookies.isLoggedIn(it)) downloadManager.resumeHeld(it) }
+            result.getOrNull()?.let { r ->
+                r.perPlatform.keys.forEach { if (cookies.isLoggedIn(it)) downloadManager.resumeAfterLogin(it, r.sites) }
+            }
             onDone(result)
         }
     }
@@ -59,7 +63,7 @@ class AccountsViewModel @Inject constructor(
     fun capture(platform: Platform, onDone: (CaptureResult) -> Unit) {
         viewModelScope.launch {
             val result = cookies.captureFromWebView(platform)
-            if (result == CaptureResult.LOGGED_IN) downloadManager.resumeHeld(platform)
+            if (result == CaptureResult.LOGGED_IN) downloadManager.resumeAfterLogin(platform)
             onDone(result)
         }
     }
@@ -71,7 +75,14 @@ class AccountsViewModel @Inject constructor(
     val sites = cookies.sites
 
     fun captureSite(hosts: Collection<String>, onDone: (Int) -> Unit) {
-        viewModelScope.launch { onDone(cookies.captureSite(hosts)) }
+        viewModelScope.launch {
+            val count = cookies.captureSite(hosts)
+            if (count > 0) {
+                val sites = hosts.map(SiteAddress::siteOf).toSet()
+                sites.map(PlatformResolver::fromHost).distinct().forEach { downloadManager.resumeAfterLogin(it, sites) }
+            }
+            onDone(count)
+        }
     }
 
     fun clearSite(site: String) {

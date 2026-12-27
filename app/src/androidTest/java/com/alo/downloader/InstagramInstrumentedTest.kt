@@ -98,15 +98,26 @@ class InstagramInstrumentedTest {
     fun refusedLoginHoldsTheWaitingPosts() = runBlocking {
         val dao = graph.taskDao()
         val held = DownloadTaskEntity(id = "test-held", url = postUrl, platform = Platform.INSTAGRAM.id, status = DownloadStatus.QUEUED, optionsJson = "{}", createdAt = 1)
+        val scheduled = held.copy(id = "test-scheduled", status = DownloadStatus.SCHEDULED, scheduledAt = 2)
+        val failed = held.copy(id = "test-failed", status = DownloadStatus.FAILED, errorReason = FailureReason.LOGIN_REQUIRED, finishedAt = 100)
         val other = held.copy(id = "test-other", platform = Platform.GENERIC.id, status = DownloadStatus.PAUSED)
         try {
             dao.insert(held)
-            dao.insert(other)
-            assertEquals(1, dao.holdQueued(Platform.INSTAGRAM.id, FailureReason.COOKIE_EXPIRED))
-            assertEquals(listOf("test-held"), dao.heldIds(Platform.INSTAGRAM.id))
-            assertEquals(emptyList<String>(), dao.heldIds(Platform.GENERIC.id))
+            dao.insertAll(listOf(scheduled, failed, other))
+            assertEquals(2, dao.holdQueued(Platform.INSTAGRAM.id, FailureReason.COOKIE_EXPIRED))
+            suspend fun waiting(platform: Platform, since: Long) = dao.waitingForLogin(platform.id, since).map { it.id }.filter { it.startsWith("test-") }.toSet()
+            assertEquals(setOf("test-held", "test-scheduled", "test-failed"), waiting(Platform.INSTAGRAM, 100))
+            assertEquals(setOf("test-held", "test-scheduled"), waiting(Platform.INSTAGRAM, 101))
+            assertEquals(emptySet<String>(), waiting(Platform.GENERIC, 0))
+            dao.startDue("test-scheduled")
+            assertEquals(DownloadStatus.PAUSED, dao.get("test-scheduled")?.status)
+            dao.reschedule("test-scheduled")
+            assertEquals(2L, dao.get("test-scheduled")?.scheduledAt)
+            assertEquals(DownloadStatus.SCHEDULED, dao.get("test-scheduled")?.status)
         } finally {
             dao.delete("test-held")
+            dao.delete("test-scheduled")
+            dao.delete("test-failed")
             dao.delete("test-other")
         }
     }

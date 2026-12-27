@@ -39,7 +39,12 @@ enum class CaptureResult {
 /** Cookies saved for one website outside the built-in login list, grouped by site (example.com). */
 data class SiteStatus(val site: String, val cookieCount: Int, val savedAt: Long?)
 
-data class ImportResult(val total: Int, val perPlatform: Map<Platform, Int>)
+data class ImportResult(
+    val total: Int,
+    val perPlatform: Map<Platform, Int>,
+    /** The websites the cookies are for, as in [SiteStatus.site]. */
+    val sites: Set<String>,
+)
 
 @Singleton
 class CookieRepository @Inject constructor(private val vault: CookieVault) {
@@ -124,7 +129,7 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
             vault.put(platform, merged, CookieSource.IMPORT)
         }
         refreshStatus()
-        ImportResult(parsed.size, groups.mapValues { it.value.size })
+        ImportResult(parsed.size, groups.mapValues { it.value.size }, parsed.map { SiteAddress.siteOf(it.domain) }.toSet())
     }
 
     /**
