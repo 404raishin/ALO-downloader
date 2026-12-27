@@ -19,6 +19,8 @@ data class StoredCookies(
     val cookies: List<CookieEntry>,
     val savedAt: Long,
     val source: CookieSource,
+    /** The site refused these cookies; stays set until new ones are saved. */
+    val expired: Boolean = false,
 )
 
 /**
@@ -55,6 +57,7 @@ class CookieVault @Inject constructor(@ApplicationContext private val context: C
             savedAt = p.getLong(key(platform) + SAVED_AT, 0),
             source = runCatching { CookieSource.valueOf(p.getString(key(platform) + SOURCE, null) ?: "") }
                 .getOrDefault(CookieSource.IMPORT),
+            expired = p.getBoolean(key(platform) + EXPIRED, false),
         )
     }
 
@@ -64,11 +67,16 @@ class CookieVault @Inject constructor(@ApplicationContext private val context: C
             .putString(key(platform), NetscapeCookies.serialize(cookies))
             .putLong(key(platform) + SAVED_AT, System.currentTimeMillis())
             .putString(key(platform) + SOURCE, source.name)
+            .remove(key(platform) + EXPIRED)
             .apply()
     }
 
+    fun markExpired(platform: Platform) {
+        prefs?.edit()?.putBoolean(key(platform) + EXPIRED, true)?.apply()
+    }
+
     fun clear(platform: Platform) {
-        prefs?.edit()?.remove(key(platform))?.remove(key(platform) + SAVED_AT)?.remove(key(platform) + SOURCE)?.apply()
+        prefs?.edit()?.remove(key(platform))?.remove(key(platform) + SAVED_AT)?.remove(key(platform) + SOURCE)?.remove(key(platform) + EXPIRED)?.apply()
     }
 
     fun getSecret(name: String): String? = prefs?.getString("secret.$name", null)
@@ -84,5 +92,6 @@ class CookieVault @Inject constructor(@ApplicationContext private val context: C
         const val TAG = "CookieVault"
         const val SAVED_AT = ".savedAt"
         const val SOURCE = ".source"
+        const val EXPIRED = ".expired"
     }
 }

@@ -22,6 +22,7 @@ object SelfUpdatePolicy {
         FailureReason.GEO_BLOCKED,
         FailureReason.SITE_BLOCKED,
         FailureReason.COOKIE_EXPIRED,
+        FailureReason.ACCOUNT_CHECK,
     )
 
     private val updatable = setOf(EngineType.YT_DLP, EngineType.GALLERY_DL)

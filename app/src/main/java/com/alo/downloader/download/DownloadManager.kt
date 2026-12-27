@@ -1,5 +1,13 @@
 package com.alo.downloader.download
 
+import com.alo.downloader.core.model.Platform
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.core.net.toUri
+import android.util.Log
+import android.provider.DocumentsContract
+import android.net.Uri
+import java.io.File
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -125,6 +133,13 @@ class DownloadManager @Inject constructor(
         kick()
     }
 
+    /** Continues the tasks ALO held for [platform], once the user has logged in again. */
+    suspend fun resumeHeld(platform: Platform) {
+        val ids = taskDao.heldIds(platform.id)
+        ids.forEach { taskDao.requeue(it) }
+        if (ids.isNotEmpty()) kick()
+    }
+
     suspend fun retry(id: String) {
         val task = taskDao.get(id) ?: return
         if (!task.status.canRetry && task.status != DownloadStatus.COMPLETED) return
@@ -133,6 +148,8 @@ class DownloadManager @Inject constructor(
         if (task.status == DownloadStatus.COMPLETED) {
             val options = DownloadOptionsCodec.decode(task.optionsJson)
             if (options.useArchive) taskDao.setOptions(id, DownloadOptionsCodec.encode(options.copy(useArchive = false)))
+            // The new copy replaces the entries, which may point at files deleted since.
+            fileDao.deleteForTask(id)
         }
         taskDao.requeue(id)
         notifier.cancel(id)
@@ -149,28 +166,53 @@ class DownloadManager @Inject constructor(
         notifier.cancel(id)
     }
 
-    /** Removes the task from history; optionally deletes the downloaded files too. */
-    suspend fun delete(id: String, deleteFiles: Boolean) {
+    /**
+     * Removes the task from history; optionally deletes the downloaded files too. Returns how
+     * many files could not be deleted.
+     */
+    suspend fun delete(id: String, deleteFiles: Boolean): Int = withContext(Dispatchers.IO) {
         cancel(id)
-        if (deleteFiles) {
-            fileDao.forTask(id).forEach { file ->
-                runCatching { context.contentResolver.delete(android.net.Uri.parse(file.uri), null, null) }
-            }
-        }
+        val failed = if (deleteFiles) fileDao.forTask(id).count { !deleteFile(it.uri.toUri()) } else 0
         taskDao.delete(id)
+        storage.workDir(id).deleteRecursively()
         notifier.cancel(id)
+        failed
     }
 
-    suspend fun clearFinished() = taskDao.clearFinished()
+    private fun deleteFile(uri: Uri): Boolean = runCatching {
+        when {
+            // A folder the user chose: document addresses refuse ContentResolver.delete.
+            DocumentsContract.isDocumentUri(context, uri) -> DocumentsContract.deleteDocument(context.contentResolver, uri)
+            uri.scheme == "file" -> File(uri.path!!).delete()
+            else -> context.contentResolver.delete(uri, null, null) > 0
+        }
+    }.onFailure { Log.w(TAG, "could not delete a file", it) }.getOrDefault(false)
+
+    suspend fun clearFinished() {
+        taskDao.clearFinished()
+        removeLeftovers()
+    }
+
+    /** Partial files of tasks that no longer exist. */
+    private suspend fun removeLeftovers() = withContext(Dispatchers.IO) {
+        // Folders first: a task added in between must not look like a leftover.
+        val dirs = storage.workDirs()
+        val known = taskDao.allIds().toSet()
+        dirs.filter { it.name !in known }.forEach { it.deleteRecursively() }
+    }
 
     /** Re-queues tasks interrupted by a process death and restarts the queue. */
     suspend fun recoverOnStart() {
         taskDao.resetInterrupted()
+        removeLeftovers()
         if (taskDao.pendingCount() > 0) kick()
     }
 
-    /** Makes sure a queue worker is (or will be) running. */
-    suspend fun kick() {
+    /**
+     * Makes sure a queue worker is (or will be) running. [later] waits a moment first, for a queue
+     * that just stopped because the network is not allowed.
+     */
+    suspend fun kick(later: Boolean = false) {
         if (executor.offer()) return
         val settings = settingsRepository.current()
         val constraints = Constraints.Builder()
@@ -178,7 +220,10 @@ class DownloadManager @Inject constructor(
             .build()
         val request = OneTimeWorkRequestBuilder<DownloadQueueWorker>()
             .setConstraints(constraints)
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .apply {
+                if (later) setInitialDelay(LATER_SECONDS, TimeUnit.SECONDS)
+                else setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            }
             .addTag(QUEUE_WORK)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(QUEUE_WORK, ExistingWorkPolicy.REPLACE, request)
@@ -195,5 +240,7 @@ class DownloadManager @Inject constructor(
 
     companion object {
         const val QUEUE_WORK = "download-queue"
+        private const val LATER_SECONDS = 20L
+        private const val TAG = "DownloadManager"
     }
 }

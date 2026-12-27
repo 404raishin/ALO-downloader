@@ -48,7 +48,10 @@ class LibraryViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun delete(id: String, deleteFiles: Boolean) = viewModelScope.launch { downloadManager.delete(id, deleteFiles) }
+    fun delete(id: String, deleteFiles: Boolean, onFilesLeft: (Int) -> Unit) = viewModelScope.launch {
+        val left = downloadManager.delete(id, deleteFiles)
+        if (left > 0) onFilesLeft(left)
+    }
     fun redownload(id: String) = viewModelScope.launch { downloadManager.retry(id) }
     fun clearHistory() = viewModelScope.launch { downloadManager.clearFinished() }
 }

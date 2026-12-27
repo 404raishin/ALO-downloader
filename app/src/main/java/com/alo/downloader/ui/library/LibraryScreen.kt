@@ -1,5 +1,6 @@
 package com.alo.downloader.ui.library
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -174,7 +175,12 @@ fun LibraryScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { viewModel.delete(id, alsoFiles); deleting = null }) { Text(stringResource(R.string.action_delete)) } },
+            confirmButton = { TextButton(onClick = {
+                viewModel.delete(id, alsoFiles) {
+                    Toast.makeText(context, context.getString(R.string.files_not_deleted, it), Toast.LENGTH_LONG).show()
+                }
+                deleting = null
+            }) { Text(stringResource(R.string.action_delete)) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }

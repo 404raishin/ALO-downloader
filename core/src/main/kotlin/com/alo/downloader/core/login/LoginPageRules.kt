@@ -46,4 +46,9 @@ object LoginPageRules {
         val host = runCatching { URI(url).host }.getOrNull()?.lowercase() ?: return false
         return host == "accounts.google.com" || host.endsWith(".accounts.google.com")
     }
+
+    private val SIGN_IN_STEP = Regex("""/(challenge|checkpoint|two_factor|two_step|auth_platform|accounts/login)""")
+
+    /** A page that belongs to signing in: a cookie already there does not mean it is done. */
+    fun stillSigningIn(url: String?): Boolean = url != null && SIGN_IN_STEP.containsMatchIn(url.substringBefore('?'))
 }

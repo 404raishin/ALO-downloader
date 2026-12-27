@@ -10,7 +10,13 @@ enum class EngineType(val id: String, val displayName: String) {
      * browser found on the page and the user picked (see `core.picker.PageMedia`). Never chosen
      * by the router; a task only runs on it when the picker bound its items to it.
      */
-    BROWSER("browser", "Browser");
+    BROWSER("browser", "Browser"),
+
+    /**
+     * Instagram posts and reels read in ALO's own browser, the one the user logged in with.
+     * Only routed when an Instagram login is saved.
+     */
+    INSTAGRAM("instagram", "Instagram browser");
 
     companion object {
         fun fromId(id: String?): EngineType? = entries.firstOrNull { it.id == id }

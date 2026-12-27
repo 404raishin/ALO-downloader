@@ -15,6 +15,9 @@ object ErrorClassifier {
         FailureReason.CANCELED to listOf(
             rx("""\bcancel(l)?ed\b"""), rx("""KeyboardInterrupt"""), rx("""\binterrupted\b"""),
         ),
+        FailureReason.ACCOUNT_CHECK to listOf(
+            rx("""checkpoint_required"""), rx("""challenge_required"""), rx("""redirect(ed)? to (the )?challenge"""),
+        ),
         FailureReason.RATE_LIMITED to listOf(
             rx("""\b429\b"""), rx("""too many requests"""), rx("""rate[- ]?limit"""),
             rx("""please wait a few minutes"""), rx("""temporarily (blocked|locked)"""),
@@ -25,12 +28,13 @@ object ErrorClassifier {
             rx("""requires? (authentication|login|an account|cookies)"""), rx("""use --cookies"""),
             rx("""--cookies-from-browser"""), rx("""\b401\b"""), rx("""unauthori[sz]ed"""),
             rx("""AuthorizationError"""), rx("""AuthRequired"""), rx("""not logged in"""),
-            rx("""checkpoint_required"""), rx("""login_required"""), rx("""age[- ]restricted"""),
+            rx("""login_required"""), rx("""age[- ]restricted"""),
             rx("""confirm your age"""), rx("""inappropriate for some users"""),
             rx("""you need to log in"""), rx("""members[- ]only"""), rx("""join this channel"""),
             rx("""AuthenticationError"""), rx("""sensitive content"""), rx("""NSFW"""),
             // Instagram sends anonymous requests to its login page instead of the post.
-            rx("""redirect(ed)? to (the )?login"""), rx("""/accounts/login"""),
+            // A login it no longer accepts is sent to the home page instead (seen Dec 21).
+            rx("""redirect(ed)? to (the )?(login|home) page"""), rx("""redirect(ed)? to (the )?login"""), rx("""/accounts/login"""),
             // X answers an anonymous request for a post it only shows to signed-in users (for
             // example sensitive media) with an empty result; gallery-dl reports it as
             // "[twitter][error] 'Unavailable'" or "Tweet unavailable ('NsfwLoggedOut')".
@@ -90,7 +94,8 @@ object ErrorClassifier {
      * @param hasCookies whether cookies were passed to the engine. A login error despite
      *   cookies means they are stale, which gets its own reason so the UI can say so.
      */
-    fun classify(output: String, hasCookies: Boolean = false): FailureReason {
+    fun classify(rawOutput: String, hasCookies: Boolean = false): FailureReason {
+        val output = withoutPythonWarnings(rawOutput)
         // Look at error lines first, they carry the real cause; fall back to everything.
         // Warnings are left out: yt-dlp's warnings often say "if you encounter errors".
         val errorLines = output.lineSequence()
@@ -114,6 +119,22 @@ object ErrorClassifier {
 
     /** True when yt-dlp said the site needs impersonation and this build can't do it. */
     fun needsImpersonation(output: String): Boolean = impersonationMissing.any { it.containsMatchIn(output) }
+
+    private val pythonWarning = Regex("""^\S.*:\d+: \w*Warning: """)
+
+    /**
+     * Drops Python's own warnings ("file.py:12: DeprecationWarning: ssl.OP_NO_SSL… is deprecated")
+     * and the source line printed under each: their wording ("ssl") was read as a network error.
+     */
+    private fun withoutPythonWarnings(output: String): String {
+        var sourceLineNext = false
+        return output.lineSequence().filter { line ->
+            val warning = pythonWarning.containsMatchIn(line)
+            val drop = warning || (sourceLineNext && line.startsWith("  "))
+            sourceLineNext = warning
+            !drop
+        }.joinToString("\n")
+    }
 
     private fun isWarning(line: String) = line.trimStart().startsWith("WARNING", ignoreCase = true)
 

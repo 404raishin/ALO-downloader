@@ -4,6 +4,7 @@ import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
+import com.alo.downloader.core.router.PlatformResolver
 import java.io.File
 
 /** Builds gallery-dl command line arguments (URL last) from [DownloadOptions]. */
@@ -34,8 +35,8 @@ object GalleryDlArgs {
         cookieFile?.let { opt("--cookies", it.absolutePath) }
         if (options.useArchive && archiveFile != null) opt("--download-archive", archiveFile.absolutePath)
         options.proxy?.takeIf { it.isNotBlank() }?.let { opt("--proxy", it) }
-        options.rateLimit?.takeIf { it.isNotBlank() }?.let { opt("--limit-rate", it) }
-        if (options.requestSleepSeconds > 0) opt("--sleep-request", trim(options.requestSleepSeconds))
+        YtDlpArgs.rateLimit(options.rateLimit)?.let { opt("--limit-rate", it) }
+        args += pacing(url, options)
         if (options.forceIpv4) opt("--force-ipv4")
         if (options.downloadPlaylist) options.playlistItems?.takeIf { it.isNotBlank() }?.let { opt("--range", it) }
         args += options.customArgsFor(EngineType.GALLERY_DL)
@@ -54,11 +55,28 @@ object GalleryDlArgs {
         val args = mutableListOf("-j", "-o", "output.jsonl=true", "-o", "sleep-429=0")
         cookieFile?.let { args += listOf("--cookies", it.absolutePath) }
         options.proxy?.takeIf { it.isNotBlank() }?.let { args += listOf("--proxy", it) }
-        if (options.requestSleepSeconds > 0) args += listOf("--sleep-request", trim(options.requestSleepSeconds))
+        args += pacing(url, options)
         if (options.forceIpv4) args += "--force-ipv4"
         args += options.customArgsFor(EngineType.GALLERY_DL)
         args += url
         return args
+    }
+
+    /** gallery-dl's own pause between Instagram requests is 6 to 12 s, random. */
+    private const val INSTAGRAM_MIN_SLEEP = 12.0
+
+    /**
+     * The request delay from Settings. For Instagram a shorter one is ignored: passing it replaced
+     * gallery-dl's own 6-12 s with a steady 1 s, which looks like a bot.
+     */
+    private fun pacing(url: String, options: DownloadOptions): List<String> {
+        val seconds = options.requestSleepSeconds
+        if (PlatformResolver.resolve(url) == Platform.INSTAGRAM) {
+            // gallery-dl's Chrome headers say "Windows"; its default user agent on Android says Linux.
+            val browser = listOf("-o", "extractor.instagram.browser=chrome:windows")
+            return if (seconds > INSTAGRAM_MIN_SLEEP) browser + listOf("--sleep-request", trim(seconds)) else browser
+        }
+        return if (seconds > 0) listOf("--sleep-request", trim(seconds)) else emptyList()
     }
 
     private fun trim(d: Double): String = if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()

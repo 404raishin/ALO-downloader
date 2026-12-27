@@ -123,4 +123,30 @@ class ErrorClassifierTest {
     fun `plain 403 without the warning stays private`() {
         assertEquals(FailureReason.PRIVATE_CONTENT, ErrorClassifier.classify("ERROR: [x] abc: HTTP Error 403: Forbidden"))
     }
+
+    @Test
+    fun `an Instagram login sent to the home page is an expired login, not a network error`() {
+        // Python's warning about ssl options is printed before gallery-dl's own error.
+        val out = """
+            /data/user/0/app/gallery_dl/extractor/common.py:612: DeprecationWarning: ssl.OP_NO_SSL*/ssl.OP_NO_TLS* options are deprecated
+              ctx.options |= ssl_options
+            [instagram][error] HTTP redirect to home page (https://www.instagram.com/)
+        """.trimIndent()
+        assertEquals(FailureReason.COOKIE_EXPIRED, ErrorClassifier.classify(out, hasCookies = true))
+        assertEquals(FailureReason.LOGIN_REQUIRED, ErrorClassifier.classify(out))
+    }
+
+    @Test
+    fun `python warnings alone say nothing about the failure`() {
+        val out = "/x/common.py:1: DeprecationWarning: ssl.OP_NO_SSL* options are deprecated\n  a |= ssl.OP_NO_SSLv2"
+        assertEquals(FailureReason.UNKNOWN, ErrorClassifier.classify(out))
+        assertEquals(FailureReason.NETWORK, ErrorClassifier.classify("ERROR: [ssl] SSLError: handshake failure"))
+    }
+
+    @Test
+    fun `Instagram's own checks are told apart from a missing login`() {
+        val page = "[instagram][error] HTTP redirect to challenge page (https://www.instagram.com/challenge/)"
+        assertEquals(FailureReason.ACCOUNT_CHECK, ErrorClassifier.classify(page, hasCookies = true))
+        assertEquals(FailureReason.ACCOUNT_CHECK, ErrorClassifier.classify("ERROR: checkpoint_required", hasCookies = true))
+    }
 }

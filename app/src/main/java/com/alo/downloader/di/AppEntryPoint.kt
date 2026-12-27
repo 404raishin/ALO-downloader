@@ -1,5 +1,8 @@
 package com.alo.downloader.di
 
+import com.alo.downloader.engine.instagram.InstagramEngine
+import com.alo.downloader.engine.instagram.InstagramBrowser
+import com.alo.downloader.data.cookie.CookieRepository
 import com.alo.downloader.data.db.FileDao
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.download.DownloadManager
@@ -36,5 +39,11 @@ interface AppEntryPoint {
     fun mediaInfoFetcher(): MediaInfoFetcher
     fun pageMediaScanner(): PageMediaScanner
     fun pageMediaEngine(): PageMediaEngine
+
+    fun instagramBrowser(): InstagramBrowser
+
+    fun instagramEngine(): InstagramEngine
+
+    fun cookieRepository(): CookieRepository
     fun galleryDlEngine(): GalleryDlEngine
 }

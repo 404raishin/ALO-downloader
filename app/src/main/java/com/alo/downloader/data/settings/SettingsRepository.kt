@@ -90,6 +90,8 @@ data class AppSettings(
     val useGalleryDl: Boolean = true,
     /** Last fallback for unsupported websites: list the page's images and videos in the background browser. */
     val usePageScan: Boolean = true,
+    /** Read Instagram posts in ALO's browser first (needs a saved login). */
+    val instagramBrowser: Boolean = true,
     val updateChannel: UpdateChannel = UpdateChannel.STABLE,
     val autoUpdateEngines: Boolean = true,
     val lastEngineUpdateCheck: Long = 0,
@@ -98,7 +100,7 @@ data class AppSettings(
     val instagramWarningShown: Boolean = false,
 ) {
     /** The on/off switches of the three download methods. */
-    val engineSwitches: EngineSwitches get() = EngineSwitches(useYtDlp, useGalleryDl, usePageScan)
+    val engineSwitches: EngineSwitches get() = EngineSwitches(useYtDlp, useGalleryDl, usePageScan, instagramBrowser)
 
     /** Default options for a new task, derived from the settings. */
     fun toDownloadOptions(): DownloadOptions = DownloadOptions(
@@ -180,6 +182,7 @@ object SettingKeys {
     val useYtDlp = booleanPreferencesKey("use_yt_dlp")
     val useGalleryDl = booleanPreferencesKey("use_gallery_dl")
     val usePageScan = booleanPreferencesKey("use_page_scan")
+    val instagramBrowser = booleanPreferencesKey("instagram_browser")
     val updateChannel = stringPreferencesKey("update_channel")
     val autoUpdateEngines = booleanPreferencesKey("auto_update_engines")
     val lastEngineUpdateCheck = longPreferencesKey("last_engine_update_check")
@@ -252,6 +255,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             useYtDlp = this[k.useYtDlp] ?: d.useYtDlp,
             useGalleryDl = this[k.useGalleryDl] ?: d.useGalleryDl,
             usePageScan = this[k.usePageScan] ?: d.usePageScan,
+            instagramBrowser = this[k.instagramBrowser] ?: d.instagramBrowser,
             updateChannel = enumOf(this[k.updateChannel], d.updateChannel),
             autoUpdateEngines = this[k.autoUpdateEngines] ?: d.autoUpdateEngines,
             lastEngineUpdateCheck = this[k.lastEngineUpdateCheck] ?: d.lastEngineUpdateCheck,

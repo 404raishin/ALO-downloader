@@ -1,0 +1,51 @@
+package com.alo.downloader.engine.instagram
+
+import android.content.Context
+import android.os.Bundle
+import android.util.Log
+import com.alo.downloader.core.instagram.InstagramPage
+import com.alo.downloader.core.instagram.InstagramPageRaw
+import com.alo.downloader.core.instagram.InstagramPageResult
+import com.alo.downloader.core.model.FailureReason
+import com.alo.downloader.engine.browser.BackgroundBrowserClient
+import com.alo.downloader.engine.browser.BackgroundBrowserException
+import com.alo.downloader.engine.browser.BrowserProcess
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import com.alo.downloader.engine.browser.BackgroundBrowserProtocol as P
+
+/** Reads a post through [InstagramPageWork], in the background browser's process on Android 9+. */
+@Singleton
+class InstagramBrowser @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val browser: BackgroundBrowserClient,
+) {
+    /** [html] is shown as the page instead of loading [url] (tests). */
+    suspend fun open(url: String, html: String? = null, timeoutMs: Long = TIMEOUT_MS): InstagramPageResult {
+        if (!BrowserProcess.supported) return InstagramPage.read(InstagramPageWork(context).run(url, html, timeoutMs))
+        val args = Bundle().apply {
+            putString(P.KEY_PAGE_URL, url)
+            putString(P.KEY_HTML, html)
+            putLong(P.KEY_TIMEOUT_MS, timeoutMs)
+        }
+        val out = try {
+            browser.call(P.OP_INSTAGRAM, args, cookiePageUrl = url, timeoutMs = timeoutMs)
+        } catch (e: BackgroundBrowserException) {
+            Log.w(TAG, "background browser stopped: ${e.message}")
+            return InstagramPageResult.Failed(FailureReason.ENGINE_UNAVAILABLE, "ALO's browser stopped: ${e.message}")
+        }
+        return InstagramPage.read(
+            InstagramPageRaw(
+                script = out.getString(P.KEY_SCRIPT_JSON),
+                pageStatus = out.getInt(P.KEY_HTTP_STATUS),
+                sessionAlive = out.getBoolean(P.KEY_SESSION_ALIVE),
+            ),
+        )
+    }
+
+    private companion object {
+        const val TAG = "InstagramBrowser"
+        const val TIMEOUT_MS = 30_000L
+    }
+}

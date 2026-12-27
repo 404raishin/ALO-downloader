@@ -70,7 +70,7 @@ enum class Platform(
         folderName = "Reddit",
         domains = listOf("reddit.com", "redd.it"),
         loginUrl = "https://www.reddit.com/login/",
-        authCookies = listOf("reddit_session", "token_v2"),
+        authCookies = listOf("reddit_session"),
     ),
     PINTEREST(
         id = "pinterest",

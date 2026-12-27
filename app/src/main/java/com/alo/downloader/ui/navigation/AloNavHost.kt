@@ -23,9 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -156,38 +156,38 @@ fun AloNavHost(pendingLogin: String?, onPendingLoginConsumed: () -> Unit) {
                     )
                 })
             }
-            composable(Routes.APPEARANCE) { AppearanceSettingsScreen(onBack = { nav.popOnce() }) }
-            composable(Routes.DOWNLOAD) {
-                DownloadSettingsScreen(onBack = { nav.popOnce() }, onOpenTemplates = { nav.navigate(Routes.TEMPLATES) })
+            composable(Routes.APPEARANCE) { entry -> AppearanceSettingsScreen(onBack = { nav.popFrom(entry) }) }
+            composable(Routes.DOWNLOAD) { entry ->
+                DownloadSettingsScreen(onBack = { nav.popFrom(entry) }, onOpenTemplates = { nav.navigate(Routes.TEMPLATES) })
             }
-            composable(Routes.NETWORK) { NetworkSettingsScreen(onBack = { nav.popOnce() }) }
-            composable(Routes.ACCOUNTS) {
+            composable(Routes.NETWORK) { entry -> NetworkSettingsScreen(onBack = { nav.popFrom(entry) }) }
+            composable(Routes.ACCOUNTS) { entry ->
                 AccountsScreen(
-                    onBack = { nav.popOnce() },
+                    onBack = { nav.popFrom(entry) },
                     onLogin = login,
                     onTelegram = { nav.navigate(Routes.TELEGRAM) },
                     onSiteLogin = { url -> nav.navigate(Routes.siteLogin(url)) },
                 )
             }
-            composable(Routes.TELEGRAM) { TelegramLoginScreen(onBack = { nav.popOnce() }) }
-            composable(Routes.ENGINES) { EnginesScreen(onBack = { nav.popOnce() }) }
+            composable(Routes.TELEGRAM) { entry -> TelegramLoginScreen(onBack = { nav.popFrom(entry) }) }
+            composable(Routes.ENGINES) { entry -> EnginesScreen(onBack = { nav.popFrom(entry) }) }
             composable(Routes.VIEWER, arguments = listOf(navArgument("fileId") { type = NavType.LongType })) { entry ->
-                ViewerScreen(fileId = entry.arguments?.getLong("fileId") ?: 0L, onBack = { nav.popOnce() })
+                ViewerScreen(fileId = entry.arguments?.getLong("fileId") ?: 0L, onBack = { nav.popFrom(entry) })
             }
-            composable(Routes.TEMPLATES) { TemplatesScreen(onBack = { nav.popOnce() }) }
-            composable(Routes.ABOUT) {
-                AboutScreen(onBack = { nav.popOnce() }, onDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) })
+            composable(Routes.TEMPLATES) { entry -> TemplatesScreen(onBack = { nav.popFrom(entry) }) }
+            composable(Routes.ABOUT) { entry ->
+                AboutScreen(onBack = { nav.popFrom(entry) }, onDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) })
             }
-            composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(onBack = { nav.popOnce() }) }
+            composable(Routes.DIAGNOSTICS) { entry -> DiagnosticsScreen(onBack = { nav.popFrom(entry) }) }
             composable(Routes.LOGIN, arguments = listOf(navArgument("platform") { type = NavType.StringType })) { entry ->
                 val platform = Platform.fromId(entry.arguments?.getString("platform"))
-                WebLoginScreen(platform = platform, onDone = { nav.popOnce() })
+                WebLoginScreen(platform = platform, onDone = { nav.popFrom(entry) })
             }
             composable(Routes.SITE_LOGIN, arguments = listOf(navArgument("url") { type = NavType.StringType; defaultValue = "" })) { entry ->
                 WebLoginScreen(
                     platform = Platform.GENERIC,
                     startUrl = entry.arguments?.getString("url").orEmpty(),
-                    onDone = { nav.popOnce() },
+                    onDone = { nav.popFrom(entry) },
                 )
             }
         }
@@ -197,13 +197,9 @@ fun AloNavHost(pendingLogin: String?, onPendingLoginConsumed: () -> Unit) {
 private fun DownloadedFileEntity.isViewable() =
     mimeType.startsWith("video/") || mimeType.startsWith("audio/") || mimeType.startsWith("image/")
 
-/**
- * Leaves the current screen. A second tap on Back, Close or Save arrives while the screen is
- * still fading out and would pop the one below as well, down to a blank app; until the fade
- * ends the entry now on top is not RESUMED.
- */
-private fun NavHostController.popOnce() {
-    if (currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) popBackStack()
+/** Leaves [entry]'s screen once: a second tap while it is closing would pop the next one too. */
+private fun NavHostController.popFrom(entry: NavBackStackEntry) {
+    if (currentBackStackEntry?.id == entry.id) popBackStack()
 }
 
 private fun NavHostController.navigateTopLevel(route: String) {

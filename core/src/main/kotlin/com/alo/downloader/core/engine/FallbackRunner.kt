@@ -20,6 +20,7 @@ object FallbackRunner {
         jobFor: (DownloadEngine) -> EngineJob,
         listener: ProgressListener,
         onAttempt: suspend (DownloadEngine) -> Unit = {},
+        mayFallback: (FailureReason) -> Boolean = EngineRouter::shouldFallback,
     ): FallbackOutcome {
         val errors = mutableListOf<DownloadError>()
         val attempts = mutableListOf<String>()
@@ -33,7 +34,7 @@ object FallbackRunner {
                 is EngineResult.Failure -> {
                     attempts += "${engine.type.displayName} ✗"
                     errors += result.error
-                    if (!EngineRouter.shouldFallback(result.error.reason)) break
+                    if (!mayFallback(result.error.reason)) break
                 }
             }
         }

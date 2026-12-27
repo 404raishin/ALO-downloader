@@ -6,10 +6,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.data.cookie.AccountStatus
+import com.alo.downloader.data.cookie.CaptureResult
 import com.alo.downloader.data.cookie.CookieRepository
 import com.alo.downloader.data.cookie.ImportResult
 import com.alo.downloader.data.settings.SettingKeys
 import com.alo.downloader.data.settings.SettingsRepository
+import com.alo.downloader.download.DownloadManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +28,7 @@ class AccountsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val cookies: CookieRepository,
     private val settings: SettingsRepository,
+    private val downloadManager: DownloadManager,
 ) : ViewModel() {
     val accounts: StateFlow<List<AccountStatus>> = cookies.accounts
     val encryptionAvailable: Boolean get() = cookies.encryptionAvailable
@@ -48,20 +51,21 @@ class AccountsViewModel @Inject constructor(
         }
     }
 
-    /** Re-reads the WebView session; returns false when the user must log in again. */
-    fun refresh(platform: Platform, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(cookies.captureFromWebView(platform)) }
-    }
-
     fun clear(platform: Platform) {
         viewModelScope.launch { cookies.clear(platform) }
     }
 
-    fun capture(platform: Platform, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch { onDone(cookies.captureFromWebView(platform)) }
+    fun capture(platform: Platform, onDone: (CaptureResult) -> Unit) {
+        viewModelScope.launch {
+            val result = cookies.captureFromWebView(platform)
+            if (result == CaptureResult.LOGGED_IN) downloadManager.resumeHeld(platform)
+            onDone(result)
+        }
     }
 
-    fun webViewLoggedIn(platform: Platform) = cookies.webViewLoggedIn(platform)
+    fun webViewLogin(platform: Platform): Set<String> = cookies.webViewLogin(platform)
+
+    fun isExpired(platform: Platform): Boolean = cookies.isExpired(platform)
 
     val sites = cookies.sites
 

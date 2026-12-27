@@ -6,6 +6,7 @@ import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material3.CircularProgressIndicator
@@ -171,6 +172,13 @@ fun EnginesScreen(onBack: () -> Unit, viewModel: EnginesViewModel = hiltViewMode
             checked = s.usePageScan,
             onCheckedChange = { viewModel.setMethod(SettingKeys.usePageScan, it) },
             icon = Icons.Outlined.ImageSearch,
+        )
+        SwitchPreference(
+            title = stringResource(R.string.pref_instagram_browser),
+            summary = stringResource(R.string.pref_instagram_browser_summary),
+            checked = s.instagramBrowser,
+            onCheckedChange = { viewModel.setMethod(SettingKeys.instagramBrowser, it) },
+            icon = Icons.Outlined.PhotoCamera,
         )
         if (s.engineSwitches.allOff) {
             Text(

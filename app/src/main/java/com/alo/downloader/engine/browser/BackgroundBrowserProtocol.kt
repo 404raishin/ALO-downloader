@@ -50,6 +50,15 @@ object BackgroundBrowserProtocol {
     const val KEY_SCAN_JSON = "scanJson"
     const val KEY_NETWORK = "network"
 
+    /**
+     * Open one Instagram post and read its media (`InstagramPageWork`). Takes [KEY_PAGE_URL],
+     * [KEY_HTML] and [KEY_TIMEOUT_MS].
+     */
+    const val OP_INSTAGRAM = "instagram"
+    const val KEY_SCRIPT_JSON = "scriptJson"
+    const val KEY_HTTP_STATUS = "httpStatus"
+    const val KEY_SESSION_ALIVE = "sessionAlive"
+
     /** Debug builds only (tests): the browser's cookies for [KEY_PAGE_URL] ([KEY_COOKIE_HEADER]) and its [KEY_PID]. */
     const val OP_DEBUG_READ_COOKIES = "debugReadCookies"
     const val KEY_COOKIE_HEADER = "cookieHeader"
