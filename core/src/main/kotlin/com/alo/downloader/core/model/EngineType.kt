@@ -13,10 +13,10 @@ enum class EngineType(val id: String, val displayName: String) {
     BROWSER("browser", "Browser"),
 
     /**
-     * Instagram posts and reels read in ALO's own browser, the one the user logged in with.
-     * Only routed when an Instagram login is saved.
+     * Instagram and Threads read in ALO's own browser, the one the user logged in with. Instagram
+     * is only routed here when its login is saved; public Threads posts need none.
      */
-    INSTAGRAM("instagram", "Instagram browser");
+    INSTAGRAM("instagram", "ALO browser");
 
     companion object {
         fun fromId(id: String?): EngineType? = entries.firstOrNull { it.id == id }

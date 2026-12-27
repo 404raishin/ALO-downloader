@@ -22,6 +22,9 @@ object EngineRouter {
         Platform.FLICKR, Platform.TUMBLR, Platform.WEIBO,
     )
 
+    /** Sites behind one Meta account: downloaded one at a time, at one shared pace. */
+    val instagramFamily = setOf(Platform.INSTAGRAM, Platform.THREADS)
+
     fun route(
         url: String,
         platform: Platform = PlatformResolver.resolve(url),
@@ -48,6 +51,8 @@ object EngineRouter {
                 }
                 if (InstagramLinks.isPost(url)) listOf(EngineType.INSTAGRAM) + engines else engines
             }
+            // Neither yt-dlp nor gallery-dl knows Threads.
+            Platform.THREADS -> listOf(EngineType.INSTAGRAM)
             Platform.X -> when {
                 "status" in segments && "video" in segments -> listOf(YT, GDL)
                 "status" in segments -> listOf(YT, GDL) // video tweets; image tweets fall back to gallery-dl
@@ -77,6 +82,6 @@ object EngineRouter {
      * platform's other tasks until the user has dealt with it.
      */
     fun stopsAccount(platform: Platform, reason: FailureReason): Boolean =
-        platform == Platform.INSTAGRAM &&
+        platform in instagramFamily &&
             reason in setOf(FailureReason.ACCOUNT_CHECK, FailureReason.COOKIE_EXPIRED, FailureReason.RATE_LIMITED)
 }

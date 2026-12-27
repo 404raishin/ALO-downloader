@@ -70,6 +70,9 @@ object DownloadOptionsCodec {
         put("forceIpv4", o.forceIpv4)
         put("requestSleepSeconds", o.requestSleepSeconds)
         put("maxItems", o.maxItems)
+        put("profileLimit", o.profileLimit)
+        put("profileOffset", o.profileOffset)
+        put("profileNext", o.profileNext)
         put("customArgs", JsonArray(o.customArgs.map { JsonPrimitive(it) }))
         put("customReplacesDefaults", o.customReplacesDefaults)
         o.customArgsEngine?.let { put("customArgsEngine", it.id) }
@@ -113,6 +116,9 @@ object DownloadOptionsCodec {
             forceIpv4 = obj.bool("forceIpv4") ?: d.forceIpv4,
             requestSleepSeconds = obj["requestSleepSeconds"]?.jsonPrimitive?.doubleOrNull ?: d.requestSleepSeconds,
             maxItems = obj["maxItems"]?.jsonPrimitive?.intOrNull ?: d.maxItems,
+            profileLimit = obj["profileLimit"]?.jsonPrimitive?.intOrNull ?: d.profileLimit,
+            profileOffset = obj["profileOffset"]?.jsonPrimitive?.intOrNull ?: d.profileOffset,
+            profileNext = obj["profileNext"]?.jsonPrimitive?.intOrNull ?: d.profileNext,
             customArgs = runCatching { obj["customArgs"]?.jsonArray?.map { it.jsonPrimitive.content } }.getOrNull()
                 ?: d.customArgs,
             customReplacesDefaults = obj.bool("customReplacesDefaults") ?: d.customReplacesDefaults,

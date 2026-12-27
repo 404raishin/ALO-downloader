@@ -5,6 +5,7 @@ import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.router.PlatformResolver
+import com.alo.downloader.core.router.ProfileLinks
 import java.io.File
 
 /** Builds gallery-dl command line arguments (URL last) from [DownloadOptions]. */
@@ -38,7 +39,8 @@ object GalleryDlArgs {
         YtDlpArgs.rateLimit(options.rateLimit)?.let { opt("--limit-rate", it) }
         args += pacing(url, options)
         if (options.forceIpv4) opt("--force-ipv4")
-        if (options.downloadPlaylist) options.playlistItems?.takeIf { it.isNotBlank() }?.let { opt("--range", it) }
+        val picked = options.playlistItems?.takeIf { options.downloadPlaylist && it.isNotBlank() }
+        (picked ?: ProfileLinks.part(url, options)?.let { "${it.first}-${it.last}" })?.let { opt("--range", it) }
         args += options.customArgsFor(EngineType.GALLERY_DL)
         args += extraArgs
         args += url
