@@ -410,4 +410,8 @@
     <string name="picker_folder_hint">Inside the download folder. Edit it to use your own name, or clear it to save without a folder.</string>
     <string name="pref_page_scan_folders">Folders for picked website items</string>
     <string name="pref_page_scan_folders_summary">When you pick items from a website (page scan or the normal picker), save them in site / page title + date. You can rename it before downloading.</string>
+    <string name="engines_busy">Downloads are running. Pause or finish them first, then try again.</string>
+    <string name="pref_custom_command_no_template">No template is selected, so downloads stay as they are. Pick one under Command templates.</string>
+    <string name="pref_rate_limit_none">No limit</string>
+    <string name="pref_proxy_summary">Used by yt-dlp, gallery-dl and for files found on pages. Logins and the hidden browser connect without it.</string>
 </resources>

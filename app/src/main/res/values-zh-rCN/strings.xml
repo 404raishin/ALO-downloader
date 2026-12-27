@@ -400,4 +400,8 @@
     <string name="picker_folder_hint">位于下载文件夹内。可以改成你自己的名字，清空则不建文件夹。</string>
     <string name="pref_page_scan_folders">网站挑选内容的文件夹</string>
     <string name="pref_page_scan_folders_summary">从网站挑选内容（网页扫描或普通选择页面）时，保存到「网站 / 页面标题 + 日期」文件夹，下载前可以改名。</string>
+    <string name="engines_busy">正在下载。请先暂停或等待下载完成，然后重试。</string>
+    <string name="pref_custom_command_no_template">尚未选择模板，因此下载不会改变。请在“命令模板”中选择一个。</string>
+    <string name="pref_rate_limit_none">不限速</string>
+    <string name="pref_proxy_summary">用于 yt-dlp、gallery-dl 和网页中找到的文件。登录和隐藏浏览器不使用代理。</string>
 </resources>

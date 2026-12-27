@@ -82,12 +82,14 @@ class EnginesViewModel @Inject constructor(
     }
 
     fun resetYtDlp() = viewModelScope.launch {
-        updater.resetYtDlp()
+        val result = runCatching { updater.resetYtDlp() }
+        _state.value = _state.value.copy(message = result.exceptionOrNull()?.let { failure("yt-dlp", it) })
         refresh()
     }
 
     fun resetGalleryDl() = viewModelScope.launch {
-        updater.resetGalleryDl()
+        val result = runCatching { updater.resetGalleryDl() }
+        _state.value = _state.value.copy(message = result.exceptionOrNull()?.let { failure("gallery-dl", it) })
         refresh()
     }
 
@@ -109,8 +111,12 @@ class EnginesViewModel @Inject constructor(
                 is UpdateResult.UpToDate -> context.getString(R.string.engine_up_to_date, name, it.version ?: "?")
             }
         },
-        onFailure = { context.getString(R.string.engine_update_failed, name, it.message ?: it.toString()) },
+        onFailure = { failure(name, it) },
     )
+
+    private fun failure(name: String, e: Throwable): String =
+        if (e is EngineUpdater.EngineBusyException) context.getString(R.string.engines_busy)
+        else context.getString(R.string.engine_update_failed, name, e.message ?: e.toString())
 }
 
 @Composable
@@ -202,7 +208,7 @@ fun EnginesScreen(onBack: () -> Unit, viewModel: EnginesViewModel = hiltViewMode
             title = stringResource(R.string.engine_reset_gallerydl),
             summary = stringResource(R.string.engine_reset_gallerydl_summary),
             icon = Icons.Outlined.RestartAlt,
-            onClick = { viewModel.resetGalleryDl() },
+            onClick = if (state.updatingGalleryDl) null else { { viewModel.resetGalleryDl() } },
         )
     }
 }

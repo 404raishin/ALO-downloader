@@ -25,8 +25,8 @@ class EngineUpdateWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         // Never swap an engine under a running download; try again later.
         if (updater.downloadsRunning()) return Result.retry()
-        updater.updateAll()
-        return Result.success()
+        val updated = updater.updateAll().any { it.isSuccess }
+        return if (updated) Result.success() else Result.retry()
     }
 
     companion object {
