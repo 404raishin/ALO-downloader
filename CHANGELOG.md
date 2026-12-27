@@ -36,7 +36,7 @@ A front-to-back inspection of the app (method: the pstack skills). About 40 prob
 - Why: all 17 betas were signed with a different one-off key, so each one needed an uninstall, which deletes the saved logins.
 - What: `tools/setup-signing.sh` creates one key and stores it in the repository secrets (run once by the owner). The version comes from the release tag. Release notes warn while no key is set. Files: `tools/setup-signing.sh`, `app/build.gradle.kts`, `build.yml`.
 
-**Tests.** 21 new core tests; new `InstagramInstrumentedTest` (made-up pages, Instagram itself is not contacted). Not tested: any real login or download on a phone.
+**Tests.** 22 new core tests; new `InstagramInstrumentedTest` (made-up pages, Instagram itself is not contacted). Not tested: any real login or download on a phone.
 
 ### Downloads: "Save in folder" also in the normal picker for websites
 
