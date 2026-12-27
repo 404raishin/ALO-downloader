@@ -38,8 +38,8 @@ class InstagramPageWork(private val context: Context) {
         }
     }
 
-    private companion object {
-        const val TICK_MS = 500L
+    internal companion object {
+        private const val TICK_MS = 500L
 
         /**
          * Returns `{href, item, status, message}`. The page's own data normally holds the post, so

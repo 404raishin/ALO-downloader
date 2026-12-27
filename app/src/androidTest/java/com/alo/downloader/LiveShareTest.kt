@@ -75,8 +75,8 @@ class LiveShareTest {
     @Test fun facebookVideo() = share("Facebook video", "https://www.facebook.com/cnn/videos/10155529876156509/")
     @Test fun facebookReel() = share("Facebook reel", "https://www.facebook.com/reel/1195289147628387")
     @Test fun facebookWatchLink() = share("Facebook watch link", "https://www.facebook.com/watch/?v=647537299265662")
-    // The example post in Meta's own embed documentation.
-    @Test fun threadsPost() = share("Threads post", "https://www.threads.com/@meta/post/DDzbnVKx57R")
+    @Test fun threadsAlbum() = share("Threads album", "https://www.threads.com/@zuck/post/DhD-7YKEjlC")
+    @Test fun threadsVideo() = share("Threads video", "https://www.threads.com/@zuck/post/DhBo9uzkuuy")
     @Test fun tiktokVideo() = share("TikTok video", "https://www.tiktok.com/@leenabhushan/video/6748451240264420610")
     @Test fun vimeoVideo() = share("Vimeo video", "https://vimeo.com/76979871")
     @Test fun redditVideo() = share("Reddit video", "https://www.reddit.com/r/videos/comments/6rrwyj/that_small_heart_attack/")
