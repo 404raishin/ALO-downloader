@@ -18,7 +18,7 @@ where -1 means unknown.
 
 yt-dlp updated in-app is the official zipapp (``yt-dlp-<version>.zip`` files in the update
 directory). The newest file is put first on sys.path; the pip copy bundled with the APK is
-the fallback.
+the fallback, and wins once an app update made it as new as the file.
 """
 
 import ctypes
@@ -28,6 +28,7 @@ import tempfile
 import threading
 
 import alo_streams
+import alo_versions
 
 _lock = threading.RLock()
 _local = threading.local()
@@ -35,6 +36,7 @@ _calls = {}
 _cancelled_early = set()
 _active = 0
 _loaded_path = None  # zipapp in use, None for the bundled copy
+_bundled_version = None
 _ERR_LIMIT = 512 * 1024
 
 
@@ -62,6 +64,13 @@ def _zipapps(update_dir):
         return []
     files = [os.path.join(update_dir, f) for f in os.listdir(update_dir) if f.endswith(".zip")]
     return sorted(files, key=lambda f: (os.path.getmtime(f), f), reverse=True)
+
+
+def _is_outdated(zipapp, update_dir):
+    global _bundled_version
+    if _bundled_version is None:
+        _bundled_version = alo_versions.bundled("yt_dlp", update_dir)
+    return alo_versions.is_outdated(os.path.basename(zipapp)[:-len(".zip")], _bundled_version)
 
 
 def _purge_modules():
@@ -93,7 +102,7 @@ def _load(update_dir):
     """Returns the yt_dlp module, switching to the newest zipapp when no call is running."""
     with _lock:
         if _active == 0:
-            candidates = _zipapps(update_dir)
+            candidates = [z for z in _zipapps(update_dir) if not _is_outdated(z, update_dir)]
             for wanted in candidates + [None]:
                 if wanted == _loaded_path:
                     break
@@ -104,7 +113,7 @@ def _load(update_dir):
                 _log("cannot load %s" % wanted)
                 _set_path(None)
                 _remove(wanted)
-            # Older zipapps are no longer imported from; remove them.
+            # Older and outdated zipapps are no longer imported from; remove them.
             for stale in _zipapps(update_dir):
                 if stale != _loaded_path:
                     _remove(stale)

@@ -11,12 +11,15 @@ data class EngineSwitches(
     val ytDlp: Boolean = true,
     val galleryDl: Boolean = true,
     val pageScan: Boolean = true,
+    /** Read Instagram posts in ALO's browser before trying the engines. */
+    val instagramBrowser: Boolean = true,
 ) {
     /** Engines the router may use. The page scan is not routed; it is offered separately. */
     val routable: Set<EngineType>
         get() = buildSet {
             if (ytDlp) add(EngineType.YT_DLP)
             if (galleryDl) add(EngineType.GALLERY_DL)
+            if (instagramBrowser) add(EngineType.INSTAGRAM)
             add(EngineType.TELEGRAM)
             // A task whose items were picked from the page scan always runs: the user chose them.
             add(EngineType.BROWSER)

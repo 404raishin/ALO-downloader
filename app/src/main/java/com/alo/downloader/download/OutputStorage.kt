@@ -46,6 +46,8 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
         perPlatform: Boolean,
         treeUri: String?,
         workDir: File,
+        /** Gets each file as it is saved, so they are not lost when a later one fails. */
+        onStored: suspend (StoredFile) -> Unit = {},
     ): List<StoredFile> = withContext(Dispatchers.IO) {
         files.map { file ->
             // Keep sub folders created by the engine (playlists, gallery albums).
@@ -56,7 +58,7 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
                 treeUri != null -> publishToTree(file, treeUri.toUri(), platform, perPlatform, subDir)
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> publishMediaStore(file, platform, perPlatform, subDir)
                 else -> publishLegacy(file, platform, perPlatform, subDir)
-            }
+            }.also { onStored(it) }
         }
     }
 
@@ -180,8 +182,14 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
         val name = FileNames.sanitize(file.name)
         val mime = FileNames.mimeType(name)
         val doc = dir.createFile(mime, name) ?: throw IOException("Cannot create $name")
-        context.contentResolver.openOutputStream(doc.uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
-            ?: throw IOException("Cannot write $name")
+        try {
+            context.contentResolver.openOutputStream(doc.uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                ?: throw IOException("Cannot write $name")
+        } catch (e: Exception) {
+            // Do not leave half a file in the user's folder.
+            runCatching { doc.delete() }
+            throw e
+        }
         val size = file.length()
         file.delete()
         return StoredFile(doc.uri, doc.name ?: name, mime, size, dir.name.orEmpty())
@@ -199,6 +207,13 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
     /** Private scratch space for one task; partial files survive pause/resume. */
     fun workDir(taskId: String): File =
         File(context.getExternalFilesDir(null) ?: context.filesDir, "work/$taskId")
+
+    fun exists(uri: Uri): Boolean = runCatching {
+        if (uri.scheme == "file") File(uri.path!!).exists()
+        else context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+    }.getOrDefault(false)
+
+    fun workDirs(): List<File> = workDir("x").parentFile?.listFiles()?.filter { it.isDirectory }.orEmpty()
 
     fun archiveFile(name: String): File = File(context.filesDir, "archive/$name").apply { parentFile?.mkdirs() }
 

@@ -14,11 +14,11 @@ class GalleryDlArgsTest {
     @Test
     fun `basic arguments end with url`() {
         val args = GalleryDlArgs.build(
-            "https://www.instagram.com/p/x/",
+            "https://www.pixiv.net/artworks/1",
             DownloadOptions(requestSleepSeconds = 1.5, proxy = "socks5://h:1"),
             File("/w"), File("/c.txt"), File("/a.sqlite3"),
         )
-        assertEquals("https://www.instagram.com/p/x/", args.last())
+        assertEquals("https://www.pixiv.net/artworks/1", args.last())
         assertEquals(File("/w").absolutePath, args.valueOf("--directory"))
         assertEquals(File("/c.txt").absolutePath, args.valueOf("--cookies"))
         assertEquals(File("/a.sqlite3").absolutePath, args.valueOf("--download-archive"))
@@ -57,5 +57,14 @@ class GalleryDlArgsTest {
         assertTrue(GalleryDlGeneric.extraArgs(DownloadOptions(playlistItems = "2")).isEmpty())
         val args = GalleryDlArgs.build(GalleryDlGeneric.url(url), DownloadOptions(), java.io.File("/w"), extraArgs = GalleryDlGeneric.extraArgs(DownloadOptions()))
         assertEquals(listOf("--filesize-min", "20k", "generic:$url"), args.takeLast(3))
+    }
+
+    @Test
+    fun `Instagram keeps gallery-dl's own slower pace`() {
+        val url = "https://www.instagram.com/stories/someone/"
+        fun sleep(seconds: Double) = GalleryDlArgs.build(url, DownloadOptions(requestSleepSeconds = seconds), File("/w")).valueOf("--sleep-request")
+        assertEquals(null, sleep(1.0))
+        assertEquals("20", sleep(20.0))
+        assertEquals(false, "--sleep-request" in GalleryDlArgs.listArgs(url, DownloadOptions(requestSleepSeconds = 1.0)))
     }
 }

@@ -164,7 +164,7 @@ class MediaLister @Inject constructor(
             }
             EngineType.TELEGRAM -> telegram.list(url, options)?.let { Outcome.Listed(it) } ?: Outcome.NotReadable(null)
             // Never routed: the page scan runs only after the engines above (see listForPicker).
-            EngineType.BROWSER -> Outcome.NotReadable(null)
+            EngineType.BROWSER, EngineType.INSTAGRAM -> Outcome.NotReadable(null)
         }
 
     private companion object {

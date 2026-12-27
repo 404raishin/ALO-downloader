@@ -289,7 +289,10 @@ fun DownloadSettingsScreen(
         PreferenceCategory(stringResource(R.string.pref_cat_advanced))
         SwitchPreference(
             title = stringResource(R.string.pref_custom_command),
-            summary = stringResource(R.string.pref_custom_command_summary),
+            summary = stringResource(
+                if (s.customCommandEnabled && s.selectedTemplateId < 0) R.string.pref_custom_command_no_template
+                else R.string.pref_custom_command_summary,
+            ),
             checked = s.customCommandEnabled,
             onCheckedChange = { viewModel.set(SettingKeys.customCommandEnabled, it) },
             icon = Icons.Outlined.Terminal,

@@ -4,6 +4,9 @@ import com.alo.downloader.core.engine.DownloadEngine
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.router.EngineRouter
+import com.alo.downloader.data.cookie.CookieRepository
+import com.alo.downloader.engine.browser.BrowserProcess
+import com.alo.downloader.engine.instagram.InstagramEngine
 import com.alo.downloader.engine.gallerydl.GalleryDlEngine
 import com.alo.downloader.engine.page.PageMediaEngine
 import com.alo.downloader.engine.ytdlp.YtDlpEngine
@@ -18,12 +21,15 @@ class EngineRegistry @Inject constructor(
     galleryDl: GalleryDlEngine,
     telegram: TelegramEngine,
     pageMedia: PageMediaEngine,
+    instagram: InstagramEngine,
+    private val cookies: CookieRepository,
 ) {
     private val engines: Map<EngineType, DownloadEngine> = mapOf(
         EngineType.YT_DLP to ytDlp,
         EngineType.GALLERY_DL to galleryDl,
         EngineType.TELEGRAM to telegram,
         EngineType.BROWSER to pageMedia,
+        EngineType.INSTAGRAM to instagram,
     )
 
     /**
@@ -31,12 +37,17 @@ class EngineRegistry @Inject constructor(
      * switched off (see [com.alo.downloader.core.router.EngineSwitches]); the result is empty
      * when every method the link could use is off.
      */
-    fun plan(
+    suspend fun plan(
         url: String,
         platform: Platform,
         forced: EngineType?,
         allowFallback: Boolean,
         available: Set<EngineType> = engines.keys,
-    ): List<DownloadEngine> =
-        EngineRouter.route(url, platform, forced, engines.keys intersect available, allowFallback).mapNotNull(engines::get)
+    ): List<DownloadEngine> {
+        val usable = if (platform == Platform.INSTAGRAM && !canBrowseInstagram()) available - EngineType.INSTAGRAM else available
+        return EngineRouter.route(url, platform, forced, engines.keys intersect usable, allowFallback).mapNotNull(engines::get)
+    }
+
+    /** Logged out, Instagram's page shows only its login form; before Android 9 there is no separate browser. */
+    private suspend fun canBrowseInstagram() = BrowserProcess.supported && cookies.isLoggedIn(Platform.INSTAGRAM)
 }

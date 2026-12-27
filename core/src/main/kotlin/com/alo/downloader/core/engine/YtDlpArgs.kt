@@ -34,7 +34,7 @@ object YtDlpArgs {
     fun formatSort(options: DownloadOptions): String? {
         if (options.audioOnly || !options.formatId.isNullOrBlank()) return null
         return when {
-            options.preferAv1 -> "vcodec:av01"
+            options.preferAv1 -> "res,vcodec:av01"
             options.container == VideoContainer.MP4 -> "res,ext:mp4:m4a"
             options.container == VideoContainer.WEBM -> "res,ext:webm:webm"
             else -> null
@@ -71,7 +71,7 @@ object YtDlpArgs {
         cookieFile?.let { opt("--cookies", it.absolutePath) }
         if (options.useArchive && archiveFile != null) opt("--download-archive", archiveFile.absolutePath)
         options.proxy?.takeIf { it.isNotBlank() }?.let { opt("--proxy", it) }
-        options.rateLimit?.takeIf { it.isNotBlank() }?.let { opt("-r", it) }
+        rateLimit(options.rateLimit)?.let { opt("-r", it) }
         if (options.forceIpv4) opt("--force-ipv4")
 
         if (options.downloadPlaylist) {
@@ -106,19 +106,23 @@ object YtDlpArgs {
             if (options.audioFormat != AudioFormat.BEST) opt("--audio-format", options.audioFormat.ytDlpName)
             opt("--audio-quality", "0")
         } else if (options.container != VideoContainer.DEFAULT) {
-            opt("--merge-output-format", options.container.ytDlpName)
+            // WebM cannot hold H.264/AAC; streams that do not fit are merged into MKV instead of failing.
+            opt("--merge-output-format", if (options.container == VideoContainer.WEBM) "webm/mkv" else options.container.ytDlpName)
         }
 
         if (options.subtitles || options.autoSubtitles) {
             if (options.subtitles) opt("--write-subs")
             if (options.autoSubtitles) opt("--write-auto-subs")
-            opt("--sub-langs", options.subtitleLanguages.ifBlank { "all" })
+            opt("--sub-langs", options.subtitleLanguages.ifBlank { DEFAULT_SUBTITLE_LANGUAGES })
             if (options.embedSubtitles && !options.audioOnly) opt("--embed-subs") else opt("--convert-subs", "srt")
         }
 
-        if (options.embedThumbnail) {
+        if (options.embedThumbnail && canHoldThumbnail(options)) {
             opt("--embed-thumbnail")
-            if (options.audioOnly) {
+            if (!options.audioOnly) {
+                // A site can serve a finished file in one of these, whatever container was asked for.
+                opt("--remux-video", REMUX_FOR_THUMBNAIL)
+            } else {
                 opt("--convert-thumbnails", "jpg")
                 if (options.cropAudioThumbnail) opt("--ppa", SQUARE_THUMBNAIL_PPA)
             }
@@ -129,8 +133,8 @@ object YtDlpArgs {
 
         when (options.sponsorBlock) {
             SponsorBlockMode.OFF -> Unit
-            SponsorBlockMode.MARK -> opt("--sponsorblock-mark", options.sponsorBlockCategories)
-            SponsorBlockMode.REMOVE -> opt("--sponsorblock-remove", options.sponsorBlockCategories)
+            SponsorBlockMode.MARK -> opt("--sponsorblock-mark", sponsorBlockCategories(options))
+            SponsorBlockMode.REMOVE -> opt("--sponsorblock-remove", sponsorBlockCategories(options))
         }
 
         args += custom
@@ -150,6 +154,9 @@ object YtDlpArgs {
 
     const val FAST_YOUTUBE_CLIENTS = "youtube:player_client=android_vr,android_sdkless"
 
+    /** Appended to any [build] result to turn subtitles off; `--embed-subs` alone would still write them. */
+    val NO_SUBTITLES = listOf("--no-write-subs", "--no-write-auto-subs", "--no-embed-subs")
+
     /** Options used to fetch metadata (formats, playlist entries) without downloading. */
     fun infoArgs(options: DownloadOptions, cookieFile: File? = null, flatPlaylist: Boolean = true): List<String> {
         val args = mutableListOf("--dump-single-json", "--no-warnings", "--no-colors")
@@ -160,6 +167,31 @@ object YtDlpArgs {
         if (options.forceIpv4) args += "--force-ipv4"
         return args
     }
+
+    /** [value] as yt-dlp and gallery-dl take it, or null when it means "no limit" (blank or zero). */
+    fun rateLimit(value: String?): String? =
+        value?.trim()?.takeIf { v -> v.isNotEmpty() && v.dropLastWhile { it.isLetter() }.toDoubleOrNull() != 0.0 }
+
+    /** yt-dlp fails the whole download when told to embed a thumbnail into WebM or WAV. */
+    private fun canHoldThumbnail(options: DownloadOptions) =
+        if (options.audioOnly) options.audioFormat != AudioFormat.WAV else options.container != VideoContainer.WEBM
+
+    /** The categories yt-dlp accepts for this mode; one it does not know makes it refuse to start. */
+    private fun sponsorBlockCategories(options: DownloadOptions): String {
+        val allowed = if (options.sponsorBlock == SponsorBlockMode.REMOVE) SKIPPABLE_CATEGORIES else SKIPPABLE_CATEGORIES + MARK_ONLY_CATEGORIES
+        val valid = options.sponsorBlockCategories.lowercase().split(CATEGORY_SEPARATOR).filter { it.removePrefix("-") in allowed }
+        // Only exclusions select nothing.
+        return if (valid.any { !it.startsWith("-") }) valid.joinToString(",") else DEFAULT_SPONSORBLOCK_CATEGORIES
+    }
+
+    private const val DEFAULT_SUBTITLE_LANGUAGES = "en.*,zh.*"
+    private const val DEFAULT_SPONSORBLOCK_CATEGORIES = "sponsor,selfpromo,interaction"
+    private const val REMUX_FOR_THUMBNAIL = "webm>mkv/flv>mkv/avi>mkv"
+    private val CATEGORY_SEPARATOR = Regex("""[,;\s]+""")
+    private val SKIPPABLE_CATEGORIES = setOf(
+        "sponsor", "intro", "outro", "selfpromo", "preview", "filler", "interaction", "music_offtopic", "hook", "all", "default",
+    )
+    private val MARK_ONLY_CATEGORIES = setOf("poi_highlight", "chapter")
 
     private fun outputTemplate(options: DownloadOptions): String {
         val template = options.filenameTemplate.ifBlank { DownloadOptions.DEFAULT_FILENAME_TEMPLATE }

@@ -41,8 +41,9 @@ extended to many platforms. All code, the name and the logo are original.
 | Link | First engine | Fallback |
 |---|---|---|
 | YouTube, Vimeo, Twitch, SoundCloud, Bilibili, TikTok videos, Facebook videos, Reddit videos | yt-dlp | gallery-dl |
-| Instagram reels / TV | yt-dlp | gallery-dl |
-| Instagram posts, carousels, stories, profiles | gallery-dl | yt-dlp |
+| Instagram posts, carousels, reels (logged in) | ALO's built-in browser | gallery-dl / yt-dlp |
+| Instagram reels / TV (not logged in) | yt-dlp | gallery-dl |
+| Instagram stories, profiles, posts (not logged in) | gallery-dl | yt-dlp |
 | X status links | yt-dlp (video) | gallery-dl (images) |
 | X profiles / media tabs | gallery-dl | yt-dlp |
 | Pinterest, Pixiv, DeviantArt, Imgur, Flickr, Tumblr, Weibo, Reddit galleries, TikTok photo posts, direct image links | gallery-dl | yt-dlp |
@@ -58,7 +59,9 @@ extended to many platforms. All code, the name and the logo are original.
   task card. Each grab is saved in `<download folder>/<domain>/<page title + date>/`; the picker lets you
   rename that folder, and Settings > Download > "Folders for picked website items" turns it off. The
   normal picker for websites (items listed by yt-dlp or gallery-dl) has the same folder field.
-- Settings > Engines > Download methods: switch yt-dlp, gallery-dl and the page scan on or off;
+- Instagram downloads run one at a time with random pauses. When Instagram asks for a check or
+  refuses the login, ALO stops and holds the rest until you have dealt with it
+- Settings > Engines > Download methods: switch yt-dlp, gallery-dl, Instagram in the built-in browser and the page scan on or off;
   a method that is off is skipped (all on by default)
 - One unified queue for every engine (Room database + foreground WorkManager worker)
 - Per-platform folders: `Download/ALO/Instagram`, `ALO/X`, `ALO/YouTube`, … via MediaStore
@@ -154,8 +157,11 @@ builds `assembleRelease` and creates a GitHub Release with the arm64-v8a APK and
 You can also publish a release without pushing a tag: **Actions → Build → Run workflow**, enter
 a tag such as `v0.1.0-beta.2` in *release_tag* (a `-` in the tag marks it as a pre-release).
 
-Release signing uses these repository secrets (without them the release APK is signed with
-the debug key so it is still installable):
+Tags are `vX.Y.Z` or `vX.Y.Z-beta.N`; the app's version comes from the tag.
+
+Release signing uses these repository secrets. `bash tools/setup-signing.sh`, run once on your own
+computer, creates the key and stores them; back up `~/alo-signing`. Without them each release gets
+a one-off key: it installs, but cannot update an older one, and uninstalling deletes ALO's logins.
 
 | Secret | Content |
 |---|---|

@@ -7,6 +7,8 @@ enum class FailureReason(
     /** True when logging in (again) is the likely fix. */
     val needsLogin: Boolean = false,
 ) {
+    /** The site wants the account's owner to confirm something (checkpoint, challenge) first. */
+    ACCOUNT_CHECK(110, needsLogin = true),
     LOGIN_REQUIRED(100, needsLogin = true),
     COOKIE_EXPIRED(95, needsLogin = true),
     PRIVATE_CONTENT(90, needsLogin = true),

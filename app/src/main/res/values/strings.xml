@@ -410,4 +410,21 @@
     <string name="picker_folder_hint">Inside the download folder. Edit it to use your own name, or clear it to save without a folder.</string>
     <string name="pref_page_scan_folders">Folders for picked website items</string>
     <string name="pref_page_scan_folders_summary">When you pick items from a website (page scan or the normal picker), save them in site / page title + date. You can rename it before downloading.</string>
+    <string name="paused_by_site">Paused so %1$s is not asked again. Fix the problem on the failed download first, then tap Resume.</string>
+    <string name="action_resume_all">Resume all</string>
+    <string name="no_app_for_file">No app can open this file</string>
+    <string name="engines_busy">Downloads are running. Pause or finish them first, then try again.</string>
+    <string name="pref_custom_command_no_template">No template is selected, so downloads stay as they are. Pick one under Command templates.</string>
+    <string name="pref_rate_limit_none">No limit</string>
+    <string name="pref_proxy_summary">Used by yt-dlp, gallery-dl and for files found on pages. Logins and the hidden browser connect without it.</string>
+    <string name="error_account_check">The site wants to check your account</string>
+    <string name="hint_account_check">Open the site in its app or a browser and finish its check yourself. ALO has stopped and will not try again on its own.</string>
+    <string name="account_expired">Login expired. Log in again.</string>
+    <string name="login_kept_saved">Not logged in here, so your saved login was kept</string>
+    <string name="login_nothing_yet">Nothing to save yet</string>
+    <string name="instagram_pause_line">Waiting a little before the next Instagram download</string>
+    <string name="updating_engines_line">Updating yt-dlp and gallery-dl, then trying again…</string>
+    <string name="files_not_deleted">%1$d files could not be deleted</string>
+    <string name="pref_instagram_browser">Instagram in the built-in browser</string>
+    <string name="pref_instagram_browser_summary">Opens posts and reels in the browser you logged in with, one at a time. The other methods are only used when that finds nothing.</string>
 </resources>

@@ -76,6 +76,16 @@ interface TaskDao {
     @Query("UPDATE tasks SET status = 'QUEUED' WHERE status IN ('PREPARING','RUNNING')")
     suspend fun resetInterrupted(): Int
 
+    /** Holds a platform's waiting tasks; [reason] marks them as held by ALO, not paused by the user. */
+    @Query("UPDATE tasks SET status = 'PAUSED', errorReason = :reason WHERE platform = :platform AND status = 'QUEUED'")
+    suspend fun holdQueued(platform: String, reason: FailureReason): Int
+
+    @Query("SELECT id FROM tasks WHERE platform = :platform AND status = 'PAUSED' AND errorReason IS NOT NULL")
+    suspend fun heldIds(platform: String): List<String>
+
+    @Query("SELECT id FROM tasks")
+    suspend fun allIds(): List<String>
+
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun delete(id: String)
 

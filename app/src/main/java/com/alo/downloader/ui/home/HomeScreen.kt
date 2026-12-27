@@ -62,6 +62,8 @@ import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.core.link.LinkExtractor
+import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.ui.common.EmptyState
 import com.alo.downloader.ui.common.SectionHeader
@@ -71,6 +73,7 @@ import com.alo.downloader.ui.common.TaskCard
 @Composable
 fun HomeScreen(
     onLogin: (Platform) -> Unit,
+    onSiteLogin: (String) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -87,7 +90,7 @@ fun HomeScreen(
     // Clipboard access is only allowed while the window has focus (Android 10+).
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(focused) {
-        if (focused) viewModel.onClipboard(clipboardText(context))
+        if (focused) viewModel.checkClipboard { if (copiedInAlo(context)) null else clipboardText(context) }
     }
 
     val toastQueued: (Int) -> Unit = { count ->
@@ -95,8 +98,11 @@ fun HomeScreen(
         else context.resources.getQuantityString(R.plurals.queued_count, count, count)
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
     }
+    val configure: (String) -> Unit = { text ->
+        if (LinkExtractor.extractFirst(text) != null) configureText = text else toastQueued(0)
+    }
     val download = {
-        if (settings.configureBeforeDownload && input.isNotBlank()) configureText = input
+        if (settings.configureBeforeDownload) configure(input)
         else viewModel.downloadInput(toastQueued)
     }
 
@@ -107,6 +113,7 @@ fun HomeScreen(
         onRetry = { viewModel.retry(it) },
         onDelete = { viewModel.delete(it) },
         onLogin = onLogin,
+        onSiteLogin = onSiteLogin,
         onCopyLink = { copyToClipboard(context, it) },
         onOpenLink = { openLink(context, it) },
         onFindInPage = if (settings.usePageScan) {
@@ -141,7 +148,7 @@ fun HomeScreen(
                     onToggleAudio = viewModel::toggleAudioOnly,
                     onPaste = { clipboardText(context)?.let(viewModel::setInput) },
                     onDownload = download,
-                    onConfigure = { if (input.isNotBlank()) configureText = input },
+                    onConfigure = { configure(input) },
                 )
             }
             clipboardLink?.let { link ->
@@ -154,7 +161,16 @@ fun HomeScreen(
                     )
                 }
             }
-            item { SectionHeader(stringResource(R.string.section_queue)) }
+            item {
+                Row {
+                    SectionHeader(stringResource(R.string.section_queue), Modifier.weight(1f))
+                    if (queue.count { it.task.status == DownloadStatus.PAUSED } >= 2) {
+                        TextButton(onClick = { viewModel.resumeAll() }, modifier = Modifier.padding(top = 6.dp, end = 16.dp)) {
+                            Text(stringResource(R.string.action_resume_all))
+                        }
+                    }
+                }
+            }
             if (queue.isEmpty()) {
                 item {
                     EmptyState(
@@ -173,7 +189,12 @@ fun HomeScreen(
     }
 
     configureText?.let { text ->
-        ConfigureSheet(text = text, onDismiss = { configureText = null })
+        ConfigureSheet(
+            text = text,
+            onDismiss = { configureText = null },
+            audioOnly = audioOverride,
+            onQueued = { viewModel.onSheetQueued(text) },
+        )
     }
     MediaPickerHost(viewModel.picker)
 }
@@ -277,9 +298,15 @@ fun clipboardText(context: Context): String? {
     return clip.getItemAt(0).coerceToText(context)?.toString()
 }
 
+/** Every clip ALO puts in the clipboard (links, error and diagnostics reports) has a label starting with this. */
+private const val CLIP_LABEL = "ALO"
+
+private fun copiedInAlo(context: Context): Boolean =
+    context.getSystemService(ClipboardManager::class.java)?.primaryClipDescription?.label?.startsWith(CLIP_LABEL) == true
+
 fun copyToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(ClipboardManager::class.java) ?: return
-    cm.setPrimaryClip(android.content.ClipData.newPlainText("link", text))
+    cm.setPrimaryClip(android.content.ClipData.newPlainText("$CLIP_LABEL link", text))
     Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
 }
 

@@ -1,5 +1,6 @@
 package com.alo.downloader.core.router
 
+import com.alo.downloader.core.instagram.InstagramLinks
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
@@ -40,9 +41,12 @@ object EngineRouter {
         val segments = path.split('/').filter { it.isNotEmpty() }
         return when (platform) {
             Platform.TELEGRAM -> listOf(TG, YT)
-            Platform.INSTAGRAM -> when (segments.firstOrNull()) {
-                "reel", "reels", "tv" -> listOf(YT, GDL)
-                else -> listOf(GDL, YT) // posts (often carousels), stories, highlights, profiles
+            Platform.INSTAGRAM -> {
+                val engines = when (segments.firstOrNull()) {
+                    "reel", "reels", "tv" -> listOf(YT, GDL)
+                    else -> listOf(GDL, YT) // posts (often carousels), stories, highlights, profiles
+                }
+                if (InstagramLinks.isPost(url)) listOf(EngineType.INSTAGRAM) + engines else engines
             }
             Platform.X -> when {
                 "status" in segments && "video" in segments -> listOf(YT, GDL)
@@ -63,4 +67,16 @@ object EngineRouter {
         FailureReason.CANCELED, FailureReason.STORAGE -> false
         else -> true
     }
+
+    /** [shouldFallback], but once Instagram objects to the account no other engine may knock again. */
+    fun shouldFallback(platform: Platform, reason: FailureReason): Boolean =
+        shouldFallback(reason) && !stopsAccount(platform, reason)
+
+    /**
+     * True when more requests with this account would make things worse. The queue then holds the
+     * platform's other tasks until the user has dealt with it.
+     */
+    fun stopsAccount(platform: Platform, reason: FailureReason): Boolean =
+        platform == Platform.INSTAGRAM &&
+            reason in setOf(FailureReason.ACCOUNT_CHECK, FailureReason.COOKIE_EXPIRED, FailureReason.RATE_LIMITED)
 }

@@ -129,4 +129,61 @@ class YtDlpArgsTest {
         val custom = DownloadOptions(customArgs = listOf("--extractor-args", "youtube:player_client=web"))
         assertEquals(null, YtDlpArgs.fastYoutubeArgs(custom, hasCookies = false))
     }
+
+    @Test
+    fun `thumbnail is not embedded where yt-dlp would fail`() {
+        assertFalse("--embed-thumbnail" in YtDlpArgs.build(DownloadOptions(container = VideoContainer.WEBM), dir))
+        val wav = YtDlpArgs.build(DownloadOptions(audioOnly = true, audioFormat = AudioFormat.WAV), dir)
+        assertFalse("--embed-thumbnail" in wav)
+        assertFalse("--ppa" in wav)
+        // The video container does not matter for audio.
+        val mp3 = DownloadOptions(audioOnly = true, audioFormat = AudioFormat.MP3, container = VideoContainer.WEBM)
+        assertTrue("--embed-thumbnail" in YtDlpArgs.build(mp3, dir))
+    }
+
+    @Test
+    fun `ready-made webm is remuxed only to hold a thumbnail`() {
+        assertTrue("webm>mkv" in YtDlpArgs.build(DownloadOptions(container = VideoContainer.MP4), dir).valueOf("--remux-video")!!.split("/"))
+        assertFalse("--remux-video" in YtDlpArgs.build(DownloadOptions(container = VideoContainer.WEBM), dir))
+        assertFalse("--remux-video" in YtDlpArgs.build(DownloadOptions(embedThumbnail = false), dir))
+        assertFalse("--remux-video" in YtDlpArgs.build(DownloadOptions(audioOnly = true), dir))
+    }
+
+    @Test
+    fun `webm container falls back to mkv when the streams do not fit`() {
+        assertEquals("webm/mkv", YtDlpArgs.build(DownloadOptions(container = VideoContainer.WEBM), dir).valueOf("--merge-output-format"))
+    }
+
+    @Test
+    fun `av1 preference keeps the resolution first`() {
+        assertEquals("res,vcodec:av01", YtDlpArgs.build(DownloadOptions(preferAv1 = true), dir).valueOf("-S"))
+    }
+
+    @Test
+    fun `blank subtitle languages mean the default`() {
+        assertEquals("en.*,zh.*", YtDlpArgs.build(DownloadOptions(subtitles = true, subtitleLanguages = " "), dir).valueOf("--sub-langs"))
+    }
+
+    @Test
+    fun `zero rate limit means no limit`() {
+        listOf("0", "0K", "0.0M", " ").forEach {
+            assertFalse(it, "-r" in YtDlpArgs.build(DownloadOptions(rateLimit = it), dir))
+        }
+        assertEquals("0.5M", YtDlpArgs.build(DownloadOptions(rateLimit = " 0.5M "), dir).valueOf("-r"))
+    }
+
+    @Test
+    fun `sponsorblock categories are cleaned for the mode`() {
+        fun remove(categories: String) = YtDlpArgs.build(
+            DownloadOptions(sponsorBlock = SponsorBlockMode.REMOVE, sponsorBlockCategories = categories), dir,
+        ).valueOf("--sponsorblock-remove")
+        fun mark(categories: String) = YtDlpArgs.build(
+            DownloadOptions(sponsorBlock = SponsorBlockMode.MARK, sponsorBlockCategories = categories), dir,
+        ).valueOf("--sponsorblock-mark")
+        assertEquals("sponsor,intro,outro", remove("Sponsor; intro  outro,"))
+        assertEquals("sponsor", remove("sponsor,poi_highlight,chapter,ads"))
+        assertEquals("poi_highlight,chapter", mark("poi_highlight,chapter,ads"))
+        assertEquals("all,-filler", remove("all,-filler"))
+        listOf("", "ads", "poi_highlight", "-filler").forEach { assertEquals(it, "sponsor,selfpromo,interaction", remove(it)) }
+    }
 }

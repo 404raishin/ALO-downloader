@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.alo.downloader.R
@@ -31,17 +32,27 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class ShareActivity : AppCompatActivity() {
-    @Inject lateinit var downloadManager: DownloadManager
     @Inject lateinit var settingsRepository: SettingsRepository
     private val picker: MediaPickerViewModel by viewModels()
 
     private var handled = false
+    private var overlayShown = false
+
+    /** Shares still reading the settings, not yet in the sheet or the picker flow. */
+    private var starting = 0
+
+    /** Links in the format sheet; null while it is closed. */
+    private val sheetText = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handled = savedInstanceState != null
+        if (savedInstanceState != null) {
+            // The shared links were handled already; without them this is an invisible screen in the way.
+            finish()
+            return
+        }
         // The clipboard can only be read once the window has focus (Android 10+).
-        if (intent?.action != ACTION_CLIPBOARD && !handled) {
+        if (intent?.action != ACTION_CLIPBOARD) {
             handled = true
             handle(SharedText.from(intent))
         }
@@ -72,12 +83,16 @@ class ShareActivity : AppCompatActivity() {
         val links = LinkExtractor.extractAll(text)
         if (links.isEmpty()) {
             Toast.makeText(this, R.string.no_link_found, Toast.LENGTH_SHORT).show()
-            finish()
+            finishIfIdle()
             return
         }
+        starting++
         lifecycleScope.launch {
             if (settingsRepository.current().configureBeforeDownload) {
-                showSheet(links.joinToString("\n"))
+                // A second share while the sheet is open adds its links to the first ones.
+                sheetText.value = (listOfNotNull(sheetText.value) + links).joinToString("\n")
+                starting--
+                showOverlay()
             } else {
                 queue(links)
             }
@@ -86,25 +101,36 @@ class ShareActivity : AppCompatActivity() {
 
     private suspend fun queue(links: List<String>) {
         val requests = links.map { DownloadManager.Request(it, priority = 1) }
-        if (picker.flow.needsListing(requests)) {
-            // A website or Telegram link: show what it holds and let the user pick.
-            showPicker()
-            picker.flow.submit(requests) { count ->
-                if (count > 0) Toast.makeText(this, resources.getQuantityString(R.plurals.queued_count, count, count), Toast.LENGTH_SHORT).show()
-                finish()
-            }
-            return
+        // Website and Telegram links: show what they hold and let the user pick.
+        if (picker.flow.needsListing(requests)) showOverlay()
+        starting--
+        picker.flow.submit(requests) { count ->
+            if (count > 0) Toast.makeText(this, resources.getQuantityString(R.plurals.queued_count, count, count), Toast.LENGTH_SHORT).show()
+            finishIfIdle()
         }
-        val ids = downloadManager.enqueue(requests)
-        Toast.makeText(this, resources.getQuantityString(R.plurals.queued_count, ids.size, ids.size), Toast.LENGTH_SHORT).show()
-        finish()
     }
 
-    private fun showPicker() {
+    /** Another share may still be in the picker or the format sheet; closing would drop its links. */
+    private fun finishIfIdle() {
+        if (starting == 0 && picker.flow.isIdle && sheetText.value == null) finish()
+    }
+
+    private fun showOverlay() {
+        if (overlayShown) return
+        overlayShown = true
         setContent {
             val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             AloTheme(settings) {
                 MediaPickerHost(picker.flow)
+                sheetText.value?.let { text ->
+                    ConfigureSheet(
+                        text = text,
+                        onDismiss = {
+                            sheetText.value = null
+                            finishIfIdle()
+                        },
+                    )
+                }
             }
         }
     }
@@ -114,14 +140,5 @@ class ShareActivity : AppCompatActivity() {
 
         fun clipboardIntent(context: Context): Intent =
             Intent(context, ShareActivity::class.java).setAction(ACTION_CLIPBOARD)
-    }
-
-    private fun showSheet(text: String) {
-        setContent {
-            val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
-            AloTheme(settings) {
-                ConfigureSheet(text = text, onDismiss = { finish() })
-            }
-        }
     }
 }

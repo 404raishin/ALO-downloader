@@ -17,10 +17,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.core.engine.YtDlpArgs
 import com.alo.downloader.data.settings.SettingKeys
 
 private val RATE = Regex("""^\d+(\.\d+)?[KMG]?$""", RegexOption.IGNORE_CASE)
 private val PROXY = Regex("""^(https?|socks4a?|socks5h?)://\S+$""", RegexOption.IGNORE_CASE)
+private val PROXY_WITHOUT_PORT = Regex("""^(\w+)://((?:[^/@\s]*@)?(?:\[[^\]]+\]|[^/:\s]+)):?(/.*)?$""")
+
+/** Each engine assumes another port when a proxy address has none, so ALO always stores one. */
+internal fun withDefaultPort(proxy: String): String {
+    val (scheme, host, rest) = PROXY_WITHOUT_PORT.find(proxy.trim())?.destructured ?: return proxy.trim()
+    val port = if (scheme.startsWith("socks", ignoreCase = true)) 1080 else 8080
+    return "$scheme://$host:$port$rest"
+}
 
 @Composable
 fun NetworkSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
@@ -39,7 +48,7 @@ fun NetworkSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
             title = stringResource(R.string.pref_wifi_only),
             summary = stringResource(R.string.pref_wifi_only_summary),
             checked = s.wifiOnly,
-            onCheckedChange = { viewModel.set(SettingKeys.wifiOnly, it) },
+            onCheckedChange = { viewModel.setWifiOnly(it) },
             icon = Icons.Outlined.Wifi,
         )
         SwitchPreference(
@@ -54,13 +63,15 @@ fun NetworkSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
         TextPreference(
             title = stringResource(R.string.pref_rate_limit),
             value = s.rateLimit,
-            onValueChange = { viewModel.set(SettingKeys.rateLimit, it) },
+            summary = YtDlpArgs.rateLimit(s.rateLimit) ?: stringResource(R.string.pref_rate_limit_none),
+            onValueChange = { viewModel.set(SettingKeys.rateLimit, YtDlpArgs.rateLimit(it).orEmpty()) },
             placeholder = stringResource(R.string.pref_rate_limit_hint),
             icon = Icons.Outlined.Speed,
             validate = { if (it.isBlank() || RATE.matches(it.trim())) null else context.getString(R.string.pref_rate_limit_error) },
         )
         SwitchPreference(
             title = stringResource(R.string.pref_proxy),
+            summary = stringResource(R.string.pref_proxy_summary),
             checked = s.proxyEnabled,
             onCheckedChange = { viewModel.set(SettingKeys.proxyEnabled, it) },
             icon = Icons.Outlined.VpnKey,
@@ -68,7 +79,8 @@ fun NetworkSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
         TextPreference(
             title = stringResource(R.string.pref_proxy_url),
             value = s.proxyUrl,
-            onValueChange = { viewModel.set(SettingKeys.proxyUrl, it) },
+            summary = s.proxyUrl.ifBlank { stringResource(R.string.not_set) },
+            onValueChange = { viewModel.set(SettingKeys.proxyUrl, withDefaultPort(it)) },
             placeholder = "socks5://127.0.0.1:1080",
             enabled = s.proxyEnabled,
             icon = Icons.Outlined.Lan,

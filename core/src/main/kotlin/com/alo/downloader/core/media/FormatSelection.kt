@@ -3,11 +3,13 @@ package com.alo.downloader.core.media
 object FormatSelection {
     /**
      * Builds a yt-dlp `-f` value from the formats picked in the UI. Video-only streams are
-     * merged with the chosen (or best) audio; muxed streams are used as they are.
+     * merged with the chosen (or best) audio; muxed streams are used as they are. Without a
+     * picked video it is null: an audio stream left over from audio mode must not override the
+     * chosen video quality.
      */
     fun combine(video: MediaFormat?, audio: MediaFormat?, audioOnly: Boolean): String? = when {
         audioOnly -> audio?.id
-        video == null -> audio?.let { "bv*+${it.id}/b" }
+        video == null -> null
         video.hasAudio -> video.id
         audio != null -> "${video.id}+${audio.id}"
         else -> "${video.id}+ba/${video.id}"

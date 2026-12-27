@@ -1,5 +1,6 @@
 package com.alo.downloader.ui.library
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -81,7 +82,9 @@ fun LibraryScreen(
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val platform by viewModel.platform.collectAsStateWithLifecycle()
     val platforms by viewModel.platforms.collectAsStateWithLifecycle()
-    var searching by remember { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    // A filter the user cannot see would look like missing downloads.
+    val searching = searchOpen || query.isNotEmpty()
     var grid by rememberSaveable { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<String?>(null) }
@@ -93,7 +96,7 @@ fun LibraryScreen(
         onLogin = onLogin,
         onCopyLink = { copyToClipboard(context, it) },
         onOpenLink = { openLink(context, it) },
-        onOpen = { item -> onOpenItem(item) },
+        onOpen = onOpenItem,
     )
 
     Scaffold(
@@ -108,7 +111,7 @@ fun LibraryScreen(
                             stringResource(if (grid) R.string.view_list else R.string.view_grid),
                         )
                     }
-                    IconButton(onClick = { searching = !searching; if (!searching) viewModel.query.value = "" }) {
+                    IconButton(onClick = { searchOpen = !searching; if (searching) viewModel.query.value = "" }) {
                         Icon(Icons.Outlined.Search, stringResource(R.string.search))
                     }
                     IconButton(onClick = { confirmClear = true }) {
@@ -172,7 +175,12 @@ fun LibraryScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { viewModel.delete(id, alsoFiles); deleting = null }) { Text(stringResource(R.string.action_delete)) } },
+            confirmButton = { TextButton(onClick = {
+                viewModel.delete(id, alsoFiles) {
+                    Toast.makeText(context, context.getString(R.string.files_not_deleted, it), Toast.LENGTH_LONG).show()
+                }
+                deleting = null
+            }) { Text(stringResource(R.string.action_delete)) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
@@ -268,19 +276,4 @@ private fun filterLabel(f: MediaFilter) = when (f) {
     MediaFilter.VIDEO -> stringResource(R.string.filter_video)
     MediaFilter.AUDIO -> stringResource(R.string.filter_audio)
     MediaFilter.IMAGE -> stringResource(R.string.filter_image)
-}
-
-/** Opens the first file of a finished task in another app. */
-fun openExternally(context: android.content.Context, item: TaskWithFiles) {
-    item.files.firstOrNull()?.let { openExternally(context, it) }
-}
-
-fun openExternally(context: android.content.Context, f: DownloadedFileEntity) {
-    runCatching {
-        context.startActivity(
-            android.content.Intent(android.content.Intent.ACTION_VIEW)
-                .setDataAndType(android.net.Uri.parse(f.uri), f.mimeType)
-                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-    }
 }

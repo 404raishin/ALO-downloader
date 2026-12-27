@@ -1,5 +1,8 @@
 package com.alo.downloader.ui.accounts
 
+import android.webkit.RenderProcessGoneDetail
+import android.annotation.TargetApi
+import com.alo.downloader.data.cookie.CaptureResult
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.util.Log
@@ -87,6 +90,15 @@ fun WebLoginScreen(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
     var detected by remember { mutableStateOf(false) }
+    // A login the site refused is still in the browser when this opens; it only counts once it changes.
+    val loginAtOpen = remember { if (siteMode) emptySet() else viewModel.webViewLogin(platform) }
+    var saving by remember { mutableStateOf(false) }
+    val checkLogin: (String?) -> Unit = { url ->
+        if (!siteMode && !detected && !LoginPageRules.stillSigningIn(url)) {
+            val login = viewModel.webViewLogin(platform)
+            detected = login.isNotEmpty() && (login != loginAtOpen || !viewModel.isExpired(platform))
+        }
+    }
     val warningShown by viewModel.instagramWarningShown.collectAsStateWithLifecycle()
     var showWarningDialog by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<Pair<LoginProblem, String>?>(null) }
@@ -104,13 +116,14 @@ fun WebLoginScreen(
             // The other way: the WebView's own user agent and the site's home page,
             // which shows the login form when signed out.
             LoginWebView.useStockUserAgent(wv)
-            wv.loadUrl(if (siteMode) homeUrl else "https://www.${platform.domains.first()}/")
+            wv.loadUrl(if (siteMode) homeUrl else platform.domains.firstOrNull()?.let { "https://www.$it/" } ?: homeUrl)
         }
         Unit
     }
 
     val save = if (siteMode) {
         {
+            saving = true
             viewModel.captureSite(visitedHosts.toList()) { count ->
                 Toast.makeText(
                     context,
@@ -123,10 +136,16 @@ fun WebLoginScreen(
         }
     } else {
         {
-        viewModel.capture(platform) { loggedIn ->
+        saving = true
+        viewModel.capture(platform) { result ->
             Toast.makeText(
                 context,
-                if (loggedIn) R.string.login_saved else R.string.login_saved_partial,
+                when (result) {
+                    CaptureResult.LOGGED_IN -> R.string.login_saved
+                    CaptureResult.COOKIES_ONLY -> R.string.login_saved_partial
+                    CaptureResult.KEPT_SAVED_LOGIN -> R.string.login_kept_saved
+                    CaptureResult.NOTHING -> R.string.login_nothing_yet
+                },
                 Toast.LENGTH_SHORT,
             ).show()
             onDone()
@@ -148,7 +167,7 @@ fun WebLoginScreen(
                 },
                 actions = {
                     IconButton(onClick = { webView?.reload() }) { Icon(Icons.Outlined.Refresh, stringResource(R.string.reload)) }
-                    TextButton(onClick = save) { Text(stringResource(R.string.save)) }
+                    TextButton(onClick = save, enabled = !saving) { Text(stringResource(R.string.save)) }
                 },
             )
         },
@@ -180,7 +199,7 @@ fun WebLoginScreen(
                 )
             }
             if (detected) {
-                Button(onClick = save, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Button(onClick = save, enabled = !saving, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                     Text(stringResource(R.string.login_detected_save))
                 }
             }
@@ -232,7 +251,7 @@ fun WebLoginScreen(
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 loading = false
-                                if (!detected && viewModel.webViewLoggedIn(platform)) detected = true
+                                checkLogin(url)
                                 // Sites draw the form with scripts; check a little later
                                 // whether anything showed up, and say so if not.
                                 val token = pageToken
@@ -249,6 +268,18 @@ fun WebLoginScreen(
                                         }
                                     }
                                 }, BLANK_CHECK_DELAY_MS)
+                            }
+
+                            // Single-page sites finish the login without loading a new page.
+                            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) = checkLogin(url)
+
+                            // Without this, Android ends the app, downloads included, when it
+                            // reclaims the page's renderer (e.g. while the user reads a 2FA code).
+                            @TargetApi(26)
+                            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                                Log.w(TAG, "login page's renderer is gone")
+                                onDone()
+                                return true
                             }
 
                             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {

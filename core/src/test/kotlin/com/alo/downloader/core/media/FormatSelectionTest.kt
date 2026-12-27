@@ -14,7 +14,12 @@ class FormatSelectionTest {
         assertEquals("18", FormatSelection.combine(f("18", "avc1", "mp4a"), f("140", "none", "mp4a"), false))
         assertEquals("140", FormatSelection.combine(f("137", "avc1", "none"), f("140", "none", "mp4a"), true))
         assertNull(FormatSelection.combine(null, null, false))
-        assertEquals("bv*+251/b", FormatSelection.combine(null, f("251", "none", "opus"), false))
+    }
+
+    @Test
+    fun `an audio stream left over from audio mode does not replace the video quality`() {
+        assertNull(FormatSelection.combine(null, f("251", "none", "opus"), false))
+        assertEquals("251", FormatSelection.combine(null, f("251", "none", "opus"), true))
     }
 
     @Test

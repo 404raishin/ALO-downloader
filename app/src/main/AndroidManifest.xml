@@ -31,8 +31,11 @@
         android:theme="@style/Theme.ALO"
         tools:targetApi="34">
 
+        <!-- Recreating it reloads the login page, which loses a half-done two-factor step. Not
+             uiMode or locale: theme and language changes still need a fresh activity. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">

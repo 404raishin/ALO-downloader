@@ -1,5 +1,6 @@
 package com.alo.downloader.engine.browser
 
+import com.alo.downloader.engine.instagram.InstagramPageWork
 import com.alo.downloader.engine.page.PageScanRaw
 import com.alo.downloader.engine.page.PageScanWork
 import android.app.Service
@@ -104,6 +105,20 @@ class BackgroundBrowserService : Service() {
             )
             bundle(raw)
         }
+        P.OP_INSTAGRAM -> {
+            val raw = InstagramPageWork(this).run(
+                url = requireNotNull(request.getString(P.KEY_PAGE_URL)) { "no page address" },
+                html = request.getString(P.KEY_HTML),
+                timeoutMs = request.getLong(P.KEY_TIMEOUT_MS, 30_000),
+            )
+            Bundle().apply {
+                putString(P.KEY_SCRIPT_JSON, raw.script)
+                putInt(P.KEY_HTTP_STATUS, raw.pageStatus)
+                putBoolean(P.KEY_SESSION_ALIVE, raw.sessionAlive)
+                putString(P.KEY_PAGE_URL, raw.finalUrl)
+            }
+        }
+
         P.OP_DEBUG_READ_COOKIES -> {
             check(BuildConfig.DEBUG) { "debug builds only" }
             Bundle().apply {

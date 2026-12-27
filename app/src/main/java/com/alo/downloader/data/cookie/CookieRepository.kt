@@ -23,7 +23,18 @@ data class AccountStatus(
     val loggedIn: Boolean,
     val savedAt: Long?,
     val source: CookieSource?,
+    /** The site refused the saved login the last time it was used. */
+    val expired: Boolean = false,
 )
+
+enum class CaptureResult {
+    LOGGED_IN,
+    /** Saved, but there is no login among them. */
+    COOKIES_ONLY,
+    /** The browser is logged out; the login saved earlier was left alone. */
+    KEPT_SAVED_LOGIN,
+    NOTHING,
+}
 
 /** Cookies saved for one website outside the built-in login list, grouped by site (example.com). */
 data class SiteStatus(val site: String, val cookieCount: Int, val savedAt: Long?)
@@ -59,6 +70,7 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
                 loggedIn = stored != null && NetscapeCookies.hasAuthCookie(p, stored.cookies, now),
                 savedAt = stored?.savedAt,
                 source = stored?.source,
+                expired = stored?.expired == true,
             )
         }
         _sites.value = sitePlatforms
@@ -66,6 +78,19 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
             .groupBy { SiteAddress.siteOf(it.first.domain) }
             .map { (site, entries) -> SiteStatus(site, entries.size, entries.maxOf { it.second }) }
             .sortedBy { it.site }
+    }
+
+    suspend fun isLoggedIn(platform: Platform): Boolean = withContext(Dispatchers.IO) { hasSavedLogin(platform) }
+
+    private fun hasSavedLogin(platform: Platform): Boolean =
+        NetscapeCookies.hasAuthCookie(platform, cookiesFor(platform), System.currentTimeMillis() / 1000)
+
+    fun isExpired(platform: Platform): Boolean = accounts.value.any { it.platform == platform && it.expired }
+
+    /** Called when a site refused the saved login, so Accounts stops calling it connected. */
+    suspend fun markExpired(platform: Platform) {
+        withContext(Dispatchers.IO) { if (vault.get(platform) != null) vault.markExpired(platform) }
+        refreshStatus()
     }
 
     fun cookiesFor(platform: Platform): List<CookieEntry> {
@@ -97,24 +122,32 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
     }
 
     /**
-     * Copies the cookies the built-in WebView holds for [platform] into the vault.
-     * Returns true when an authentication cookie was found (i.e. the user is logged in).
+     * Copies the cookies the built-in WebView holds for [platform] into the vault. Cookies of a
+     * logged-out browser never replace a saved (for example imported) login.
      */
-    suspend fun captureFromWebView(platform: Platform): Boolean = withContext(Dispatchers.Main) {
-        val manager = CookieManager.getInstance()
-        manager.flush()
+    suspend fun captureFromWebView(platform: Platform): CaptureResult = withContext(Dispatchers.Main) {
+        CookieManager.getInstance().flush()
         val now = System.currentTimeMillis() / 1000
-        val captured = hostsFor(platform).flatMap { host ->
-            NetscapeCookies.fromHeader(manager.getCookie("https://$host/"), host, now)
-        }
         // The same cookie shows up for www. and the bare domain; keep one copy.
-        val unique = NetscapeCookies.merge(emptyList(), captured)
-        val loggedIn = NetscapeCookies.hasAuthCookie(platform, unique, now)
-        if (unique.isNotEmpty()) {
-            withContext(Dispatchers.IO) { vault.put(platform, unique, CookieSource.WEB_LOGIN) }
+        val captured = NetscapeCookies.merge(emptyList(), webViewCookies(platform, now))
+        val loggedIn = NetscapeCookies.hasAuthCookie(platform, captured, now)
+        val result = withContext(Dispatchers.IO) {
+            when {
+                captured.isEmpty() -> CaptureResult.NOTHING
+                !loggedIn && hasSavedLogin(platform) -> CaptureResult.KEPT_SAVED_LOGIN
+                else -> {
+                    vault.put(platform, captured, CookieSource.WEB_LOGIN)
+                    if (loggedIn) CaptureResult.LOGGED_IN else CaptureResult.COOKIES_ONLY
+                }
+            }
         }
         refreshStatus()
-        loggedIn
+        result
+    }
+
+    private fun webViewCookies(platform: Platform, now: Long): List<CookieEntry> {
+        val manager = CookieManager.getInstance()
+        return hostsFor(platform).flatMap { host -> NetscapeCookies.fromHeader(manager.getCookie("https://$host/"), host, now) }
     }
 
     /**
@@ -158,18 +191,16 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
         refreshStatus()
     }
 
-    /** True when the WebView currently holds an auth cookie for [platform]. */
-    fun webViewLoggedIn(platform: Platform): Boolean {
-        val manager = CookieManager.getInstance()
-        val now = System.currentTimeMillis() / 1000
-        val cookies = hostsFor(platform).flatMap { NetscapeCookies.fromHeader(manager.getCookie("https://$it/"), it, now) }
-        return platform.authCookies.isNotEmpty() && NetscapeCookies.hasAuthCookie(platform, cookies, now)
-    }
+    /** The values of the auth cookies the WebView holds for [platform]; empty when logged out. */
+    fun webViewLogin(platform: Platform): Set<String> =
+        webViewCookies(platform, System.currentTimeMillis() / 1000)
+            .filter { it.name in platform.authCookies && it.value.isNotBlank() }
+            .map { "${it.name}=${it.value}" }.toSet()
 
     /** Forgets the stored cookies and logs the WebView out of the platform. */
     suspend fun clear(platform: Platform) {
         withContext(Dispatchers.IO) { vault.clear(platform) }
-        withContext(Dispatchers.Main) { expireWebViewCookies(hostsFor(platform)) }
+        withContext(Dispatchers.Main) { expireWebViewCookies(hostsFor(platform) + if (platform == Platform.YOUTUBE) GOOGLE_HOSTS else emptyList()) }
         refreshStatus()
     }
 
@@ -178,9 +209,11 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
         for (host in hosts) {
             val header = manager.getCookie("https://$host/") ?: continue
             header.split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }.forEach { name ->
-                listOf(host, ".${host.removePrefix("www.")}").forEach { domain ->
+                // Host-only and "__Host-" cookies only match without a Domain, and "__Secure-" ones
+                // are refused without Secure.
+                listOf("", "; Domain=$host", "; Domain=.${host.removePrefix("www.")}").forEach { domain ->
                     suspendCancellableCoroutine { cont ->
-                        manager.setCookie("https://$host/", "$name=; Max-Age=0; Domain=$domain; Path=/") { cont.resume(Unit) }
+                        manager.setCookie("https://$host/", "$name=; Max-Age=0; Path=/; Secure$domain") { cont.resume(Unit) }
                     }
                 }
             }
@@ -191,4 +224,9 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
     private fun hostsFor(platform: Platform): List<String> = platform.domains.flatMap { d ->
         if (d.count { it == '.' } >= 2) listOf(d) else listOf(d, "www.$d", "m.$d")
     }.distinct()
+
+    private companion object {
+        /** YouTube's login is a Google login. */
+        val GOOGLE_HOSTS = listOf("google.com", "www.google.com", "accounts.google.com")
+    }
 }

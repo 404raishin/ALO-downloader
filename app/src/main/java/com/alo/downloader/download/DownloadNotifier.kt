@@ -19,8 +19,11 @@ import com.alo.downloader.MainActivity
 import com.alo.downloader.R
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.FailureReason
+import com.alo.downloader.core.model.Platform
 import com.alo.downloader.data.db.DownloadTaskEntity
 import com.alo.downloader.ui.common.failureReasonText
+import com.alo.downloader.ui.common.siteLoginUrl
+import com.alo.downloader.ui.common.viewFileIntent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -100,8 +103,8 @@ class DownloadNotifier @Inject constructor(@ApplicationContext private val conte
 
     fun showCompleted(task: DownloadTaskEntity, firstFile: Uri?, mime: String?, fileCount: Int) {
         val open = firstFile?.let {
-            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(it, mime ?: "*/*")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            // A file outside the shared folders has no address to hand out; open the app instead.
+            val intent = runCatching { viewFileIntent(context, it, mime ?: "*/*") }.getOrNull() ?: return@let null
             PendingIntent.getActivity(context, task.id.notificationId(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         } ?: openAppIntent()
         val text = if (task.alreadyDownloaded) context.getString(R.string.status_already_downloaded)
@@ -126,7 +129,14 @@ class DownloadNotifier @Inject constructor(@ApplicationContext private val conte
             .setContentIntent(openAppIntent())
             .addAction(0, context.getString(R.string.action_retry), actionIntent(NotificationActionReceiver.ACTION_RETRY, task.id))
         if (reason.needsLogin) {
-            builder.addAction(0, context.getString(R.string.action_login), openAppIntent(loginPlatform = task.platform))
+            val platform = Platform.fromId(task.platform)
+            val siteUrl = siteLoginUrl(platform, task.url)
+            val login = when {
+                siteUrl != null -> loginIntent(MainActivity.EXTRA_LOGIN_URL, siteUrl)
+                platform.supportsWebLogin || platform == Platform.TELEGRAM -> loginIntent(MainActivity.EXTRA_LOGIN_PLATFORM, platform.id)
+                else -> null
+            }
+            login?.let { builder.addAction(0, context.getString(R.string.action_login), it) }
         }
         notify(task.id.notificationId(), builder.build())
     }
@@ -140,14 +150,17 @@ class DownloadNotifier @Inject constructor(@ApplicationContext private val conte
         if (granted) manager.notify(id, notification)
     }
 
-    private fun openAppIntent(loginPlatform: String? = null): PendingIntent {
+    private fun openAppIntent(): PendingIntent = openAppIntent(0) { }
+
+    /** The request code differs per target: extras alone do not make a new PendingIntent. */
+    private fun loginIntent(extra: String, value: String): PendingIntent =
+        openAppIntent((extra + value).hashCode()) { putExtra(extra, value) }
+
+    private fun openAppIntent(requestCode: Int, extras: Intent.() -> Unit): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        loginPlatform?.let { intent.putExtra(MainActivity.EXTRA_LOGIN_PLATFORM, it) }
-        return PendingIntent.getActivity(
-            context, loginPlatform?.hashCode() ?: 0, intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+            .apply(extras)
+        return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     private fun actionIntent(action: String, taskId: String): PendingIntent {

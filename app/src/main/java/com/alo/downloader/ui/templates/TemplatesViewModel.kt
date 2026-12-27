@@ -29,7 +29,7 @@ class TemplatesViewModel @Inject constructor(
 
     fun delete(id: Long) = viewModelScope.launch {
         dao.delete(id)
-        if (selectedId.value == id) settings.set(SettingKeys.customCommandEnabled, false)
+        if (settings.current().selectedTemplateId == id) select(-1)
     }
 
     /** Makes [id] the active template (or turns custom commands off with -1). */

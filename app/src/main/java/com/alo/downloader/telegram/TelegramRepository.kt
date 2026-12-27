@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.SecureRandom
 import java.util.Locale
@@ -72,8 +74,23 @@ class TelegramRepository @Inject constructor(
             return@withLock null
         }
         session = created
-        sessionStateJob = scope.launch { created.auth.collectLatest { _auth.value = it } }
+        sessionStateJob = scope.launch {
+            created.auth.collectLatest { state ->
+                _auth.value = state
+                if (state is TelegramAuth.Closed) scope.launch { replaceEnded(created) }
+            }
+        }
         created
+    }
+
+    /** A closed TDLib client never works again (logged out from another device): start a new one. */
+    private suspend fun replaceEnded(ended: TdlibSession) {
+        mutex.withLock {
+            if (session !== ended) return
+            closeSession()
+            _auth.value = TelegramAuth.Starting
+        }
+        ensureSession()
     }
 
     /** Random key for TDLib's local database, kept in the encrypted vault. */
@@ -85,10 +102,11 @@ class TelegramRepository @Inject constructor(
     }
 
     suspend fun configure(apiId: String, apiHash: String) {
-        vault.putSecret(KEY_API_ID, apiId.trim())
-        vault.putSecret(KEY_API_HASH, apiHash.trim())
-        restart()
-        _auth.value = TelegramAuth.Starting
+        endSession(logOut = false) {
+            vault.putSecret(KEY_API_ID, apiId.trim())
+            vault.putSecret(KEY_API_HASH, apiHash.trim())
+            _auth.value = TelegramAuth.Starting
+        }
         ensureSession()
     }
 
@@ -112,29 +130,42 @@ class TelegramRepository @Inject constructor(
     }
 
     suspend fun logOut() {
-        runCatching { session?.logOut() }
-        restart()
-        dataDir.deleteRecursively()
-        vault.putSecret(KEY_DB, null)
-        _auth.value = if (isConfigured) TelegramAuth.Starting else TelegramAuth.NotConfigured
+        endSession(logOut = true) {
+            dataDir.deleteRecursively()
+            vault.putSecret(KEY_DB, null)
+            _auth.value = if (isConfigured) TelegramAuth.Starting else TelegramAuth.NotConfigured
+        }
         if (isConfigured) ensureSession()
     }
 
     /** Forgets API credentials and the local session. */
     suspend fun reset() {
-        runCatching { session?.logOut() }
-        restart()
-        dataDir.deleteRecursively()
-        vault.putSecret(KEY_API_ID, null)
-        vault.putSecret(KEY_API_HASH, null)
-        vault.putSecret(KEY_DB, null)
-        _auth.value = TelegramAuth.NotConfigured
+        endSession(logOut = true) {
+            dataDir.deleteRecursively()
+            vault.putSecret(KEY_API_ID, null)
+            vault.putSecret(KEY_API_HASH, null)
+            vault.putSecret(KEY_DB, null)
+            _auth.value = TelegramAuth.NotConfigured
+        }
     }
 
-    private suspend fun restart() = mutex.withLock {
+    /**
+     * Closes the session, then runs [cleanUp] before anyone can start a new one. Leaving the
+     * screen must not stop this halfway, so it is not cancellable (close() is time-limited).
+     */
+    private suspend fun endSession(logOut: Boolean, cleanUp: () -> Unit) = withContext(NonCancellable + Dispatchers.IO) {
+        mutex.withLock {
+            closeSession(logOut)
+            cleanUp()
+        }
+    }
+
+    /** Call with [mutex] held. */
+    private suspend fun closeSession(logOut: Boolean = false) {
+        // First, so the ending session's states are not shown and do not start a new one.
         sessionStateJob?.cancel()
         sessionStateJob = null
-        session?.close()
+        session?.close(logOut)
         session = null
     }
 

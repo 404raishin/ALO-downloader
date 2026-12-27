@@ -60,6 +60,7 @@ class EngineUpdater @Inject constructor(
     private suspend fun requireIdle(busyAllowance: Int = 0) {
         if (taskDao.runningCount() > busyAllowance) throw EngineBusyException()
     }
+
     suspend fun versions(): EngineVersions = withContext(Dispatchers.IO) {
         ytDlp.ensureReady()
         val yt = ytDlp.version()
@@ -123,6 +124,7 @@ class EngineUpdater @Inject constructor(
 
     /** Removes in-app updates and returns to the yt-dlp version bundled with the APK. */
     suspend fun resetYtDlp() = withContext(Dispatchers.IO) {
+        requireIdle()
         ytDlp.updateDir.listFiles()?.forEach { it.delete() }
         // Asking for the version makes the bridge drop the removed zipapp and load the bundled copy.
         ytDlp.version()
@@ -185,15 +187,19 @@ class EngineUpdater @Inject constructor(
     }
 
     /** Removes in-app updates and returns to the gallery-dl version bundled with the APK. */
-    fun resetGalleryDl() {
+    suspend fun resetGalleryDl() = withContext(Dispatchers.IO) {
+        requireIdle()
         galleryDl.wheelDir.listFiles()?.forEach { it.delete() }
+        // Asking for the version makes the bridge forget the removed wheel.
+        galleryDl.version()
+        Unit
     }
 
     /** Runs both updates, ignoring individual failures; used by the periodic worker. */
     suspend fun updateAll(): List<Result<UpdateResult>> {
         val channel = settings.current().updateChannel
         val results = listOf(runCatching { updateYtDlp(channel) }, runCatching { updateGalleryDl() })
-        settings.set(SettingKeys.lastEngineUpdateCheck, System.currentTimeMillis())
+        if (results.any { it.isSuccess }) settings.set(SettingKeys.lastEngineUpdateCheck, System.currentTimeMillis())
         return results
     }
 

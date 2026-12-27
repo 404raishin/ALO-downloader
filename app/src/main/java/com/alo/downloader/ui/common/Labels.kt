@@ -9,6 +9,7 @@ import com.alo.downloader.core.model.Platform
 
 @StringRes
 fun failureReasonText(reason: FailureReason): Int = when (reason) {
+    FailureReason.ACCOUNT_CHECK -> R.string.error_account_check
     FailureReason.LOGIN_REQUIRED -> R.string.error_login_required
     FailureReason.COOKIE_EXPIRED -> R.string.error_cookie_expired
     FailureReason.PRIVATE_CONTENT -> R.string.error_private
@@ -29,6 +30,7 @@ fun failureReasonText(reason: FailureReason): Int = when (reason) {
 @StringRes
 fun failureHintText(reason: FailureReason): Int? = when (reason) {
     FailureReason.LOGIN_REQUIRED, FailureReason.PRIVATE_CONTENT -> R.string.hint_login
+    FailureReason.ACCOUNT_CHECK -> R.string.hint_account_check
     FailureReason.COOKIE_EXPIRED -> R.string.hint_cookie_expired
     FailureReason.RATE_LIMITED -> R.string.hint_rate_limited
     FailureReason.SITE_BLOCKED -> R.string.hint_site_blocked

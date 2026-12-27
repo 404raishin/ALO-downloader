@@ -59,7 +59,7 @@ class PageMediaEngine @Inject constructor(
         if (refs.isEmpty()) {
             return EngineResult.Failure(DownloadError(FailureReason.NO_MEDIA, "Nothing was picked from the page", type))
         }
-        canceled.remove(job.taskId)
+        begin(job.taskId)
         job.workDir.mkdirs()
         // A batch from a page goes into its own folder (the one chosen in the picker, or
         // <domain>/<title date>), which the save step keeps below the download folder (see
@@ -108,7 +108,15 @@ class PageMediaEngine @Inject constructor(
         return EngineResult.Success(files, title = if (files.size == 1) first else "$first (+${files.size - 1})")
     }
 
-    private suspend fun downloadOne(job: EngineJob, ref: PageMediaRef, dir: File, listener: ProgressListener, done: Int): EngineResult {
+    /** Forgets an earlier cancel of this task; call before the first [downloadOne]. */
+    fun begin(taskId: String) {
+        canceled.remove(taskId)
+    }
+
+    fun isCanceled(taskId: String): Boolean = taskId in canceled
+
+    /** Downloads one file into [dir]; also used by the Instagram engine. */
+    suspend fun downloadOne(job: EngineJob, ref: PageMediaRef, dir: File, listener: ProgressListener, done: Int): EngineResult {
         val streamable = ref.kind == MediaKind.VIDEO || ref.kind == MediaKind.AUDIO
         if (!streamable) return fetch(job, ref, dir, listener, done)
         val viaYtDlp = ytDlp.download(ytDlpJob(job, ref, dir)) { p -> listener.onProgress(p.copy(filesDone = done)) }
@@ -125,12 +133,14 @@ class PageMediaEngine @Inject constructor(
     }
 
     /** yt-dlp on the media address itself, with the page's headers and the browser's cookies. */
-    private fun ytDlpJob(job: EngineJob, ref: PageMediaRef, dir: File): EngineJob {
+    fun ytDlpJob(job: EngineJob, ref: PageMediaRef, dir: File, extraArgs: List<String> = emptyList()): EngineJob {
         val o = job.options
         val own = (o.customArgsEngine ?: EngineType.YT_DLP) == EngineType.YT_DLP
         val extra = PlayCapture.headerArgs(job.url) +
             (cookieHeader(ref.url)?.let { listOf("--add-headers", "Cookie:$it") } ?: emptyList()) +
-            (if (PlayCapture.isManifestUrl(ref.url)) PlayCapture.titleArgs(ref.title) else emptyList())
+            // yt-dlp names a file after its address, unless the item has a name of its own.
+            (if (PlayCapture.isManifestUrl(ref.url) || ref.title != PageMedia.fileName(ref.url)) PlayCapture.titleArgs(ref.title) else emptyList()) +
+            extraArgs
         return job.copy(
             url = ref.url,
             workDir = dir,
@@ -225,7 +235,7 @@ class PageMediaEngine @Inject constructor(
     private fun canceledResult() = EngineResult.Failure(DownloadError(FailureReason.CANCELED, "Canceled", type))
 
     /** Moves a finished file out of its item folder into the task folder, under a free name. */
-    private fun moveOut(file: File, dir: File): File {
+    fun moveOut(file: File, dir: File): File {
         dir.mkdirs()
         var target = File(dir, file.name)
         var n = 2

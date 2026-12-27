@@ -48,6 +48,7 @@ import com.alo.downloader.core.login.SiteAddress
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.router.PlatformResolver
 import com.alo.downloader.data.cookie.AccountStatus
+import com.alo.downloader.data.cookie.CaptureResult
 import com.alo.downloader.data.cookie.CookieSource
 import com.alo.downloader.data.cookie.SiteStatus
 import com.alo.downloader.ui.common.PlatformBadge
@@ -120,8 +121,9 @@ fun AccountsScreen(
                 status = status,
                 onLogin = { onLogin(status.platform) },
                 onRefresh = {
-                    viewModel.refresh(status.platform) { ok ->
-                        if (ok) Toast.makeText(context, R.string.cookies_refreshed, Toast.LENGTH_SHORT).show()
+                    // The browser still holds the login the site refused.
+                    if (status.expired) onLogin(status.platform) else viewModel.capture(status.platform) { result ->
+                        if (result == CaptureResult.LOGGED_IN) Toast.makeText(context, R.string.cookies_refreshed, Toast.LENGTH_SHORT).show()
                         else onLogin(status.platform)
                     }
                 },
@@ -227,6 +229,7 @@ private fun AccountRow(status: AccountStatus, onLogin: () -> Unit, onRefresh: ()
     var menu by remember { mutableStateOf(false) }
     val summary = when {
         status.cookieCount == 0 -> stringResource(R.string.account_not_connected)
+        status.expired -> stringResource(R.string.account_expired)
         status.loggedIn -> stringResource(
             R.string.account_connected,
             stringResource(if (status.source == CookieSource.WEB_LOGIN) R.string.source_web_login else R.string.source_import),
@@ -241,7 +244,7 @@ private fun AccountRow(status: AccountStatus, onLogin: () -> Unit, onRefresh: ()
         supportingContent = { Text(summary) },
         trailingContent = {
             Row {
-                if (status.platform.supportsWebLogin && !status.loggedIn) {
+                if (status.platform.supportsWebLogin && (!status.loggedIn || status.expired)) {
                     IconButton(onClick = onLogin) { Icon(Icons.AutoMirrored.Outlined.Login, stringResource(R.string.action_login)) }
                 }
                 Box {

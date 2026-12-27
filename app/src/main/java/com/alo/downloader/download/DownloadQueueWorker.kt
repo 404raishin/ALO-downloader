@@ -17,6 +17,7 @@ class DownloadQueueWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val executor: DownloadExecutor,
     private val notifier: DownloadNotifier,
+    private val downloadManager: DownloadManager,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -27,7 +28,7 @@ class DownloadQueueWorker @AssistedInject constructor(
             // as a regular worker instead of failing the queue.
             Log.w("DownloadQueueWorker", "foreground not allowed", e)
         }
-        try {
+        val waiting = try {
             executor.runQueue { active ->
                 runCatching { setForeground(notifier.foregroundInfo(active)) }
                 DownloadWidgetProvider.update(applicationContext, active)
@@ -35,6 +36,9 @@ class DownloadQueueWorker @AssistedInject constructor(
         } finally {
             DownloadWidgetProvider.update(applicationContext, 0)
         }
+        // Stopped with links left because the network went away (or is not allowed): line up a new
+        // worker with today's network rule, which starts when a fitting network is there.
+        if (waiting) downloadManager.kick(later = true)
         return Result.success()
     }
 
