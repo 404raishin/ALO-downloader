@@ -4,11 +4,14 @@ import java.net.URI
 
 /** A parsed t.me / telegram.me link. */
 sealed interface TelegramLink {
+    /** The link means this one message, not the album it belongs to (`?single`). */
+    val single: Boolean get() = false
+
     /** Post in a public channel or group: t.me/name/123 */
-    data class PublicPost(val username: String, val messageId: Long, val single: Boolean) : TelegramLink
+    data class PublicPost(val username: String, val messageId: Long, override val single: Boolean) : TelegramLink
 
     /** Post in a private channel/supergroup: t.me/c/1234567890/123 (needs a logged-in account). */
-    data class PrivatePost(val chatId: Long, val messageId: Long) : TelegramLink
+    data class PrivatePost(val chatId: Long, val messageId: Long, override val single: Boolean = false) : TelegramLink
 
     /** A whole public channel: t.me/name */
     data class Channel(val username: String) : TelegramLink
@@ -37,7 +40,7 @@ sealed interface TelegramLink {
                 val internal = segments.getOrNull(1)?.toLongOrNull() ?: return null
                 // The message id is the last segment; a topic id may sit in between.
                 val message = segments.drop(2).lastOrNull()?.toLongOrNull() ?: return null
-                return PrivatePost(toChatId(internal), message)
+                return PrivatePost(toChatId(internal), message, single)
             }
             if (first.lowercase() in reserved || !username.matches(first)) return null
             val message = segments.drop(1).lastOrNull()?.toLongOrNull()

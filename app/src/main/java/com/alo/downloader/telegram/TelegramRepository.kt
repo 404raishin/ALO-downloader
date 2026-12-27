@@ -4,7 +4,9 @@ import android.content.Context
 import android.os.Build
 import android.util.Base64
 import com.alo.downloader.BuildConfig
+import com.alo.downloader.core.net.ProxyAddress
 import com.alo.downloader.data.cookie.CookieVault
+import com.alo.downloader.data.settings.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,6 +37,7 @@ import javax.inject.Singleton
 class TelegramRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val vault: CookieVault,
+    private val settings: SettingsRepository,
 ) {
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
@@ -68,6 +72,7 @@ class TelegramRepository @Inject constructor(
                 systemVersion = "Android ${Build.VERSION.RELEASE}",
                 appVersion = "ALO ${BuildConfig.VERSION_NAME}",
                 language = Locale.getDefault().language.ifBlank { "en" },
+                proxy = settings.proxy.map(ProxyAddress::parse),
             )
         }.getOrElse {
             _auth.value = TelegramAuth.Unsupported(it.message ?: "TDLib failed to start")
@@ -111,6 +116,7 @@ class TelegramRepository @Inject constructor(
     }
 
     suspend fun sendPhone(phone: String) = ensureSession()?.sendPhone(phone)
+    suspend fun resendCode() = ensureSession()?.resendCode()
     suspend fun sendCode(code: String) = ensureSession()?.sendCode(code)
     suspend fun sendPassword(password: String) = ensureSession()?.sendPassword(password)
 

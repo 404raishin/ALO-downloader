@@ -18,6 +18,7 @@ import com.alo.downloader.core.model.VideoContainer
 import com.alo.downloader.core.model.VideoQuality
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -102,6 +103,9 @@ data class AppSettings(
     /** The on/off switches of the three download methods. */
     val engineSwitches: EngineSwitches get() = EngineSwitches(useYtDlp, useGalleryDl, usePageScan, instagramBrowser)
 
+    /** The proxy to use, or null when it is switched off or empty. */
+    val activeProxy: String? get() = proxyUrl.takeIf { proxyEnabled && it.isNotBlank() }
+
     /** Default options for a new task, derived from the settings. */
     fun toDownloadOptions(): DownloadOptions = DownloadOptions(
         audioOnly = audioOnly,
@@ -125,7 +129,7 @@ data class AppSettings(
         restrictFilenames = restrictFilenames,
         filenameTemplate = filenameTemplate,
         rateLimit = rateLimit.takeIf { it.isNotBlank() },
-        proxy = proxyUrl.takeIf { proxyEnabled && it.isNotBlank() },
+        proxy = activeProxy,
         concurrentFragments = concurrentFragments,
         useAria2c = useAria2c,
         forceIpv4 = forceIpv4,
@@ -196,8 +200,10 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
 
     val settings: Flow<AppSettings> = store.data.map { it.toSettings() }
 
-    suspend fun current(): AppSettings = settings.first()
+    /** [AppSettings.activeProxy] now and after every change. */
+    val proxy: Flow<String?> = settings.map { it.activeProxy }.distinctUntilChanged()
 
+    suspend fun current(): AppSettings = settings.first()
     suspend fun <T> set(key: Preferences.Key<T>, value: T?) {
         store.edit { prefs -> if (value == null) prefs.remove(key) else prefs[key] = value }
     }

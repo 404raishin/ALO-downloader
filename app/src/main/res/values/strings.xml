@@ -416,7 +416,6 @@
     <string name="engines_busy">Downloads are running. Pause or finish them first, then try again.</string>
     <string name="pref_custom_command_no_template">No template is selected, so downloads stay as they are. Pick one under Command templates.</string>
     <string name="pref_rate_limit_none">No limit</string>
-    <string name="pref_proxy_summary">Used by yt-dlp, gallery-dl and for files found on pages. Logins and the hidden browser connect without it.</string>
     <string name="error_account_check">The site wants to check your account</string>
     <string name="account_expired">Login expired. Log in again.</string>
     <string name="login_kept_saved">Not logged in here, so your saved login was kept</string>
@@ -445,4 +444,10 @@
     <string name="methods_all_off">All download methods (yt-dlp, gallery-dl, page scan) are turned off in Settings &gt; Engines</string>
     <string name="methods_needed_off">The download methods this link needs are turned off in Settings &gt; Engines: %1$s</string>
     <string name="attempt_engines_updated">engines updated</string>
+    <string name="pref_proxy_summary">Used for downloads, engine updates, Telegram, pictures in the picker, and ALO\'s login and hidden browser. The browsers cannot sign in to a proxy: with user:password@ in the address they connect directly. Telegram accounts need an http, https or socks5 proxy; with socks4 they connect directly.</string>
+    <string name="pref_rate_limit_summary">%1$s. Does not apply to files downloaded with your Telegram account.</string>
+    <string name="telegram_resend">Resend code</string>
+    <string name="telegram_resend_wait">Resend code (%1$d s)</string>
+    <string name="telegram_change_number">Change number</string>
+    <string name="telegram_resend_failed">Telegram did not send another code (%1$s). Wait a while and try again, or tap \"Change number\" and enter your number again.</string>
 </resources>
