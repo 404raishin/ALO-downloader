@@ -25,7 +25,6 @@ import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.picker.PageMedia
 import com.alo.downloader.core.picker.PickerRules
 import com.alo.downloader.core.router.EngineRouter
-import com.alo.downloader.core.router.EngineSwitches
 import com.alo.downloader.core.queue.QueueEntry
 import com.alo.downloader.core.queue.QueuePlanner
 import com.alo.downloader.data.db.DownloadTaskEntity
@@ -205,8 +204,8 @@ class DownloadExecutor @Inject constructor(
             // Every download method this link could use is switched off: say so instead of
             // failing with a vague "no engine".
             val wanted = EngineRouter.route(task.url, platform, forced, EngineType.entries.toSet(), fallback)
-            val message = if (switches.allOff) EngineSwitches.ALL_OFF_MESSAGE else {
-                EngineSwitches.OFF_MESSAGE + " (" + switches.turnedOff(wanted).joinToString(", ") { it.displayName } + ")"
+            val message = if (switches.allOff) context.getString(R.string.methods_all_off) else {
+                context.getString(R.string.methods_needed_off, switches.turnedOff(wanted).joinToString(", ") { it.displayName })
             }
             Log.w(TAG, "$id: $message")
             val failed = task.copy(
@@ -295,7 +294,7 @@ class DownloadExecutor @Inject constructor(
                 progress.value = EngineProgress(stage = EngineStage.EXTRACTING, line = context.getString(R.string.updating_engines_line))
                 if (updater.updateForRetry() && taskDao.get(id)?.status?.isActive == true) {
                     val retry = attempt()
-                    outcome = retry.copy(attempts = outcome.attempts + "engines updated" + retry.attempts)
+                    outcome = retry.copy(attempts = outcome.attempts + context.getString(R.string.attempt_engines_updated) + retry.attempts)
                 }
             }
             reporter.cancel()

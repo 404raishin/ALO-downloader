@@ -1,5 +1,6 @@
 package com.alo.downloader.ui.common
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import com.alo.downloader.R
@@ -39,6 +40,10 @@ fun failureHintText(reason: FailureReason): Int? = when (reason) {
     FailureReason.ENGINE_UNAVAILABLE, FailureReason.UNSUPPORTED_URL, FailureReason.NO_MEDIA -> R.string.hint_update_engines
     else -> null
 }
+
+/** The name to show; only "Other" is a word to translate. */
+fun Platform.label(context: Context): String =
+    if (this == Platform.GENERIC) context.getString(R.string.platform_other) else displayName
 
 @StringRes
 fun statusText(status: DownloadStatus): Int = when (status) {

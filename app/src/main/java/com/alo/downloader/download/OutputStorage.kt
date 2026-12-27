@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
+import com.alo.downloader.R
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.util.FileNames
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -79,13 +80,13 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
         // One at a time, so a row another task is still writing is never taken for a leftover.
         val uri = synchronized(inFlight) {
             removeStaleLeftovers(collection, relative, name)
-            val inserted = resolver.insert(collection, values) ?: throw IOException("MediaStore insert failed for $name")
+            val inserted = resolver.insert(collection, values) ?: throw IOException(cannotSave(name))
             inFlight += inserted
             inserted
         }
         try {
             resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
-                ?: throw IOException("Cannot open $uri")
+                ?: throw IOException(cannotSave(name))
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
@@ -170,21 +171,21 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
     }
 
     private fun publishToTree(file: File, tree: Uri, platform: Platform, perPlatform: Boolean, subDir: String?): StoredFile {
-        var dir = DocumentFile.fromTreeUri(context, tree) ?: throw IOException("Folder is no longer accessible")
+        var dir = DocumentFile.fromTreeUri(context, tree) ?: throw IOException(context.getString(R.string.storage_folder_gone))
         val segments = buildList {
             if (perPlatform) add(platform.folderName)
             subDir?.split('/')?.let { addAll(it) }
         }
         for (segment in segments) {
             dir = dir.findFile(segment)?.takeIf { it.isDirectory } ?: dir.createDirectory(segment)
-                ?: throw IOException("Cannot create folder $segment")
+                ?: throw IOException(context.getString(R.string.storage_cannot_create_folder, segment))
         }
         val name = FileNames.sanitize(file.name)
         val mime = FileNames.mimeType(name)
-        val doc = dir.createFile(mime, name) ?: throw IOException("Cannot create $name")
+        val doc = dir.createFile(mime, name) ?: throw IOException(cannotSave(name))
         try {
             context.contentResolver.openOutputStream(doc.uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
-                ?: throw IOException("Cannot write $name")
+                ?: throw IOException(cannotSave(name))
         } catch (e: Exception) {
             // Do not leave half a file in the user's folder.
             runCatching { doc.delete() }
@@ -194,6 +195,8 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
         file.delete()
         return StoredFile(doc.uri, doc.name ?: name, mime, size, dir.name.orEmpty())
     }
+
+    private fun cannotSave(name: String) = context.getString(R.string.storage_cannot_save, name)
 
     private fun uniqueFile(dir: File, name: String): File {
         var candidate = File(dir, name)

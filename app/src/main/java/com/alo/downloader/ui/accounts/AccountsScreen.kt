@@ -52,6 +52,7 @@ import com.alo.downloader.data.cookie.CaptureResult
 import com.alo.downloader.data.cookie.CookieSource
 import com.alo.downloader.data.cookie.SiteStatus
 import com.alo.downloader.ui.common.PlatformBadge
+import com.alo.downloader.ui.common.label
 import com.alo.downloader.ui.settings.PreferenceCategory
 import com.alo.downloader.ui.settings.PreferenceItem
 import com.alo.downloader.ui.settings.SettingsPage
@@ -77,7 +78,7 @@ fun AccountsScreen(
                     onSuccess = { r ->
                         context.getString(
                             R.string.cookies_imported, r.total,
-                            r.perPlatform.keys.joinToString { it.displayName },
+                            r.perPlatform.keys.joinToString { it.label(context) },
                         )
                     },
                     onFailure = { context.getString(R.string.cookies_import_failed, it.message ?: "") },
@@ -276,7 +277,7 @@ private fun AccountRow(status: AccountStatus, onLogin: () -> Unit, onRefresh: ()
 }
 
 @Composable
-fun InstagramWarning(modifier: Modifier = Modifier) {
+fun LoginNote(text: String, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
@@ -285,7 +286,7 @@ fun InstagramWarning(modifier: Modifier = Modifier) {
         Row(Modifier.padding(16.dp)) {
             Icon(Icons.Outlined.Warning, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
             Text(
-                stringResource(R.string.instagram_warning),
+                text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                 modifier = Modifier.padding(start = 12.dp),

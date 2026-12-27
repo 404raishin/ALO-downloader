@@ -418,7 +418,6 @@
     <string name="pref_rate_limit_none">No limit</string>
     <string name="pref_proxy_summary">Used by yt-dlp, gallery-dl and for files found on pages. Logins and the hidden browser connect without it.</string>
     <string name="error_account_check">The site wants to check your account</string>
-    <string name="hint_account_check">Open the site in its app or a browser and finish its check yourself. ALO has stopped and will not try again on its own.</string>
     <string name="account_expired">Login expired. Log in again.</string>
     <string name="login_kept_saved">Not logged in here, so your saved login was kept</string>
     <string name="login_nothing_yet">Nothing to save yet</string>
@@ -427,4 +426,23 @@
     <string name="files_not_deleted">%1$d files could not be deleted</string>
     <string name="pref_instagram_browser">Instagram in the built-in browser</string>
     <string name="pref_instagram_browser_summary">Opens posts and reels in the browser you logged in with, one at a time. The other methods are only used when that finds nothing.</string>
+    <string name="hint_account_check">Finish the check yourself in the site\'s official app or a normal browser. A check that asks for a photo or ID can\'t be done inside ALO. Then log in again here. ALO has stopped and will not try again on its own.</string>
+    <string name="login_note_instagram_check">If Instagram asks for a photo or ID, that can\'t be done here. Finish it in the official Instagram app or a normal browser, then log in again here.</string>
+    <string name="login_note_youtube">Google may refuse to sign you in inside an app. If it does, log in to YouTube with a browser on a computer, export its cookies and import the file under Accounts.</string>
+    <string name="cookies_error_unreadable">The file could not be read</string>
+    <string name="cookies_error_format">This is not a cookies.txt or a JSON cookie export</string>
+    <string name="cookies_error_none">No cookies found in this file</string>
+    <string name="platform_other">Other</string>
+    <string name="palette_blue">Blue</string>
+    <string name="palette_green">Green</string>
+    <string name="palette_violet">Violet</string>
+    <string name="palette_amber">Amber</string>
+    <string name="palette_rose">Rose</string>
+    <string name="template_quote_error">A quotation mark is not closed</string>
+    <string name="storage_cannot_save">Could not save %1$s</string>
+    <string name="storage_cannot_create_folder">Could not create the folder %1$s</string>
+    <string name="storage_folder_gone">The download folder can\'t be opened any more. Choose it again in Settings &gt; Download.</string>
+    <string name="methods_all_off">All download methods (yt-dlp, gallery-dl, page scan) are turned off in Settings &gt; Engines</string>
+    <string name="methods_needed_off">The download methods this link needs are turned off in Settings &gt; Engines: %1$s</string>
+    <string name="attempt_engines_updated">engines updated</string>
 </resources>

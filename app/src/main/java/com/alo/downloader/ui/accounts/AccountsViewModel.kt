@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alo.downloader.R
 import com.alo.downloader.core.login.SiteAddress
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.router.PlatformResolver
@@ -46,8 +47,13 @@ class AccountsViewModel @Inject constructor(
             val result = runCatching {
                 val text = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                } ?: error("Cannot read file")
-                cookies.importCookies(text).also { require(it.total > 0) { "No cookies found in file" } }
+                } ?: error(context.getString(R.string.cookies_error_unreadable))
+                val imported = try {
+                    cookies.importCookies(text)
+                } catch (e: IllegalArgumentException) {
+                    error(context.getString(R.string.cookies_error_format))
+                }
+                imported.also { check(it.total > 0) { context.getString(R.string.cookies_error_none) } }
             }
             result.getOrNull()?.let { r ->
                 r.perPlatform.keys.forEach { if (cookies.isLoggedIn(it)) downloadManager.resumeAfterLogin(it, r.sites) }

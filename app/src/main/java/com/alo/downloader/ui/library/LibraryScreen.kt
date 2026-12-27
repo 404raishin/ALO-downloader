@@ -66,6 +66,7 @@ import com.alo.downloader.data.db.TaskWithFiles
 import com.alo.downloader.ui.common.EmptyState
 import com.alo.downloader.ui.common.TaskActions
 import com.alo.downloader.ui.common.TaskCard
+import com.alo.downloader.ui.common.label
 import com.alo.downloader.ui.home.copyToClipboard
 import com.alo.downloader.ui.home.openLink
 
@@ -221,7 +222,7 @@ private fun LibraryFilters(
                 FilterChip(
                     selected = platform == p,
                     onClick = { viewModel.platform.value = if (platform == p) null else p },
-                    label = { Text(p.displayName) },
+                    label = { Text(p.label(LocalContext.current)) },
                 )
             }
         }
