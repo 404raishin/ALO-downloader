@@ -172,6 +172,14 @@ test('a Threads post that carries an Instagram post, and one with only text', ()
   assert.deepEqual(post('/t/WANTED', 'www.threads.com', thread({})).run().item.files, [{i: '', ih: 0, v: '', vh: 0, d: ''}]);
 });
 
+test("a Threads post's own page, next to related posts", () => {
+  const data = {result: {data: {relatedPosts: {threads: [{thread_items: [{post: {code: 'OTHER1', user: me, ...pic('o')}}]}]},
+    preview: {code: 'WANTED', media_type: 8, carousel_media: null, ...pic('small')},
+    media: {code: 'WANTED', user: me, media_type: 8, ...pic('cover'), carousel_media: [{code: 'KID001', ...pic('k1')}, {code: 'KID002', media_type: 2, ...clip('k2')}]}}}};
+  const item = post('/@alo.test/post/WANTED', 'www.threads.com', data).run().item;
+  assert.deepEqual(item.files.map((f) => f.v || f.i), ['https://cdn/k1.jpg', 'https://cdn/k2.mp4']);
+});
+
 test('an Instagram post falls back to what the page loaded, then asks once', () => {
   const known = {ABCDE1: {full: true, user: 'alo.test', cap: '', files: [{u: 'https://cdn/k.jpg', t: '', vid: false, h: 9}]}};
   const p = post('/p/ABCDE1/', 'www.instagram.com', null, known);

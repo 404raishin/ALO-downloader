@@ -4,7 +4,7 @@ Current state only; history is in `CHANGELOG.md`, features and setup in `README.
 
 ## Status
 - Public repo, default branch `ccr-896a2864-w4t7nk`. Private-use prototype. The owner merges PRs himself.
-- Branch `claude/round-two`: second round after the full review, test build v0.1.0-beta.19.
+- Branch `claude/round-two`: second round after the full review, PR 28, test build v0.1.0-beta.20.
 - Rules: English files, one short changelog entry per change (what, why, files), short comments (only the why), saved logins must survive updates.
 
 ## How a download runs
@@ -27,6 +27,6 @@ Current state only; history is in `CHANGELOG.md`, features and setup in `README.
 
 ## Open
 - Signing: the owner put `tools/setup-signing.sh` off. Until then every beta needs an uninstall, which deletes logins.
-- Never tested here: real logins, real Instagram and Threads pages (made-up pages only), stories (Instagram may mark them as seen).
+- Never tested here: real logins, real Instagram pages (made-up pages only; Threads works live without a login), stories (Instagram may mark them as seen).
 - Google blocks sign-in inside apps: YouTube needs a cookie import.
 - gallery-dl counts "Items per profile" per sub list, so Pinterest boards and Reddit can exceed it.

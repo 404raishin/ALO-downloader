@@ -77,12 +77,14 @@ class InstagramPageWork(private val context: Context) {
                 if (code && Array.isArray(o.thread_items)) {
                   for (var t = 0; t < o.thread_items.length; t++) if (((o.thread_items[t] || {}).post || {}).code === code) return o.thread_items[t].post;
                 }
+                // A Threads post's own page holds the post by itself. An album without its files is only a preview.
+                if (code && o.code === code && 'image_versions2' in o && !(o.media_type === 8 && !(o.carousel_media || []).length)) return o;
                 for (var k in o) { var r = find(o[k], depth + 1); if (r) return r; }
                 return null;
               }
               if (!S.item) {
                 document.querySelectorAll('script[type="application/json"]').forEach(function(s){
-                  if (S.item || !/media__shortcode__web_info|thread_items/.test(s.textContent)) return;
+                  if (S.item || !/media__shortcode__web_info|thread_items|image_versions2/.test(s.textContent)) return;
                   try { var p = find(JSON.parse(s.textContent), 0); if (p) S.item = slim(p); } catch(e){}
                 });
               }
