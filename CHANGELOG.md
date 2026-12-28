@@ -5,6 +5,12 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Share links of Threads, Facebook and Instagram
+
+- Why: `threads.com/share/CODE` failed with "could not list this page" on the owner's phone. Threads' share button makes these links; ALO only knew `/@user/post/CODE` and never opened the page.
+- What: the hidden browser opens the link and reads the post it leads to. If it leads to a profile, the error names the profile's address. Facebook share links, and Instagram ones while logged out, are followed to the post first (without the login), because yt-dlp and gallery-dl do not know them. "No media" reports now say on which page the browser ended.
+- Files: `core/link/ShareLinks.kt`, `net/ShareLinkResolver.kt`, `InstagramLinks`, `InstagramPage`, `InstagramPageWork`, `InstagramBrowser`, `DownloadExecutor`. The live check takes any link (`live_links`).
+
 ### Second round: what the full review left open, Threads, profiles, speed
 
 **Instagram and Threads.**

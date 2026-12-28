@@ -4,7 +4,7 @@ Current state only; history is in `CHANGELOG.md`, features and setup in `README.
 
 ## Status
 - Public repo, default branch `ccr-896a2864-w4t7nk`. Private-use prototype. The owner merges PRs himself.
-- Branch `claude/round-two`: second round after the full review, PR 28, test build v0.1.0-beta.20.
+- Branch `claude/share-links`: Meta's `/share/` links, test build v0.1.0-beta.21.
 - Rules: English files, one short changelog entry per change (what, why, files), short comments (only the why), saved logins must survive updates.
 
 ## How a download runs

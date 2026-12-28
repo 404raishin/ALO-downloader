@@ -1,6 +1,7 @@
 package com.alo.downloader.engine.instagram
 
 import android.content.Context
+import com.alo.downloader.core.instagram.InstagramLinks
 import com.alo.downloader.core.instagram.InstagramPage
 import com.alo.downloader.core.instagram.InstagramPageRaw
 import com.alo.downloader.core.instagram.InstagramPageResult
@@ -28,7 +29,8 @@ class InstagramPageWork(private val context: Context) {
                     val seen = InstagramPage.read(InstagramPageRaw(script, page.pageStatus, sessionAlive = true))
                     // "Nothing yet" keeps waiting; media, a check or an error status ends it.
                     if (seen is InstagramPageResult.Found || (seen as InstagramPageResult.Failed).final ||
-                        InstagramPage.stopReason(page.currentUrl) != null || page.pageStatus >= 400
+                        InstagramPage.stopReason(page.currentUrl) != null || page.pageStatus >= 400 ||
+                        InstagramLinks.page(page.currentUrl.orEmpty()) != null // a share link that led to a profile
                     ) break
                 }
             }
@@ -67,7 +69,14 @@ class InstagramPageWork(private val context: Context) {
                 return {code: p.code || '', user: (p.user || {}).username || '',
                   caption: ((p.caption || {}).text || '').slice(0, 300), files: list.map(file)};
               }
-              var m = /\/(?:p|reels?|tv|post|t)\/([A-Za-z0-9_-]+)/.exec(location.pathname), code = m ? m[1] : '';
+              var path = location.pathname;
+              if (/^\/share\//.test(path)) {
+                // Its code is not the post's; the page may name the real address.
+                var real = document.querySelector('link[rel="canonical"],meta[property="og:url"]');
+                path = String((real && (real.href || real.content)) || '').replace(/^https?:\/\/[^\/]+/, '');
+                if (/^\/share\//.test(path)) path = '';
+              }
+              var m = /\/(?:p|reels?|tv|post|t)\/([A-Za-z0-9_-]+)/.exec(path), code = m ? m[1] : '';
               function find(o, depth){
                 if (!o || typeof o !== 'object' || depth > 60) return null;
                 var info = o.xdt_api__v1__media__shortcode__web_info;

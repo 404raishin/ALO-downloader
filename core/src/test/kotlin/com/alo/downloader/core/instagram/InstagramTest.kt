@@ -27,6 +27,8 @@ class InstagramTest {
         }
         assertTrue(InstagramLinks.isPost("$ig/share/p/BAbcdefg/"))
         assertNull(InstagramLinks.shortcode("$ig/share/p/BAbcdefg/"))
+        assertTrue(InstagramLinks.isPost("https://www.threads.com/share/AbCdEfGh1"))
+        assertNull(InstagramLinks.shortcode("https://www.threads.com/share/AbCdEfGh1"))
     }
 
     @Test

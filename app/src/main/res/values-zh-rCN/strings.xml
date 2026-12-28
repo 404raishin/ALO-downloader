@@ -502,4 +502,5 @@
     <string name="pref_instagram_speed_steady">稳：每个帖子之间停久一点，适合一次下载几十个</string>
     <string name="pref_instagram_speed_normal">普通：几个帖子只停几秒，多了才停久一点</string>
     <string name="pref_instagram_speed_fast">快：每个帖子之间只停几秒。越快，账号越容易被 Instagram 标记。</string>
+    <string name="engine_text_share_profile">这个链接打开的是主页。把主页地址贴进来就可以挑选：%1$s</string>
 </resources>

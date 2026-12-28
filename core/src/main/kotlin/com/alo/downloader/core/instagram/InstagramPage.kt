@@ -119,6 +119,8 @@ object InstagramPage {
             "data HTTP $status".takeIf { status != 0 },
             message.take(200).ifEmpty { null },
             "session cookie gone".takeIf { !raw.sessionAlive },
+            // Where a share link led is the first thing to know when it fails.
+            runCatching { URI(raw.finalUrl.orEmpty()).path }.getOrNull()?.takeIf { reason == FailureReason.NO_MEDIA && it.length > 1 }?.let { "at $it" },
         ).joinToString(", ")
         val shown = if (reason == FailureReason.COOKIE_EXPIRED && !raw.hadLogin) FailureReason.LOGIN_REQUIRED else reason
         return InstagramPageResult.Failed(shown, SUMMARY.getValue(shown) + if (detail.isEmpty()) "" else " ($detail)")

@@ -141,13 +141,13 @@ test('falls back to the links of the grid', () => {
 const kotlin = readFileSync(new URL('../../app/src/main/java/com/alo/downloader/engine/instagram/InstagramPageWork.kt', import.meta.url), 'utf8');
 const postScript = /val SCRIPT = """([\s\S]*?)"""/.exec(kotlin)[1];
 
-function post(pathname, host, data, known) {
+function post(pathname, host, data, known, canonical) {
   const asked = [];
   let now = 0;
   const window = {__aloList: known && {byKey: known}};
   const context = {
     window, BigInt, Date: {now: () => now}, location: {href: `https://${host}${pathname}`, pathname, hostname: host},
-    document: {cookie: '', documentElement: {innerHTML: ''}, querySelectorAll: () => (data ? [{textContent: JSON.stringify(data)}] : [])},
+    document: {cookie: '', documentElement: {innerHTML: ''}, querySelector: () => (canonical ? {href: canonical} : null), querySelectorAll: () => (data ? [{textContent: JSON.stringify(data)}] : [])},
     fetch: (url) => { asked.push(url); return Promise.resolve({status: 200, text: () => Promise.resolve('{}')}); },
   };
   vm.createContext(context);
@@ -178,6 +178,14 @@ test("a Threads post's own page, next to related posts", () => {
     media: {code: 'WANTED', user: me, media_type: 8, ...pic('cover'), carousel_media: [{code: 'KID001', ...pic('k1')}, {code: 'KID002', media_type: 2, ...clip('k2')}]}}}};
   const item = post('/@alo.test/post/WANTED', 'www.threads.com', data).run().item;
   assert.deepEqual(item.files.map((f) => f.v || f.i), ['https://cdn/k1.jpg', 'https://cdn/k2.mp4']);
+});
+
+test('a share link is read by the address the page names, never by its own code', () => {
+  const data = {related: {code: 'OTHER1', user: me, ...pic('o')}, media: {code: 'WANTED', user: me, ...pic('w')}};
+  assert.equal(post('/share/FAKE12345', 'www.threads.com', data, null, 'https://www.threads.com/@alo.test/post/WANTED').run().item.code, 'WANTED');
+  const waiting = post('/share/p/FAKE12345/', 'www.instagram.com', data);
+  for (let i = 0; i < 12; i++) assert.equal(waiting.run().item, null);
+  assert.deepEqual(waiting.asked, []);
 });
 
 test('an Instagram post falls back to what the page loaded, then asks once', () => {
