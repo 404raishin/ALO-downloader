@@ -5,6 +5,12 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### Releases need the fixed signing key
+
+- Why: the owner created the key. A release signed with a one-off key could not update the installed app and would cost the saved logins.
+- What: a release build stops when the key is missing or the APK carries a debug certificate, and logs the certificate's SHA-256.
+- Files: `.github/workflows/build.yml`, `HANDOFF.md`, `README.md`.
+
 ### Share links of Threads, Facebook and Instagram
 
 - Why: `threads.com/share/CODE` failed with "could not list this page" on the owner's phone. Threads' share button makes these links; ALO only knew `/@user/post/CODE` and never opened the page.
