@@ -4,8 +4,8 @@ Current state only; history is in `CHANGELOG.md`, features and setup in `README.
 
 ## Status
 - Public repo, default branch `ccr-896a2864-w4t7nk`. Private-use prototype. The owner merges PRs himself.
-- v0.1.0-beta.22 is the first release signed with the owner's fixed key; later ones install over it and keep the logins.
-- Rules: English files, one short changelog entry per change (what, why, files), short comments (only the why), saved logins must survive updates.
+- ALO updates itself from the GitHub releases (`AppUpdater`). v0.1.0-beta.22 is the first release signed with the owner's fixed key; later ones install over it and keep the logins.
+- Rules: English files, one short changelog entry per change (what, why, files), short comments (only the why), saved logins must survive updates. A new database version needs a migration, or the update empties the library.
 
 ## How a download runs
 `ShareActivity`/Home → `MediaPickerFlow` → `DownloadManager` → `DownloadQueueWorker` → `DownloadExecutor` → `EngineRegistry`/`EngineRouter` → `FallbackRunner` → engine → `OutputStorage`.
@@ -23,7 +23,7 @@ Current state only; history is in `CHANGELOG.md`, features and setup in `README.
 ## Verify
 - `./gradlew :core:test`, `node --test tools/tests/*.mjs`, `python3 tools/check_strings.py`; everything else in GitHub Actions (emulator API 34).
 - The emulator job sometimes fails because Google Play services dies, not ALO.
-- Release: Actions → Build → `release_tag` (`vX.Y.Z` or `vX.Y.Z-beta.N`). Needs the `ALO_KEY*` secrets; a release without them fails.
+- Release: Actions → Build → `release_tag` (`vX.Y.Z` or `vX.Y.Z-beta.N`). Needs the `ALO_KEY*` secrets; a release without them, or that does not update over an older version (`tools/update-test.py`), fails.
 
 ## Open
 - Never tested here: real logins, real Instagram pages (made-up pages only; Threads works live without a login), stories (Instagram may mark them as seen).

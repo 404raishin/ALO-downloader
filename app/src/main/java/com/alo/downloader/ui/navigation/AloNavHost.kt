@@ -85,19 +85,19 @@ private val topLevel = listOf(
     TopLevel(Routes.SETTINGS, R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
 )
 
-/** [pendingLogin]: route of a login screen to open, e.g. from a notification. */
+/** [pendingRoute]: a screen to open, e.g. from a notification. */
 @Composable
-fun AloNavHost(pendingLogin: String?, onPendingLoginConsumed: () -> Unit) {
+fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit) {
     val nav = rememberNavController()
     val context = LocalContext.current
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination
     val showBar = topLevel.any { tl -> current?.route == tl.route }
 
-    LaunchedEffect(pendingLogin) {
-        if (pendingLogin != null) {
-            nav.navigate(pendingLogin)
-            onPendingLoginConsumed()
+    LaunchedEffect(pendingRoute) {
+        if (pendingRoute != null) {
+            nav.navigate(pendingRoute) { launchSingleTop = true }
+            onPendingRouteConsumed()
         }
     }
     val login: (Platform) -> Unit = {

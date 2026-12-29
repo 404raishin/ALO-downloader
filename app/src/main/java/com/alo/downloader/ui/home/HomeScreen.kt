@@ -65,6 +65,8 @@ import com.alo.downloader.R
 import com.alo.downloader.core.link.LinkExtractor
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.Platform
+import com.alo.downloader.ui.common.AppUpdateCard
+import com.alo.downloader.ui.common.AppUpdateViewModel
 import com.alo.downloader.ui.common.EmptyState
 import com.alo.downloader.ui.common.SectionHeader
 import com.alo.downloader.ui.common.TaskActions
@@ -75,6 +77,7 @@ fun HomeScreen(
     onLogin: (Platform) -> Unit,
     onSiteLogin: (String) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
+    updates: AppUpdateViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val queue by viewModel.queue.collectAsStateWithLifecycle()
@@ -83,6 +86,7 @@ fun HomeScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val audioOverride by viewModel.audioOnly.collectAsStateWithLifecycle()
     val audioOnly = audioOverride ?: settings.audioOnly
+    val showUpdate by updates.onHome.collectAsStateWithLifecycle()
     val clipboardLink by viewModel.clipboardLink.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var configureText by rememberSaveable { mutableStateOf<String?>(null) }
@@ -151,6 +155,7 @@ fun HomeScreen(
                     onConfigure = { configure(input) },
                 )
             }
+            if (showUpdate) item { AppUpdateCard(dismissable = true, viewModel = updates) }
             clipboardLink?.let { link ->
                 item {
                     ClipboardCard(

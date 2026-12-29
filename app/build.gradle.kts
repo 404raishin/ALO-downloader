@@ -74,6 +74,10 @@ android {
         ndk { abiFilters += abis }
         // Whether this build bundles curl_cffi (browser impersonation); read by the tests.
         buildConfigField("boolean", "CURL_CFFI_BUNDLED", installCurlCffi.toString())
+        // Where ALO looks for new versions of itself; the update test points it at the runner.
+        val updateFeed = System.getenv("ALO_UPDATE_FEED")?.takeIf { it.isNotBlank() }
+            ?: "https://api.github.com/repos/404raishin/ALO-downloader/releases?per_page=20"
+        buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
     }
 
     signingConfigs {
