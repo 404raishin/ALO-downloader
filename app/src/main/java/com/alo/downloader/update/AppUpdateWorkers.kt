@@ -121,12 +121,14 @@ class AppUpdateDownloadWorker @AssistedInject constructor(
             WorkManager.getInstance(context).cancelUniqueWork(NAME)
         }
 
-        private fun release(data: Data): AppRelease? = AppRelease(
-            version = data.getString("version") ?: return null,
-            fileName = data.getString("fileName") ?: return null,
-            url = data.getString("url") ?: return null,
-            checksumsUrl = data.getString("checksums") ?: return null,
-            size = data.getLong("size", -1).takeIf { it >= 0 },
-        )
+        private fun release(data: Data): AppRelease? {
+            return AppRelease(
+                version = data.getString("version") ?: return null,
+                fileName = data.getString("fileName") ?: return null,
+                url = data.getString("url") ?: return null,
+                checksumsUrl = data.getString("checksums") ?: return null,
+                size = data.getLong("size", -1).takeIf { it >= 0 },
+            )
+        }
     }
 }
