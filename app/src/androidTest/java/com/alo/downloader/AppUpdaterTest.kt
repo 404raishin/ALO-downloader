@@ -103,6 +103,16 @@ class AppUpdaterTest {
         assertNull(dir.listFiles()?.firstOrNull())
     }
 
+    @Test
+    fun aFinishedDownloadIsStillThereAfterARestartWithoutNetwork() = runBlocking {
+        val file = File(dir.apply { mkdirs() }, name).apply { writeBytes(ByteArray(10)) }
+        File(dir, "ALO-v0.1.0-beta.21-x-release.apk").writeBytes(ByteArray(10))
+        server.close()
+        val updater = updater()
+        val state = updater.check()
+        assertTrue("$state", state is AppUpdateState.Ready && state.file == file && state.release.version == "0.1.0-beta.23")
+    }
+
     /** Just enough HTTP: GET, Range, and a connection that breaks off after [cutAfter] bytes. */
     private class Server : AutoCloseable {
         private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))

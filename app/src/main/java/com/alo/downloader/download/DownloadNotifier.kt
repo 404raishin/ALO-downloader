@@ -85,6 +85,9 @@ class DownloadNotifier @Inject constructor(@ApplicationContext private val conte
     fun showAppUpdateReady(version: String) =
         showAppUpdate(context.getString(R.string.app_update_ready, version), context.getString(R.string.app_update_ready_notif_body))
 
+    fun showAppUpdateStopped(version: String) =
+        showAppUpdate(context.getString(R.string.app_update_stopped, version), context.getString(R.string.app_update_stopped_body))
+
     private fun showAppUpdate(title: String, text: String) = notify(
         APP_UPDATE_ID,
         NotificationCompat.Builder(context, CHANNEL_APP_UPDATE)

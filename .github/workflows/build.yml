@@ -37,6 +37,10 @@ concurrency:
   group: build-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
+env:
+  # SHA-256 of the owner's certificate. Another key cannot update the installed app.
+  ALO_CERT_SHA256: 55eacd706feaf380d27779f9c35c6301dafee474e2fe49274847c6da4661ed12
+
 jobs:
   # A release without the fixed key could not update the installed app: find out first.
   signing:
@@ -45,6 +49,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.release_tag }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          python3 tools/check_release.py "$TAG" < releases.json
+
       - name: Open the key and show its certificate
         env:
           KEYSTORE_BASE64: ${{ secrets.ALO_KEYSTORE_BASE64 }}
@@ -60,7 +75,12 @@ jobs:
           done
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           keytool -list -v -keystore "$RUNNER_TEMP/release.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" \
-            | grep -E "Entry type|Owner|Valid from|SHA256:"
+            > cert.txt
+          grep -E "Entry type|Owner|Valid from|SHA256:" cert.txt
+          if ! grep "SHA256:" cert.txt | tr -d ': ' | tr 'A-F' 'a-f' | grep -q "$ALO_CERT_SHA256"; then
+            echo "::error::This is not the key the installed app is signed with."
+            exit 1
+          fi
 
   build:
     name: Test & assemble debug
@@ -357,6 +377,8 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -386,11 +408,19 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           mkdir -p update-apks
-          build() { # name tag keystore
-            ALO_RELEASE_TAG=$2 ALO_KEYSTORE_FILE=$3 ./gradlew --stacktrace -Palo.abis=x86_64 :app:assembleRelease
-            cp app/build/outputs/apk/release/*x86_64*.apk "update-apks/$1.apk"
+          build() { # name tag keystore folder
+            (cd "${4:-.}" && ALO_RELEASE_TAG=$2 ALO_KEYSTORE_FILE=$3 ./gradlew --stacktrace -Palo.abis=x86_64 :app:assembleRelease)
+            cp "${4:-.}"/app/build/outputs/apk/release/*x86_64*.apk "update-apks/$1.apk"
           }
-          build old v0.1.0-beta.1 "$RUNNER_TEMP/release.jks"
+          # The old one is the newest release that can update itself, so a change that loses data shows.
+          previous=$(git tag --list 'v*' --sort=-creatordate | head -1)
+          old=.
+          if [ -n "$previous" ] && git grep -q UPDATE_FEED "$previous" -- app/build.gradle.kts; then
+            git worktree add ../previous "$previous"
+            old=../previous
+          fi
+          echo "Updating from ${previous:-this commit} ($old)"
+          build old v0.1.0-beta.1 "$RUNNER_TEMP/release.jks" "$old"
           build other v0.1.0-beta.2 ""
           build new v0.1.0-beta.3 "$RUNNER_TEMP/release.jks"
 
@@ -469,15 +499,14 @@ jobs:
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
           ls -la dist
 
-      # Compare the SHA-256 between releases: only the same certificate updates in place.
-      - name: Show the signing certificate
+      - name: Check the signing certificate
         run: |
+          set -o pipefail
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          for f in dist/*.apk; do "$apksigner" verify --print-certs "$f" | tee -a cert.txt; done
-          if grep -q "CN=Android Debug" cert.txt; then
-            echo "::error::The APK is signed with a debug key."
-            exit 1
-          fi
+          for f in dist/*.apk; do
+            "$apksigner" verify --print-certs "$f" | tee cert.txt
+            grep -q "certificate SHA-256 digest: $ALO_CERT_SHA256" cert.txt || { echo "::error::Wrong signing key."; exit 1; }
+          done
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

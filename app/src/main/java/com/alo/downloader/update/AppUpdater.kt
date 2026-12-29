@@ -12,6 +12,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.alo.downloader.core.update.AppRelease
 import com.alo.downloader.core.update.AppReleases
 import com.alo.downloader.core.update.Sha256Sums
+import com.alo.downloader.core.update.Versions
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.net.withProxy
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -74,10 +75,22 @@ class AppUpdater @Inject constructor(
 
     /** For opening the app: phones that stop background work would never see the daily check. */
     suspend fun checkIfDue() {
+        restore()
         if (settings.current().checkAppUpdates && System.currentTimeMillis() - lastCheck > RECHECK_MS) check()
     }
 
+    /** A finished download from before the app was closed; needs no network. */
+    private suspend fun restore() = withContext(Dispatchers.IO) {
+        val name = Regex("ALO-v(.+)-${Regex.escape(config.abi)}-release\\.apk")
+        val ready = dir.listFiles().orEmpty().firstNotNullOfOrNull { file ->
+            val version = name.matchEntire(file.name)?.groupValues?.get(1)?.takeIf { Versions.isNewer(it, config.installed) }
+            version?.let { AppUpdateState.Ready(AppRelease(it, file.name, "", "", file.length()), file) }
+        }
+        if (ready != null) _state.update { if (it is AppUpdateState.Idle) ready else it }
+    }
+
     suspend fun check(): AppUpdateState = checking.withLock {
+        restore()
         val before = _state.value
         if (before is AppUpdateState.Downloading) return@withLock before
         val known = before is AppUpdateState.Available || before is AppUpdateState.Ready
@@ -92,7 +105,8 @@ class AppUpdater @Inject constructor(
                 before is AppUpdateState.Available && before.release == release -> before
                 else -> AppUpdateState.Available(release)
             }
-            tidy(release)
+            // Not under a download the user started during the check.
+            if (downloading.tryLock()) try { tidy(release) } finally { downloading.unlock() }
         } catch (e: IOException) {
             Log.i(TAG, "Update check failed: $e")
             if (!known) after = AppUpdateState.CheckFailed

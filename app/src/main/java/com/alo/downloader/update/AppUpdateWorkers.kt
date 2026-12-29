@@ -38,6 +38,7 @@ class AppUpdateCheckWorker @AssistedInject constructor(
         val found = when (val state = updater.check()) {
             is AppUpdateState.Available -> state.release
             is AppUpdateState.Ready -> state.release
+            is AppUpdateState.CheckFailed -> return Result.retry()
             else -> return Result.success()
         }
         if (settings.current().lastAppUpdateNotified != found.version) {
@@ -58,6 +59,7 @@ class AppUpdateCheckWorker @AssistedInject constructor(
             }
             val request = PeriodicWorkRequestBuilder<AppUpdateCheckWorker>(1, TimeUnit.DAYS)
                 .setInitialDelay(6, TimeUnit.HOURS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request)
@@ -82,7 +84,7 @@ class AppUpdateDownloadWorker @AssistedInject constructor(
             updater.waiting(release)
             return Result.retry()
         }
-        if (problem == null) notifier.showAppUpdateReady(release.version)
+        if (problem == null) notifier.showAppUpdateReady(release.version) else notifier.showAppUpdateStopped(release.version)
         return if (problem == null) Result.success() else Result.failure()
     }
 
@@ -97,7 +99,9 @@ class AppUpdateDownloadWorker @AssistedInject constructor(
 
     companion object {
         private const val NAME = "app-update-download"
-        private const val MAX_RETRIES = 3
+
+        /** Android also counts a start after the network came back, so this must not be small. */
+        private const val MAX_RETRIES = 10
 
         fun start(context: Context, release: AppRelease, wifiOnly: Boolean) {
             val network = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED

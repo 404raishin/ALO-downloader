@@ -535,7 +535,10 @@
     <string name="app_update_check">Check for a new version</string>
     <string name="app_update_checking">Checking…</string>
     <string name="app_update_none">This is the newest version</string>
-    <string name="app_update_check_failed">Could not check. Try again when you are online.</string>
     <string name="app_update_auto">Tell me about new versions</string>
     <string name="app_update_auto_summary">Looks once a day and when you open ALO</string>
+    <string name="app_update_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="app_update_stopped">ALO %1$s was not downloaded</string>
+    <string name="app_update_stopped_body">Tap to see why and try again</string>
+    <string name="app_update_check_failed">Could not check. Try again later.</string>
 </resources>

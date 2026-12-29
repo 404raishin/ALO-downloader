@@ -76,6 +76,7 @@ class AppUpdateViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    val wifiOnly: StateFlow<Boolean> = settings.settings.map { it.wifiOnly }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val automatic: StateFlow<Boolean> = settings.settings.map { it.checkAppUpdates }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
@@ -121,6 +122,7 @@ fun AppUpdateCard(
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
     val s = state
     val release = when (s) {
         is AppUpdateState.Available -> s.release
@@ -151,7 +153,7 @@ fun AppUpdateCard(
             Text(
                 when (s) {
                     is AppUpdateState.Downloading ->
-                        s.percent?.let { stringResource(R.string.app_update_progress, it) } ?: stringResource(R.string.app_update_waiting)
+                        s.percent?.let { stringResource(R.string.app_update_progress, it) } ?: stringResource(if (wifiOnly) R.string.app_update_waiting_wifi else R.string.app_update_waiting)
                     is AppUpdateState.Ready -> stringResource(R.string.app_update_ready_body)
                     is AppUpdateState.Available -> s.problem?.let { stringResource(problemText(it)) }
                         ?: release.size?.let { stringResource(R.string.app_update_body, Formatter.formatShortFileSize(context, it)) }

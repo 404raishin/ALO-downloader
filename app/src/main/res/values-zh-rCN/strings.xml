@@ -525,7 +525,10 @@
     <string name="app_update_check">检查新版本</string>
     <string name="app_update_checking">正在检查…</string>
     <string name="app_update_none">已经是最新版本</string>
-    <string name="app_update_check_failed">检查失败，请联网后再试。</string>
     <string name="app_update_auto">有新版本时通知我</string>
     <string name="app_update_auto_summary">每天检查一次，打开 ALO 时也会检查</string>
+    <string name="app_update_waiting_wifi">正在等待 Wi-Fi</string>
+    <string name="app_update_stopped">ALO %1$s 没有下载完成</string>
+    <string name="app_update_stopped_body">点一下查看原因并重试</string>
+    <string name="app_update_check_failed">检查失败，请稍后再试。</string>
 </resources>

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The real update on an emulator: installs an old signed ALO, saves a login and a download in it,
 lets it find, download and install the new version by tapping through its screens, and checks that
-the login, the setting and the download are still there. Also offers a version signed with another
+the login and the download are still there. Also offers a version signed with another
 key, which ALO must refuse.
 
 Usage: update-test.py old.apk other-key.apk new.apk   (tags in TAGS below; feed on port 8000)
@@ -136,7 +136,7 @@ def open_about():
 
 
 def check_data(when):
-    """The saved login (readable, so its encryption key is still there), the switch and the download."""
+    """The saved login (readable, so its encryption key is still there) and the download."""
     start()
     tap("^Library$")
     find("alo-test-image", 30)
@@ -154,6 +154,8 @@ def check_data(when):
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", 8000), Server).serve_forever, daemon=True).start()
 
+# A slow emulator says "Launcher isn't responding" over the app under test.
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("install", "-r", str(OLD), check=True)
 adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
 first = version()
