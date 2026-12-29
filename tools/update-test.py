@@ -91,9 +91,13 @@ def find(pattern, timeout=60, must=True):
     return None
 
 
-def tap(pattern, timeout=60):
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", find(pattern, timeout).get("bounds")))
+def tap_node(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+
+def tap(pattern, timeout=60):
+    tap_node(find(pattern, timeout))
     print(f"tapped {pattern}", flush=True)
     time.sleep(1)
 
@@ -201,13 +205,28 @@ print("after Install:", on_screen(), flush=True)
 if find("^Settings$", 8, must=False) is not None:
     shot("permission")
     tap("^Settings$")
-    tap("Allow from this source")
-    adb("shell", "input", "keyevent", "BACK")
-    print("OK allowed installs from ALO", flush=True)
-if find("^(Update|Install)$", 10, must=False) is None:
+    tap("^Allow from this source$")
+    for _ in range(5):
+        print("allowed:", adb("shell", "appops", "get", PKG, "REQUEST_INSTALL_PACKAGES").strip(), flush=True)
+        adb("shell", "input", "keyevent", "BACK")
+        time.sleep(2)
+        if find("^Install unknown apps$", 2, must=False) is None:
+            break
+    print("after allowing:", on_screen(), flush=True)
+# Only the installer's own button counts: ALO's card has an "Install" too.
+def installer_button():
+    return next((n for n in nodes() if "packageinstaller" in n.get("package") and re.search("^(Update|Install)$", label(n), re.IGNORECASE)), None)
+
+
+for _ in range(10):
+    button = installer_button()
+    if button is not None:
+        break
+    time.sleep(1)
+else:
     fail("Android's installer did not ask")
 shot("installer")
-tap("^(Update|Install)$")
+tap_node(button)
 for _ in range(60):
     if version() == NEW_TAG[1:]:
         break
