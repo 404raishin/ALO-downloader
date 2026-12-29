@@ -143,7 +143,7 @@ def check_data(when):
     tap("^Settings$")
     tap("^Accounts and cookies$")
     for _ in range(12):
-        if find(r"^\d+ cookies, saved", 2, must=False):
+        if find(r"^\d+ cookies, saved", 2, must=False) is not None:
             break
         scroll()
     find(r"^\d+ cookies, saved", 5)
@@ -196,13 +196,13 @@ tap("^Install$")
 time.sleep(3)
 print("after Install:", on_screen(), flush=True)
 # The first time Android asks to allow installs from ALO.
-if find("^Settings$", 8, must=False):
+if find("^Settings$", 8, must=False) is not None:
     shot("permission")
     tap("^Settings$")
     tap("Allow from this source")
     adb("shell", "input", "keyevent", "BACK")
     print("OK allowed installs from ALO", flush=True)
-if not find("^(Update|Install)$", 10, must=False):
+if find("^(Update|Install)$", 10, must=False) is None:
     fail("Android's installer did not ask")
 shot("installer")
 tap("^(Update|Install)$")
