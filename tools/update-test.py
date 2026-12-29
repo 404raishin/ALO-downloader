@@ -238,6 +238,7 @@ else:
     fail(f"still {version()}")
 print(f"OK updated {first} to {version()}", flush=True)
 
+tap("^Done$")
 check_data("after")
 open_about()
 find(f"Version {re.escape(NEW_TAG[1:])}")
