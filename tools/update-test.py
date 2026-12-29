@@ -207,9 +207,11 @@ if find("^Settings$", 8, must=False) is not None:
     tap("^Settings$")
     tap("^Allow from this source$")
     print("allowed:", adb("shell", "appops", "get", PKG, "REQUEST_INSTALL_PACKAGES").strip(), flush=True)
-    time.sleep(2)
-    adb("shell", "input", "keyevent", "BACK")
-    time.sleep(3)
+    for _ in range(4):
+        time.sleep(3)
+        if find("^Install unknown apps$", 1, must=False) is None:
+            break
+        adb("shell", "input", "keyevent", "BACK")
     print("after allowing:", on_screen(), flush=True)
 # Only the installer's own button counts: ALO's card has an "Install" too.
 def installer_button():
