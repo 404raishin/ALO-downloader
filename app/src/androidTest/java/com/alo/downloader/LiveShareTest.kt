@@ -77,6 +77,15 @@ class LiveShareTest {
     @Test fun facebookWatchLink() = share("Facebook watch link", "https://www.facebook.com/watch/?v=647537299265662")
     @Test fun threadsAlbum() = share("Threads album", "https://www.threads.com/@zuck/post/DhD-7YKEjlC")
     @Test fun threadsVideo() = share("Threads video", "https://www.threads.com/@zuck/post/DhBo9uzkuuy")
+    /** The workflow's `live_links` input. */
+    @Test
+    fun givenLinks() {
+        val links = InstrumentationRegistry.getArguments().getString("liveLinks").orEmpty().split(',').filter { it.isNotBlank() }
+        assumeTrue(links.isNotEmpty())
+        val failed = links.mapNotNull { runCatching { share("Given link $it", it.trim()) }.exceptionOrNull()?.message }
+        assertTrue(failed.joinToString("\n"), failed.isEmpty())
+    }
+
     @Test fun tiktokVideo() = share("TikTok video", "https://www.tiktok.com/@leenabhushan/video/6748451240264420610")
     @Test fun vimeoVideo() = share("Vimeo video", "https://vimeo.com/76979871")
     @Test fun redditVideo() = share("Reddit video", "https://www.reddit.com/r/videos/comments/6rrwyj/that_small_heart_attack/")

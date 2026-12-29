@@ -38,6 +38,7 @@ import com.alo.downloader.engine.instagram.InstagramPace
 import com.alo.downloader.update.EngineUpdater
 import com.alo.downloader.core.update.SelfUpdatePolicy
 import com.alo.downloader.core.engine.EngineStage
+import com.alo.downloader.net.ShareLinkResolver
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -77,6 +78,7 @@ class DownloadExecutor @Inject constructor(
     private val updater: EngineUpdater,
     private val cookies: CookieRepository,
     private val instagramPace: InstagramPace,
+    private val shareLinks: ShareLinkResolver,
 ) {
 
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -200,11 +202,17 @@ class DownloadExecutor @Inject constructor(
         // Items picked in the media picker only make sense to the engine that listed them.
         val (forced, fallback) = PickerRules.engineRouting(options, EngineType.fromId(task.forcedEngine), settings.engineFallback)
         val switches = settings.engineSwitches
-        val plan = engines.plan(task.url, platform, forced, fallback, switches.routable)
+        // ALO's browser follows share links itself; the other engines need the post's address.
+        val url = if (platform == Platform.FACEBOOK || (platform == Platform.INSTAGRAM && !cookies.isLoggedIn(platform))) {
+            shareLinks.resolve(task.url, options.proxy)
+        } else {
+            task.url
+        }
+        val plan = engines.plan(url, platform, forced, fallback, switches.routable)
         if (plan.isEmpty()) {
             // Every download method this link could use is switched off: say so instead of
             // failing with a vague "no engine".
-            val wanted = EngineRouter.route(task.url, platform, forced, EngineType.entries.toSet(), fallback)
+            val wanted = EngineRouter.route(url, platform, forced, EngineType.entries.toSet(), fallback)
             val message = if (switches.allOff) context.getString(R.string.methods_all_off) else {
                 context.getString(R.string.methods_needed_off, switches.turnedOff(wanted).joinToString(", ") { it.displayName })
             }
@@ -266,7 +274,7 @@ class DownloadExecutor @Inject constructor(
                 jobFor = { engine ->
                     EngineJob(
                         taskId = id,
-                        url = task.url,
+                        url = url,
                         platform = platform,
                         workDir = workDir,
                         options = options,
@@ -309,7 +317,7 @@ class DownloadExecutor @Inject constructor(
             if (result is EngineResult.Success) {
                 // A post known by its link was not even opened.
                 if (result.alreadyDownloaded && outcome.successfulEngine?.type == EngineType.INSTAGRAM &&
-                    InstagramLinks.shortcode(task.url) != null
+                    InstagramLinks.shortcode(url) != null
                 ) {
                     askedInstagram = false
                 }

@@ -1,5 +1,6 @@
 package com.alo.downloader.core.instagram
 
+import com.alo.downloader.core.link.ShareLinks
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.router.PlatformResolver
 import java.net.URI
@@ -38,7 +39,7 @@ object InstagramLinks {
     }
 
     /** A single post or reel, also as a share link, which only shows its code after a redirect. */
-    fun isPost(url: String): Boolean = shortcode(url) != null || (!isThreads(url) && isShareLink(url))
+    fun isPost(url: String): Boolean = shortcode(url) != null || ShareLinks.isShareLink(url)
 
     /** The profile, story or highlight behind [url], or null. */
     fun page(url: String): Page? {
@@ -64,11 +65,6 @@ object InstagramLinks {
     }
 
     private fun isThreads(url: String) = PlatformResolver.resolve(url) == Platform.THREADS
-
-    private fun isShareLink(url: String): Boolean {
-        val s = segments(url)
-        return s.size >= 2 && s[0] == "share"
-    }
 
     private fun segments(url: String): List<String> =
         runCatching { URI(url.trim()).path.orEmpty() }.getOrDefault("").split('/').filter { it.isNotEmpty() }

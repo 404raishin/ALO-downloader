@@ -36,6 +36,7 @@ object EngineText {
         """Instagram did not accept the saved login.*""" to R.string.engine_text_ig_login,
         """The site shows this only after a login.*""" to R.string.engine_text_needs_login,
         """Instagram says this page does not exist.*""" to R.string.engine_text_ig_missing,
+        """This link leads to a profile\..*: (\S+)""" to R.string.engine_text_share_profile,
         """No media found on the page.*""" to R.string.engine_text_no_media,
         """This post has no photo or video|No photo or video in this post""" to R.string.engine_text_post_empty,
         """The picked files are no longer in this post|None of the picked items are in this post any more""" to R.string.engine_text_picked_gone,
