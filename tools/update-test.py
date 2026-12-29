@@ -206,22 +206,23 @@ if find("^Settings$", 8, must=False) is not None:
     shot("permission")
     tap("^Settings$")
     tap("^Allow from this source$")
-    for _ in range(5):
-        print("allowed:", adb("shell", "appops", "get", PKG, "REQUEST_INSTALL_PACKAGES").strip(), flush=True)
-        adb("shell", "input", "keyevent", "BACK")
-        time.sleep(2)
-        if find("^Install unknown apps$", 2, must=False) is None:
-            break
+    print("allowed:", adb("shell", "appops", "get", PKG, "REQUEST_INSTALL_PACKAGES").strip(), flush=True)
+    time.sleep(2)
+    adb("shell", "input", "keyevent", "BACK")
+    time.sleep(3)
     print("after allowing:", on_screen(), flush=True)
 # Only the installer's own button counts: ALO's card has an "Install" too.
 def installer_button():
     return next((n for n in nodes() if "packageinstaller" in n.get("package") and re.search("^(Update|Install)$", label(n), re.IGNORECASE)), None)
 
 
-for _ in range(10):
+for attempt in range(24):
     button = installer_button()
     if button is not None:
         break
+    # Back in ALO without the installer: tap Install again, as a user would.
+    if attempt % 6 == 5 and find("is ready to install", 1, must=False) is not None:
+        tap("^Install$")
     time.sleep(1)
 else:
     fail("Android's installer did not ask")
