@@ -83,11 +83,11 @@ def find(pattern, timeout=60, must=True):
     end = time.time() + timeout
     while time.time() < end:
         for node in nodes():
-            if re.search(pattern, label(node)):
+            if re.search(pattern, label(node), re.IGNORECASE):
                 return node
         time.sleep(1)
     if must:
-        fail(f"'{pattern}' did not show up; on screen: {[label(n) for n in nodes() if label(n)]}")
+        fail(f"'{pattern}' did not show up")
     return None
 
 
@@ -108,8 +108,14 @@ def shot(name):
     adb("pull", "/sdcard/shot.png", str(shots / f"{name}.png"))
 
 
+def on_screen():
+    return [label(n) for n in nodes() if label(n)]
+
+
 def fail(why):
     shot("failure")
+    print("on screen:", on_screen())
+    print("\n".join(re.findall(r".*(?:ActivityTaskManager: (?:START|Displayed)|InstallStart|PackageInstaller).*", adb("logcat", "-d"))[-15:]))
     Path("update-logcat.txt").write_text(adb("logcat", "-d"))
     print(adb("logcat", "-d", "-s", "AndroidRuntime:E", "AppUpdater:V", "AppUpdateDownload:V", "PackageInstaller:V", "WM-WorkerWrapper:V"))
     sys.exit(f"FAIL {why}")
@@ -187,6 +193,8 @@ tap("^Update$")
 find("is ready to install", 180)
 shot("ready")
 tap("^Install$")
+time.sleep(3)
+print("after Install:", on_screen(), flush=True)
 # The first time Android asks to allow installs from ALO.
 if find("^Settings$", 8, must=False):
     shot("permission")
