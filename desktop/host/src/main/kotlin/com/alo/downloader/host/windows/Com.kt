@@ -11,6 +11,7 @@ import com.sun.jna.platform.win32.WinNT
 import com.sun.jna.ptr.PointerByReference
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
 internal val onWindows: Boolean = Platform.isWindows()
@@ -21,12 +22,19 @@ internal inline fun <T> windows(what: String, fallback: T, call: () -> T): T {
     return try {
         call()
     } catch (e: Exception) {
-        AppLog.write('W', "Windows", "$what failed", e)
+        report(what, e)
         fallback
     } catch (e: LinkageError) {
-        AppLog.write('W', "Windows", "$what is missing", e)
+        report(what, e)
         fallback
     }
+}
+
+private val reported = ConcurrentHashMap.newKeySet<String>()
+
+/** Once each: Windows Server, for one, has no network costs however often ALO asks. */
+internal fun report(what: String, error: Throwable) {
+    if (reported.add(what)) AppLog.write('W', "Windows", "$what failed", error)
 }
 
 internal fun check(what: String, result: Int) {
