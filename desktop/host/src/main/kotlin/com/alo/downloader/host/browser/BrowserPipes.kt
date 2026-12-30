@@ -1,12 +1,11 @@
 package com.alo.downloader.host.browser
 
+import com.sun.jna.Platform
+import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.Kernel32
-import com.sun.jna.platform.win32.Win32Exception
 import com.sun.jna.platform.win32.WinBase
 import com.sun.jna.platform.win32.WinNT.HANDLE
 import com.sun.jna.platform.win32.WinNT.HANDLEByReference
-import com.sun.jna.Platform
-import com.sun.jna.Pointer
 import com.sun.jna.ptr.IntByReference
 import java.io.InputStream
 import java.io.OutputStream
@@ -27,7 +26,7 @@ internal class BrowserPipes(val process: Process, val fromBrowser: InputStream, 
 
         private fun startOnWindows(command: List<String>): BrowserPipes {
             val commands = Pipe()
-            val answers = try { Pipe() } catch (e: Win32Exception) { commands.close(); throw e }
+            val answers = try { Pipe() } catch (e: BrowserException) { commands.close(); throw e }
             try {
                 val process = synchronized(this) {
                     // Java lets a new process inherit every handle marked so, here just long enough for this one.
@@ -64,7 +63,7 @@ internal class BrowserPipes(val process: Process, val fromBrowser: InputStream, 
         }
 
         private fun check(done: Boolean) {
-            if (!done) throw Win32Exception(Kernel32.INSTANCE.GetLastError())
+            if (!done) throw BrowserException("no pipe to the browser: Windows error ${Kernel32.INSTANCE.GetLastError()}")
         }
     }
 
@@ -112,7 +111,7 @@ internal class BrowserPipes(val process: Process, val fromBrowser: InputStream, 
             var at = offset
             while (at < offset + length) {
                 val part = source.copyOfRange(at, offset + length)
-                if (!Kernel32.INSTANCE.WriteFile(handle, part, part.size, count, null)) throw java.io.IOException("the browser's pipe is closed")
+                if (!Kernel32.INSTANCE.WriteFile(handle, part, part.size, count, null)) throw BrowserException("the browser's pipe is closed")
                 at += count.value
             }
         }

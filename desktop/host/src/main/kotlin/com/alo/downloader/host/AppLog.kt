@@ -12,6 +12,12 @@ object AppLog {
     @Volatile var file: File? = null
         private set
 
+    private val login = Regex("""(?<=://)[^\s/@"']+@""")
+    private val query = Regex("""(?<=://)([^\s?"'<>]+\?)[^\s"'<>]+""")
+
+    /** Addresses hold a proxy's password, or what lets anyone open a private file. */
+    private fun withoutSecrets(text: String) = text.replace(login, "…@").replace(query, "$1…")
+
     @Synchronized
     fun open(target: File) {
         target.parentFile?.mkdirs()
@@ -20,7 +26,7 @@ object AppLog {
 
     @Synchronized
     fun write(level: Char, tag: String, message: String, error: Throwable? = null) {
-        val line = "${LocalDateTime.now().format(time)} $level $tag: $message" + error?.let { "\n" + it.stackTraceToString() }.orEmpty()
+        val line = "${LocalDateTime.now().format(time)} $level $tag: " + withoutSecrets(message + error?.let { "\n" + it.stackTraceToString() }.orEmpty())
         println(line)
         val target = file ?: return
         runCatching {
