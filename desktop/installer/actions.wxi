@@ -1,0 +1,11 @@
+<!-- Added to jpackage's installer by desktop/build.gradle.kts, inside <Product>. -->
+<!-- Files in use would only be replaced after a restart of Windows, and an uninstall would leave ALO running. -->
+<CustomAction Id="SetCloseAlo" Property="WixQuietExecCmdLine" Value="&quot;[SystemFolder]taskkill.exe&quot; /f /t /im ALO.exe" />
+<CustomAction Id="CloseAlo" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
+<!-- jpackage's installer ends without a word, so open ALO after a double click on it. -->
+<CustomAction Id="OpenAlo" Directory="INSTALLDIR" ExeCommand="&quot;[INSTALLDIR]ALO.exe&quot;" Return="asyncNoWait" />
+<InstallExecuteSequence>
+  <Custom Action="SetCloseAlo" Sequence="10" />
+  <Custom Action="CloseAlo" Sequence="11" />
+  <Custom Action="OpenAlo" After="InstallFinalize">NOT Installed AND UILevel = 5</Custom>
+</InstallExecuteSequence>

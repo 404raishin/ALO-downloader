@@ -1,7 +1,11 @@
 import java.io.StringWriter
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.Properties
 import javax.xml.parsers.DocumentBuilderFactory
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -124,6 +128,22 @@ compose.desktop {
 tasks.processResources {
     from(rootProject.file("LICENSE")) { into("META-INF") }
     from("icons/alo.ico") { into("alo") }
+}
+
+// jpackage cannot be told what an installer does besides copying files, but it takes another main.wxs
+// from its resource folder: its own one, out of this JDK, with ALO's actions in it.
+tasks.withType<AbstractJPackageTask>().matching { it.name == "packageMsi" }.configureEach {
+    val actions = layout.projectDirectory.file("installer/actions.wxi").asFile
+    val resources = layout.buildDirectory.dir("compose/tmp/resources")
+    inputs.file(actions)
+    // The plugin empties the folder when the task starts and asks for these arguments after that.
+    freeArgs.addAll(provider {
+        val original = Files.readString(Path.of(URI("jrt:/jdk.jpackage/jdk/jpackage/internal/resources/main.wxs")))
+        check("</Product>" in original) { "jpackage's main.wxs has changed" }
+        resources.get().asFile.apply { mkdirs() }.resolve("main.wxs")
+            .writeText(original.replace("</Product>", actions.readText() + "</Product>"))
+        emptyList<String>()
+    })
 }
 
 // The same app without an installer. The marker tells ALO that Windows' installer cannot update it.

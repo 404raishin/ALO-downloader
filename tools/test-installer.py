@@ -9,6 +9,7 @@ import ctypes.wintypes as w
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,7 @@ APP = LOCAL / "ALO Downloader"
 DATA = LOCAL / "ALO"
 KEPT = DATA / "kept-by-test.txt"
 user32 = ctypes.windll.user32
+failures = []
 
 
 def shot(name):
@@ -72,28 +74,24 @@ def wait(what, condition, seconds=60):
         if value:
             return value
         time.sleep(1)
-    fail(f"{what} did not happen in {seconds} s")
-
-
-def fail(why):
-    shot("failure")
-    print("processes:", processes(), "\nwindows:", windows(""), flush=True)
-    for log in Path(".").glob("msi-*.log"):
-        lines = log.read_text("utf-16", "replace").splitlines()
-        print(f"--- {log}\n" + "\n".join([l for l in lines if "ALLUSERS" in l or "return value 3" in l][-20:] + lines[-15:]))
-    sys.exit(f"FAIL {why}")
+    expect(f"{what} within {seconds} s", False)
 
 
 def expect(what, ok):
     print("OK  " if ok else "FAIL", what, flush=True)
     if not ok:
-        fail(what)
+        failures.append(what)
+        shot(f"failure-{len(failures)}")
+        print("  processes:", processes(), "windows:", [w for w in windows("") if w[1]], flush=True)
 
 
 def msiexec(name, *args):
     start = time.time()
     code = subprocess.run(["msiexec", *args, "/qn", "/norestart", "/l*v", f"msi-{name}.log"]).returncode
     print(f"msiexec {name}: {code} in {time.time() - start:.0f} s", flush=True)
+    for line in Path(f"msi-{name}.log").read_text("utf-16", "replace").splitlines():
+        if re.search("RESTART MANAGER|holds file|reboot|return value 3|FilesInUse", line, re.IGNORECASE) and "policy" not in line:
+            print("  ", line[:300])
     return code
 
 
@@ -106,7 +104,7 @@ def installed():
 
 def start_alo():
     subprocess.Popen([str(APP / "ALO.exe")])
-    pid, _ = wait("ALO's window", lambda: windows("ALO"))[0]
+    pid, _ = (wait("ALO's window", lambda: windows("ALO")) or [(0, "")])[0]
     time.sleep(5)
     expect("the window belongs to the installed ALO", pid in processes())
     return pid
@@ -171,6 +169,8 @@ for i in range(3):
     time.sleep(4)
     print("INFO windows", windows(""), wizard.poll())
 expect("a double click installs it", wizard.wait(120) == 0 and (APP / "ALO.exe").exists())
+wait("ALO's window after the double click", lambda: windows("ALO") and processes())
+time.sleep(3)
 shot("after-double-click")
 msiexec("clean", "/x", NEW)
 
@@ -201,3 +201,6 @@ $who = New-Object PSCredential 'alotest', (ConvertTo-SecureString '{secret}' -As
   -Credential $who -LoadUserProfile -Wait -PassThru).ExitCode""")
 there = Path("C:/Users/alotest/AppData/Local/ALO Downloader/ALO.exe")
 expect(f"an ordinary user can install it (exit code {code})", code == "0" and there.exists())
+
+if failures:
+    sys.exit("FAILED: " + "; ".join(failures))
