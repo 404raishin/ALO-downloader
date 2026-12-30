@@ -1,3 +1,6 @@
+import java.io.StringWriter
+import java.util.Properties
+import javax.xml.parsers.DocumentBuilderFactory
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -139,7 +142,7 @@ abstract class GenerateAloSources : DefaultTask() {
             val lines = sortedMapOf<String, String>()
             for (res in listOf(androidRes, desktopRes)) {
                 val file = res.get().file("$folder/strings.xml").asFile.takeIf { it.exists() } ?: continue
-                val root = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
+                val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
                 val nodes = root.childNodes
                 for (i in 0 until nodes.length) {
                     val node = nodes.item(i) as? org.w3c.dom.Element ?: continue
@@ -158,9 +161,9 @@ abstract class GenerateAloSources : DefaultTask() {
                     names.getValue(node.tagName) += name
                 }
             }
-            val properties = java.util.Properties().apply { putAll(lines) }
+            val properties = Properties().apply { putAll(lines) }
             // Without the date Java writes on top, so the same texts give the same file.
-            val stored = java.io.StringWriter().also { properties.store(it, null) }.toString().lines().filterNot { it.startsWith("#") }
+            val stored = StringWriter().also { properties.store(it, null) }.toString().lines().filterNot { it.startsWith("#") }
             File(texts, "$language.properties").writeText(stored.sorted().joinToString("\n"))
         }
         val images = listOf("drawable" to "alo_logo")
