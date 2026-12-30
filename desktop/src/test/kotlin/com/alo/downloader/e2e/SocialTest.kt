@@ -86,8 +86,8 @@ class SocialTest : EndToEnd() {
         assertTrue(web.asked("www.instagram.com/p/ALOnext1/").isEmpty())
         assertTrue(app.cookies().isExpired(Platform.INSTAGRAM))
         post("ALOold1", files = 1)
-        web.answer("www.instagram.com/p/ALOold1/") { it.reply(302, "", headers = arrayOf("Location" to "/p/ALOold1/?ok=1")) }
         importLogin("new")
+        finished(first)
         finished(second)
         assertTrue("sessionid=new" in web.asked("www.instagram.com/p/ALOnext1/").first().headers["cookie"].orEmpty())
         assertFalse(app.cookies().isExpired(Platform.INSTAGRAM))

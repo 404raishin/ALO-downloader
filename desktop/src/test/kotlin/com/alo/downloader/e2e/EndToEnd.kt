@@ -22,6 +22,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.rules.TestName
+import org.junit.rules.Timeout
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -33,6 +34,7 @@ import java.io.File
  */
 abstract class EndToEnd {
     @get:Rule val name = TestName()
+    @get:Rule val noHang: Timeout = Timeout.seconds(240)
     protected val web = TestInternet
     val app: DesktopComponent get() = Shared.app
     protected val folder: File get() = File(Shared.root, "下载 & ${name.methodName.take(30).trim()}")
@@ -45,6 +47,8 @@ abstract class EndToEnd {
             Shared.app
             web.clear()
             resetSettings()
+            // What an earlier test downloaded is new again.
+            File(Shared.data, "archive").deleteRecursively()
             app.taskDao().allIds().forEach { app.downloadManager().delete(it, deleteFiles = true) }
             folder.mkdirs()
             set(SettingKeys.customTreeUri, folder.toFileUri())

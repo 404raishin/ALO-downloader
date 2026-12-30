@@ -85,7 +85,7 @@ class PagesTest : EndToEnd() {
         assertEquals("ALO page scan test", shown.listing.title)
         assertEquals(setOf(MediaKind.VIDEO, MediaKind.IMAGE), shown.listing.items.map { it.kind }.toSet())
         val byBrowser = web.asked("${web.SITE}/alo-test-scan-page.html").filter { "Edg/" in it.headers["user-agent"].orEmpty() || "sec-ch-ua" in it.headers }
-        assertTrue("$byBrowser", byBrowser.isNotEmpty() && byBrowser.all { "member=yes" in it.headers["cookie"].orEmpty() })
+        assertTrue("${byBrowser.map { it.headers }}", byBrowser.isNotEmpty() && byBrowser.all { "member=yes" in it.headers["cookie"].orEmpty() })
         withContext(Dispatchers.Main) {
             picker.selectAll(true)
             picker.confirm()

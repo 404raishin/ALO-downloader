@@ -44,8 +44,8 @@ object TestInternet {
     private val answers = ConcurrentHashMap<String, (HttpExchange) -> Unit>()
     val seen: MutableList<Seen> = Collections.synchronizedList(mutableListOf())
 
-    /** Transfers going on now, and the most there were since [clear]. */
-    private val now = AtomicInteger()
+    /** The slow files being sent now, one entry for each transfer, and the most different ones there were since [clear]. */
+    private val now = mutableListOf<Stored>()
     val most = AtomicInteger()
 
     val testdata: File = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "testdata") }.first { it.isDirectory }
@@ -118,6 +118,7 @@ object TestInternet {
     /** Puts a file at [address], "host/path"; [bytesPerSecond] makes it slow. Returns its http address. */
     fun file(address: String, bytes: ByteArray, bytesPerSecond: Int? = null, type: String = type(address)): String {
         files[address] = Stored(type, bytes, bytesPerSecond)
+        answers.remove(address)
         return "http://$address"
     }
 
@@ -159,7 +160,7 @@ object TestInternet {
         val head = exchange.requestMethod == "HEAD"
         exchange.sendResponseHeaders(if (range != null) 206 else 200, if (head) -1 else (to - from + 1).toLong())
         if (head) return
-        if (file.bytesPerSecond != null) most.accumulateAndGet(now.incrementAndGet(), ::maxOf)
+        if (file.bytesPerSecond != null) synchronized(now) { now += file; most.accumulateAndGet(now.distinct().size, ::maxOf) }
         try {
             val step = file.bytesPerSecond?.div(20) ?: size
             var at = from
@@ -171,7 +172,7 @@ object TestInternet {
                 if (file.bytesPerSecond != null) Thread.sleep(50)
             }
         } finally {
-            if (file.bytesPerSecond != null) now.decrementAndGet()
+            if (file.bytesPerSecond != null) synchronized(now) { now -= file }
         }
     }
 
