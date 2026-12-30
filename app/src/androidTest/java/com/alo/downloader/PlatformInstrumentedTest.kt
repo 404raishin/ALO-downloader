@@ -1,5 +1,6 @@
 package com.alo.downloader
 
+import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alo.downloader.core.cookie.CookieEntry
 import com.alo.downloader.core.model.Platform
@@ -29,10 +30,10 @@ class PlatformInstrumentedTest {
             assertTrue(stored.location, stored.location.endsWith("ALO/Instagram"))
             assertEquals(5L, stored.sizeBytes)
             assertFalse("work file should be moved", file.exists())
-            val text = context.contentResolver.openInputStream(stored.uri)!!.bufferedReader().use { it.readText() }
+            val text = context.contentResolver.openInputStream(stored.uri.toUri())!!.bufferedReader().use { it.readText() }
             assertEquals("hello", text)
         } finally {
-            context.contentResolver.delete(stored.uri, null, null)
+            context.contentResolver.delete(stored.uri.toUri(), null, null)
         }
     }
 
