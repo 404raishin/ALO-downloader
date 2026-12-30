@@ -75,7 +75,11 @@ class BrowserTestRule : ExternalResource() {
         while (ownBrowsers().size > before.size && System.currentTimeMillis() < end) Thread.sleep(100)
         val left = ownBrowsers() - before
         check(left.isEmpty()) { "browser processes left: ${left.map { it.pid() to it.info().command().orElse("?") }}" }
-        check(root.deleteRecursively()) { "a browser still holds files in $root" }
+        // Windows frees the files a moment after the processes.
+        while (!root.deleteRecursively()) {
+            check(System.currentTimeMillis() < end) { "still in use: ${root.walkBottomUp().firstOrNull { it.isFile }}" }
+            Thread.sleep(200)
+        }
     }
 
     /** The hidden browser's process, once it runs. */
@@ -98,6 +102,9 @@ class BrowserTestRule : ExternalResource() {
             sendResponseHeaders(status, bytes.size.toLong())
             responseBody.use { it.write(bytes) }
         }
+
+        /** Edge gets cookies of its own from Microsoft's start page. */
+        suspend fun BrowserInstance.testCookies() = cookies().filter { it.domain.endsWith(".example") || it.domain.endsWith("example.com") || it.domain == "127.0.0.1" }
 
         suspend fun until(what: String, timeoutMs: Long = 10_000, condition: suspend () -> Boolean) {
             try {

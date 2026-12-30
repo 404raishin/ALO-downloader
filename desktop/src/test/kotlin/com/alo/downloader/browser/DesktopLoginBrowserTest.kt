@@ -2,10 +2,10 @@ package com.alo.downloader.browser
 
 import com.alo.downloader.data.cookie.DesktopLoginBrowser
 import com.alo.downloader.host.browser.BrowserTestRule
+import com.alo.downloader.host.browser.BrowserTestRule.Companion.testCookies
 import com.alo.downloader.host.browser.BrowserTestRule.Companion.until
 import com.alo.downloader.host.browser.LoginWindow
 import com.alo.downloader.host.browser.addCookies
-import com.alo.downloader.host.browser.cookies
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -52,7 +52,7 @@ class DesktopLoginBrowserTest {
         login.forget(listOf("example.com"))
         assertEquals(emptyList(), login.cookies(listOf("api.example.com")))
         val again = browser().open()
-        assertEquals(listOf("other"), again.browser.cookies().map { it.name })
+        assertEquals(listOf("other"), again.browser.testCookies().map { it.name })
         again.close()
     }
 

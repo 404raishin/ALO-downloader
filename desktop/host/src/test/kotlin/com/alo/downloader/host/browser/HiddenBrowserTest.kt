@@ -3,6 +3,7 @@ package com.alo.downloader.host.browser
 import com.alo.downloader.core.net.ProxyAddress
 import com.alo.downloader.host.browser.BrowserTestRule.Companion.answer
 import com.alo.downloader.host.browser.BrowserTestRule.Companion.cookie
+import com.alo.downloader.host.browser.BrowserTestRule.Companion.testCookies
 import com.alo.downloader.host.browser.BrowserTestRule.Companion.until
 import com.sun.jna.Platform
 import kotlinx.coroutines.CompletableDeferred
@@ -136,15 +137,15 @@ class HiddenBrowserTest {
             cookie("www.example.com", "__Host-x", "3"),
         )
         hidden.use(login + cookie(".example.com", "old", "x", expiresIn = -5) + cookie(".example.com", "bad;name", "x")) { use ->
-            assertEquals(login.toSet(), use.browser.cookies().toSet())
+            assertEquals(login.toSet(), use.browser.testCookies().toSet())
             val page = use.browser.newPage(small).loaded("https://www.example.com/", "<p>")
             assertEquals(setOf("here=only", "short=1", "__Host-x=3"), page.evaluate("document.cookie")!!.trim('"').split("; ").toSet())
         }
         hidden.use(listOf(cookie(".other.example", "b", "2"))) { use ->
-            assertEquals(listOf("b"), use.browser.cookies().map { it.name })
+            assertEquals(listOf("b"), use.browser.testCookies().map { it.name })
             use.browser.addCookies(login)
             assertEquals(4, use.browser.removeCookies { it.domain.trimStart('.') == "example.com" || it.name == "here" })
-            assertEquals(setOf("b", "__Host-x"), use.browser.cookies().map { it.name }.toSet())
+            assertEquals(setOf("b", "__Host-x"), use.browser.testCookies().map { it.name }.toSet())
         }
     }
 
@@ -287,7 +288,7 @@ class HiddenBrowserTest {
         val window = LoginWindow.open(computer.executable, computer.loginProfile, extraArgs = BrowserTestRule.WINDOW_ARGS)
         window.page.loaded("${computer.site}/login")
         window.bringToFront()
-        assertEquals(listOf("sid" to true), window.browser.cookies().map { it.name to it.httpOnly })
+        assertEquals(listOf("sid" to true), window.browser.testCookies().map { it.name to it.httpOnly })
         // A site's own pop-up, as "Sign in with ..." opens one.
         computer.page("/popup", "<title>popup</title>")
         window.page.evaluate("window.open('/popup', 'p', 'width=300,height=300')")
@@ -297,7 +298,7 @@ class HiddenBrowserTest {
         until("window closed") { !window.open }
         window.close()
         val again = LoginWindow.open(computer.executable, computer.loginProfile, extraArgs = BrowserTestRule.WINDOW_ARGS)
-        assertEquals(listOf("sid"), again.browser.cookies().map { it.name })
+        assertEquals(listOf("sid"), again.browser.testCookies().map { it.name })
         again.close()
     }
 }
