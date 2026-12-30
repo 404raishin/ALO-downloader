@@ -3,4 +3,17 @@
 <resources>
     <string name="queue_empty_body">Paste a link above, or drop one on this window.</string>
     <string name="play_in_player">Open in the video player</string>
+    <string name="storage_no_space">Not enough free space for the file in %1$s</string>
+    <string name="choose_save_folder">Choose where ALO saves downloads</string>
+    <string name="choose_cookie_file">Choose the file with the cookies</string>
+    <string name="all_files">All files</string>
+    <string name="file_window_failed">Windows could not open the window (%1$s)</string>
+    <string name="app_update_notif_body">Click to see and download it</string>
+    <string name="app_update_ready_notif_body">Click to install it</string>
+    <string name="app_update_stopped_body">Click to see why and try again</string>
+    <string name="app_update_ready_body">ALO closes, installs it and opens again. Your logins and downloads stay.</string>
+    <string name="app_update_no_installer">Windows could not start the installer</string>
+    <string name="app_update_error_network">The download broke off. Click Update to go on.</string>
+    <string name="app_update_error_damaged">The downloaded file is damaged. Click Update to try again.</string>
+    <string name="app_update_waiting_wifi">Waiting for an unmetered network</string>
 </resources>

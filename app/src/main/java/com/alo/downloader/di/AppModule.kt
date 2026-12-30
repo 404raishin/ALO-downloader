@@ -16,6 +16,8 @@ import com.alo.downloader.data.settings.settingsStore
 import com.alo.downloader.platform.AndroidAppStrings
 import com.alo.downloader.platform.AppDirs
 import com.alo.downloader.platform.AppStrings
+import com.alo.downloader.update.ApkPackages
+import com.alo.downloader.update.AppPackages
 import com.alo.downloader.update.AppUpdateConfig
 import dagger.Module
 import dagger.Provides
@@ -63,6 +65,8 @@ object AppModule {
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
+
+    @Provides fun appPackages(packages: ApkPackages): AppPackages = packages
 
     @Provides
     fun appUpdateConfig() = AppUpdateConfig(

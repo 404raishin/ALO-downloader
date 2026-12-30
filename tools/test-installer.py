@@ -132,6 +132,20 @@ start_alo()
 shot("updated")
 expect("an older version does not go over it", msiexec("downgrade", "/i", OLD) != 0 and installed() == ["0.1.2"])
 
+# The update as ALO itself does it: ends, installs, opens again.
+subprocess.run(["taskkill", "/f", "/im", "ALO.exe"], capture_output=True)
+expect("removes the new version", msiexec("remove", "/x", NEW) == 0 and msiexec("install-again", "/i", OLD) == 0)
+time.sleep(2)
+subprocess.Popen([str(APP / "ALO.exe"), f"--test-update={NEW}"])
+wait("ALO's window", lambda: windows("ALO"))
+time.sleep(12)
+shot("updating")
+wait("the update", lambda: installed() == ["0.1.2"], 90)
+wait("ALO's window after its own update", lambda: windows("ALO") and processes(), 60)
+time.sleep(5)
+shot("updated-by-itself")
+expect("the data is still there after its own update", KEPT.read_text() == "logins")
+
 expect("uninstalls while ALO runs", msiexec("uninstall", "/x", NEW) == 0)
 wait("the end of ALO's processes", lambda: not processes(), 20)
 left = [str(p) for p in APP.rglob("*")] if APP.exists() else []

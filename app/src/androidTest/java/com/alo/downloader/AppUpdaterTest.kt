@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.data.settings.settingsStore
+import com.alo.downloader.update.ApkPackages
 import com.alo.downloader.update.AppUpdateConfig
 import com.alo.downloader.update.AppUpdateProblem
 import com.alo.downloader.update.AppUpdateState
@@ -39,10 +40,9 @@ class AppUpdaterTest {
     fun stop() { server.close(); dir.deleteRecursively() }
 
     private fun updater(installed: String = "0.1.0-beta.22") = AppUpdater(
-        Fixtures.context,
         OkHttpClient(),
         SettingsRepository(Fixtures.context.settingsStore),
-        AppUpdateConfig("${server.base}/feed", installed, "x"),
+        ApkPackages(Fixtures.context, AppUpdateConfig("${server.base}/feed", installed, "x")),
     )
 
     private fun publish(apk: ByteArray, sha: String? = null) {

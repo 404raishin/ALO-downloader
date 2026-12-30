@@ -10,7 +10,7 @@ import javax.inject.Inject
 /** Starts and stops the update work that goes on without a screen, and Android's installer. */
 class UpdateWork @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val updater: AppUpdater,
+    private val packages: ApkPackages,
 ) {
     fun checkApp(enabled: Boolean) = AppUpdateCheckWorker.schedule(context, enabled)
 
@@ -22,7 +22,7 @@ class UpdateWork @Inject constructor(
 
     /** False when nothing on the device can install [file]. */
     fun installApp(file: File): Boolean = try {
-        context.startActivity(updater.installIntent(file))
+        context.startActivity(packages.installIntent(file))
         true
     } catch (e: ActivityNotFoundException) {
         false

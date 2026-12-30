@@ -2,4 +2,17 @@
 <resources>
     <string name="queue_empty_body">在上面粘贴链接，或把链接拖到这个窗口。</string>
     <string name="play_in_player">用播放器打开</string>
+    <string name="storage_no_space">%1$s 的可用空间不够，无法保存文件</string>
+    <string name="choose_save_folder">选择 ALO 保存下载的位置</string>
+    <string name="choose_cookie_file">选择 Cookie 文件</string>
+    <string name="all_files">所有文件</string>
+    <string name="file_window_failed">Windows 无法打开窗口（%1$s）</string>
+    <string name="app_update_notif_body">点击查看并下载</string>
+    <string name="app_update_ready_notif_body">点击安装</string>
+    <string name="app_update_stopped_body">点击查看原因并重试</string>
+    <string name="app_update_ready_body">ALO 会关闭、安装，然后重新打开。登录和下载记录都会保留。</string>
+    <string name="app_update_no_installer">Windows 无法启动安装程序</string>
+    <string name="app_update_error_network">下载中断了。点击“更新”可以接着下载。</string>
+    <string name="app_update_error_damaged">下载的文件已损坏。点击“更新”重试。</string>
+    <string name="app_update_waiting_wifi">正在等待不计流量的网络</string>
 </resources>

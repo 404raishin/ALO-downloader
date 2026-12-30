@@ -158,7 +158,7 @@ fun AppUpdateCard(
                 if (percent == null) LinearProgressIndicator(bar) else LinearProgressIndicator(progress = { percent / 100f }, modifier = bar)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { platform.openLink("$SOURCE_URL/releases/tag/v${release.version}") }) {
+                TextButton(onClick = { platform.openLink("$SOURCE_URL/releases/tag/${release.tag}") }) {
                     Text(stringResource(R.string.app_update_notes))
                 }
                 when (s) {

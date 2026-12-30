@@ -1,9 +1,11 @@
 package com.alo.downloader.host.windows
 
+import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.platform.win32.WinUser
+import com.sun.jna.win32.StdCallLibrary
 import java.awt.Taskbar
 import java.awt.Window
 import java.util.Locale
@@ -13,6 +15,10 @@ fun displayLanguage(): Locale = Locale.getDefault(Locale.Category.DISPLAY)
 
 /** The first web address among the start [arguments]: a link dropped on ALO's icon, or given by another program. */
 fun startLink(arguments: List<String>): String? = arguments.firstNotNullOfOrNull(Shell::webAddress)
+
+/** Windows' number for [window], which its own dialogs want; null before it is on the screen. */
+fun windowHandle(window: Window): Long? =
+    if (onWindows && window.isDisplayable) Pointer.nativeValue(Native.getWindowPointer(window)) else null
 
 /** The window with this handle, restored when it is minimised, in front of all others. */
 fun bringToFront(window: Long) {
@@ -37,10 +43,10 @@ fun taskbarProgress(window: Window, percent: Int?) {
 }
 
 @Suppress("FunctionName")
-private interface WindowState : com.sun.jna.win32.StdCallLibrary {
+private interface WindowState : StdCallLibrary {
     fun IsIconic(window: WinDef.HWND): Boolean
 
     companion object {
-        val INSTANCE: WindowState by lazy { com.sun.jna.Native.load("user32", WindowState::class.java) }
+        val INSTANCE: WindowState by lazy { Native.load("user32", WindowState::class.java) }
     }
 }

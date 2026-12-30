@@ -1,21 +1,10 @@
 package com.alo.downloader.update
 
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
-import android.content.pm.Signature
-import android.os.Build
 import android.util.Log
-import androidx.core.content.FileProvider
-import androidx.core.content.pm.PackageInfoCompat
 import com.alo.downloader.core.update.AppRelease
-import com.alo.downloader.core.update.AppReleases
 import com.alo.downloader.core.update.Sha256Sums
-import com.alo.downloader.core.update.Versions
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.net.withProxy
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -35,16 +24,29 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
 
-/** Where updates come from and what runs now; the tests use their own. */
-data class AppUpdateConfig(val feedUrl: String, val installed: String, val abi: String)
+/** What an ALO update is on this device: an APK on the phone, an installer on Windows. */
+interface AppPackages {
+    val feedUrl: String
 
-/** Finds, downloads and checks new versions of ALO. Android's own installer puts them in place. */
+    /** Where downloaded versions wait to be installed. */
+    val folder: File
+
+    /** The newest version for this device in GitHub's release list; null when this is it. */
+    fun newest(releases: String): AppRelease?
+
+    /** The version that [file] in [folder] holds; null when it is none, or not newer than this ALO. */
+    fun release(file: File): AppRelease?
+
+    /** Why [file], whose checksum is right, must not be installed. */
+    fun refusal(file: File): AppUpdateProblem?
+}
+
+/** Finds, downloads and checks new versions of ALO. The system's own installer puts them in place. */
 @Singleton
 class AppUpdater @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val http: OkHttpClient,
     private val settings: SettingsRepository,
-    private val config: AppUpdateConfig,
+    private val packages: AppPackages,
 ) {
     private val _state = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val state: StateFlow<AppUpdateState> = _state.asStateFlow()
@@ -55,7 +57,7 @@ class AppUpdater @Inject constructor(
     private val checking = Mutex()
     private val downloading = Mutex()
     @Volatile private var lastCheck = 0L
-    private val dir = File(context.filesDir, "updates")
+    private val dir = packages.folder
 
     /** For opening the app: phones that stop background work would never see the daily check. */
     suspend fun checkIfDue() {
@@ -65,10 +67,8 @@ class AppUpdater @Inject constructor(
 
     /** A finished download from before the app was closed; needs no network. */
     private suspend fun restore() = withContext(Dispatchers.IO) {
-        val name = Regex("ALO-v(.+)-${Regex.escape(config.abi)}-release\\.apk")
         val ready = dir.listFiles().orEmpty().firstNotNullOfOrNull { file ->
-            val version = name.matchEntire(file.name)?.groupValues?.get(1)?.takeIf { Versions.isNewer(it, config.installed) }
-            version?.let { AppUpdateState.Ready(AppRelease(it, file.name, "", "", file.length()), file) }
+            packages.release(file)?.let { AppUpdateState.Ready(it, file) }
         }
         if (ready != null) _state.update { if (it is AppUpdateState.Idle) ready else it }
     }
@@ -81,11 +81,11 @@ class AppUpdater @Inject constructor(
         if (!known) _state.value = AppUpdateState.Checking
         var after: AppUpdateState = if (known) before else AppUpdateState.Idle
         try {
-            val release = AppReleases.newest(fetchText(config.feedUrl), config.installed, config.abi)
+            val release = packages.newest(fetchText(packages.feedUrl))
             lastCheck = System.currentTimeMillis()
             after = when {
                 release == null -> AppUpdateState.UpToDate
-                apk(release).exists() -> AppUpdateState.Ready(release, apk(release))
+                file(release).exists() -> AppUpdateState.Ready(release, file(release))
                 before is AppUpdateState.Available && before.release == release -> before
                 else -> AppUpdateState.Available(release)
             }
@@ -121,7 +121,7 @@ class AppUpdater @Inject constructor(
         // One at a time: a cancelled download may still hold the file when the next one starts.
         downloading.withLock { withContext(Dispatchers.IO) {
             waiting(release)
-            val target = apk(release)
+            val target = file(release)
             val problem = try {
                 if (!target.exists()) fetch(release, target, onProgress) else null
             } catch (e: CancellationException) {
@@ -145,7 +145,7 @@ class AppUpdater @Inject constructor(
         val part = File(dir, release.fileName + PART)
         // A complete part (the app ended before the check) must not ask for bytes past its end.
         if (release.size == null || part.length() != release.size) transfer(release, part, onProgress)
-        val problem = if (!part.sha256().equals(expected, ignoreCase = true)) AppUpdateProblem.DAMAGED else refusal(part)
+        val problem = if (!part.sha256().equals(expected, ignoreCase = true)) AppUpdateProblem.DAMAGED else packages.refusal(part)
         if (problem != null) {
             part.delete()
             return problem
@@ -185,38 +185,9 @@ class AppUpdater @Inject constructor(
         }
     }
 
-    /**
-     * Android refuses a wrong APK too, but only after its install dialog and without a reason.
-     * A signature that cannot be read is left for Android to judge.
-     */
-    private fun refusal(file: File): AppUpdateProblem? {
-        val packages = context.packageManager
-        @Suppress("DEPRECATION")
-        val flags = PackageManager.GET_SIGNATURES or
-            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else 0)
-        val found = packages.getPackageArchiveInfo(file.path, flags) ?: return AppUpdateProblem.DAMAGED
-        val own = packages.getPackageInfo(context.packageName, flags)
-        if (found.packageName != own.packageName) return AppUpdateProblem.DAMAGED
-        val theirs = signers(found)
-        if (theirs.isNotEmpty() && theirs != signers(own)) return AppUpdateProblem.OTHER_KEY
-        if (PackageInfoCompat.getLongVersionCode(found) <= PackageInfoCompat.getLongVersionCode(own)) return AppUpdateProblem.DAMAGED
-        return null
-    }
+    private fun file(release: AppRelease) = File(dir, release.fileName)
 
-    @Suppress("DEPRECATION")
-    private fun signers(info: PackageInfo): Set<Signature> {
-        val current = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.signingInfo?.apkContentsSigners else null
-        return (current ?: info.signatures).orEmpty().filterNotNull().toSet()
-    }
-
-    /** Opens Android's installer, which asks for the "install unknown apps" permission itself. */
-    fun installIntent(file: File): Intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(FileProvider.getUriForFile(context, context.packageName + ".files", file), "application/vnd.android.package-archive")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-
-    private fun apk(release: AppRelease) = File(dir, release.fileName)
-
-    /** An APK is 100 MB: keep only what belongs to [release]. */
+    /** A version is 100 MB and more: keep only what belongs to [release]. */
     private fun tidy(release: AppRelease?) {
         val keep = release?.let { setOf(it.fileName, it.fileName + PART) }.orEmpty()
         dir.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() }
