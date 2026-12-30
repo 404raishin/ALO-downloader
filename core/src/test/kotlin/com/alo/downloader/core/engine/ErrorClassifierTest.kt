@@ -186,4 +186,13 @@ class ErrorClassifierTest {
             assertEquals(FailureReason.COOKIE_EXPIRED, ErrorClassifier.classify(deadLogins.getValue(it), hasCookies = true))
         }
     }
+
+    @Test
+    fun `reads Windows' own errors by their number`() {
+        fun reason(line: String) = ErrorClassifier.classify(line)
+        assertEquals(FailureReason.STORAGE, reason("ERROR: unable to open for writing: [WinError 32] 另一个程序正在使用此文件"))
+        assertEquals(FailureReason.STORAGE, reason("ERROR: [WinError 5] Access is denied: 'C:\\w\\a.mp4'"))
+        assertEquals(FailureReason.NETWORK, reason("ERROR: <urlopen error [WinError 10054] 远程主机强迫关闭了一个现有的连接。>"))
+        assertEquals(FailureReason.NETWORK, reason("ERROR: <urlopen error [Errno 11001] getaddrinfo failed>"))
+    }
 }

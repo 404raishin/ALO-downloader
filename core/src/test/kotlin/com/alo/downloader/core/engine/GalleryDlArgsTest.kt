@@ -41,6 +41,8 @@ class GalleryDlArgsTest {
     fun `parses pipe output`() {
         assertEquals(GalleryDlOutput.Line.Downloaded("/w/a.jpg"), GalleryDlOutput.parse("out", "/w/a.jpg"))
         assertEquals(GalleryDlOutput.Line.Skipped("/w/b.jpg"), GalleryDlOutput.parse("out", "# /w/b.jpg"))
+        assertEquals(GalleryDlOutput.Line.Downloaded("C:\\w\\a.jpg"), GalleryDlOutput.parse("out", "C:\\w\\a.jpg\r"))
+        assertEquals(GalleryDlOutput.Line.Skipped("C:\\w\\b.jpg"), GalleryDlOutput.parse("out", "# C:\\w\\b.jpg"))
         assertEquals(GalleryDlOutput.Line.Log("[instagram][error] x"), GalleryDlOutput.parse("err", "[instagram][error] x"))
     }
 

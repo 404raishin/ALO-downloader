@@ -66,6 +66,8 @@ object ErrorClassifier {
         FailureReason.STORAGE to listOf(
             rx("""no space left"""), rx("""ENOSPC"""), rx("""disk full"""), rx("""read-only file system"""),
             rx("""permission denied"""),
+            // Windows: access denied, file in use, disk full. Its words come in the user's language.
+            rx("""WinError (5|32|39|112)\b"""),
         ),
         FailureReason.NO_MEDIA to listOf(
             rx("""no video (could be )?found"""), rx("""there'?s no video"""), rx("""no media found"""),
@@ -81,7 +83,7 @@ object ErrorClassifier {
             rx("""timed? ?out"""), rx("""temporary failure in name resolution"""), rx("""network is unreachable"""),
             rx("""failed to resolve"""), rx("""SSLError"""), rx("""\bSSL\b"""), rx("""ConnectionError"""),
             rx("""UnknownHostException"""), rx("""Remote end closed connection"""), rx("""HTTP Error 5\d\d"""),
-            rx("""IncompleteRead"""),
+            rx("""IncompleteRead"""), rx("""getaddrinfo failed"""), rx("""WinError 10(05|06)\d\b"""),
         ),
         FailureReason.ENGINE_UNAVAILABLE to listOf(
             rx("""failed to initiali[sz]e"""), rx("""python (is )?not (started|available)"""),
