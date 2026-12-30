@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The real installer on a real Windows: installs ALO, starts it, updates it while it runs, checks
 that its data stays, and uninstalls it. Needs Pillow.
-Usage: test-installer.py old.msi new.msi   (versions 0.1.0-beta.1 and 0.1.0-beta.2)
+Usage: test-installer.py old.msi new.msi portable.zip   (versions 0.1.0-beta.1 and 0.1.0-beta.2)
 """
 import base64
 import ctypes
@@ -14,11 +14,13 @@ import subprocess
 import sys
 import time
 import uuid
+import zipfile
 from pathlib import Path
 
 from PIL import ImageGrab
 
 OLD, NEW = (str(Path(p).resolve()) for p in sys.argv[1:3])
+PORTABLE = sys.argv[3]
 LOCAL = Path(os.environ["LOCALAPPDATA"])
 APP = LOCAL / "ALO Downloader"
 DATA = LOCAL / "ALO"
@@ -168,6 +170,22 @@ for i in range(3):
 expect("a double click installs it", wizard.wait(120) == 0 and (APP / "ALO.exe").exists())
 shot("after-double-click")
 msiexec("clean", "/x", NEW)
+
+# The copy without an installer, in folders as people name them.
+for folder in ("My apps (new) & more", "我的 软件"):
+    target = Path(os.environ["RUNNER_TEMP"]) / folder
+    zipfile.ZipFile(PORTABLE).extractall(target)
+    expect("the zip is marked as portable", (target / "ALO/portable.txt").exists())
+    alo = subprocess.Popen([str(target / "ALO/ALO.exe")])
+    end = time.time() + 40
+    while time.time() < end and not windows("ALO"):
+        time.sleep(1)
+    time.sleep(2)
+    shot("portable-" + str(len(folder)))
+    seen = windows("ALO")
+    subprocess.run(["taskkill", "/f", "/t", "/im", "ALO.exe"], capture_output=True)
+    expect(f"the portable ALO starts in '{folder}': {seen}", seen)
+    time.sleep(2)
 
 # Without administrator rights: a new, ordinary user.
 public = Path(os.environ["PUBLIC"])

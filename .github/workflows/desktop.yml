@@ -72,7 +72,10 @@ jobs:
               { tail -n 40 desktop/build/compose/logs/packageMsi/*; exit 1; }
             mv desktop/build/compose/binaries/main/msi/*.msi msi/$beta.msi
           done
+          ALO_WINDOWS_TAG=windows-v0.1.0-beta.2 ./gradlew --stacktrace :desktop:portableZip
+          mv desktop/build/portable-zip/ALO-portable.zip msi/portable.zip
+          ls -l msi
       - name: Try them
         run: |
           pip install --quiet pillow
-          python tools/test-installer.py msi/1.msi msi/2.msi
+          python tools/test-installer.py msi/1.msi msi/2.msi msi/portable.zip
