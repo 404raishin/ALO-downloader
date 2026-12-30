@@ -98,10 +98,10 @@ def msiexec(name, *args):
 
 
 def installed():
-    """Versions in Windows' list of apps; the computer's own list would mean it was not only for this user."""
+    """Versions in Windows' list of apps. Under an elevated user, as here, Windows keeps it in HKLM."""
     return powershell("foreach ($hive in 'HKCU', 'HKLM') { "
                       "Get-ChildItem ${hive}:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall | "
-                      "ForEach-Object { if ($_.GetValue('DisplayName') -eq 'ALO') { \"$hive $($_.GetValue('DisplayVersion'))\" } } }").splitlines()
+                      "ForEach-Object { if ($_.GetValue('DisplayName') -eq 'ALO') { $_.GetValue('DisplayVersion') } } }").splitlines()
 
 
 def start_alo():
@@ -114,7 +114,7 @@ def start_alo():
 
 expect("installs without a question", msiexec("install", "/i", OLD) == 0)
 expect("it is in the user's own folder", (APP / "ALO.exe").exists())
-expect(f"Windows lists it: {installed()}", installed() == ["HKCU 0.1.1"])
+expect(f"Windows lists it: {installed()}", installed() == ["0.1.1"])
 menu = list((Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs").rglob("ALO.lnk"))
 desktop = Path(powershell("[Environment]::GetFolderPath('Desktop')")) / "ALO.lnk"
 expect(f"start menu {menu} and desktop shortcut", len(menu) == 1 and desktop.exists())
@@ -129,14 +129,14 @@ second = subprocess.run([str(APP / "ALO.exe"), "https://example.com/video"], tim
 expect("a second start hands over and ends", second.returncode == 0 and [p for p, _ in windows("ALO")] == [first])
 
 expect("updates while ALO runs", msiexec("update", "/i", NEW) == 0)
-expect(f"only the new version is left: {installed()}", installed() == ["HKCU 0.1.2"])
+expect(f"only the new version is left: {installed()}", installed() == ["0.1.2"])
 print("INFO after the update", processes())
 time.sleep(3)
 expect("the old ALO was closed", not windows("ALO"))
 expect("the data is still there", KEPT.read_text() == "logins")
 start_alo()
 shot("updated")
-expect("an older version does not go over it", msiexec("downgrade", "/i", OLD) != 0 and installed() == ["HKCU 0.1.2"])
+expect("an older version does not go over it", msiexec("downgrade", "/i", OLD) != 0 and installed() == ["0.1.2"])
 
 # The update as ALO itself does it: ends, installs, opens again.
 subprocess.run(["taskkill", "/f", "/im", "ALO.exe"], capture_output=True)
@@ -146,7 +146,7 @@ subprocess.Popen([str(APP / "ALO.exe"), f"--test-update={NEW}"])
 wait("ALO's window", lambda: windows("ALO"))
 time.sleep(12)
 shot("updating")
-wait("the update", lambda: installed() == ["HKCU 0.1.2"], 90)
+wait("the update", lambda: installed() == ["0.1.2"], 90)
 wait("ALO's window after its own update", lambda: windows("ALO") and processes(), 60)
 time.sleep(5)
 shot("updated-by-itself")

@@ -23,6 +23,7 @@ import java.awt.Color
 import java.awt.Rectangle
 import java.awt.Robot
 import java.awt.Toolkit
+import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -143,9 +144,16 @@ class OnWindowsTest {
     fun `messages, taskbar and window calls work`() = withWindow { window, handle ->
         val image = BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB).apply { createGraphics().apply { color = Color.BLUE; fillRect(0, 0, 32, 32) } }
         Messages.create(image, "ALO", listOf("打开" to {})) { }!!.use { messages ->
-            // The build machine has "do not disturb" on; its button has the focus in the notification centre.
+            // The build machine has "do not disturb" on; its button is in the notification centre's corner.
             press(KeyEvent.VK_WINDOWS, KeyEvent.VK_N)
-            press(KeyEvent.VK_SPACE)
+            val screen = Toolkit.getDefaultToolkit().screenSize
+            Robot().run {
+                mouseMove(screen.width - 41, screen.height - 380)
+                mousePress(InputEvent.BUTTON1_DOWN_MASK)
+                mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
+            }
+            Thread.sleep(1500)
+            shot("do-not-disturb")
             press(KeyEvent.VK_ESCAPE)
             Look.darkTitleBar(handle, true)
             taskbarProgress(window, 40)
