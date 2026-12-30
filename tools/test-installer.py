@@ -91,7 +91,7 @@ def msiexec(name, *args):
     code = subprocess.run(["msiexec", *args, "/qn", "/norestart", "/l*v", f"msi-{name}.log"]).returncode
     print(f"msiexec {name}: {code} in {time.time() - start:.0f} s", flush=True)
     for line in Path(f"msi-{name}.log").read_text("utf-16", "replace").splitlines():
-        if re.search("Alo|WixQuietExec|return value 3|Must reboot.*exe", line) and "policy" not in line:
+        if re.search("SUCCESS|return value 3|Must reboot.*exe", line) and "policy" not in line:
             print("  ", line[:300])
     return code
 
@@ -200,8 +200,9 @@ for folder in ("My apps (new) & more", "我的 软件 é"):
 # Without administrator rights: a new, ordinary user.
 public = Path(os.environ["PUBLIC"])
 shutil.copy(NEW, public / "alo.msi")
-secret = "Alo-" + uuid.uuid4().hex
-subprocess.run(["net", "user", "alotest", secret, "/add"], check=True, capture_output=True)
+# Over 14 characters "net user" asks a question.
+secret = "Aa1-" + uuid.uuid4().hex[:10]
+subprocess.run(["net", "user", "alotest", secret, "/add"], capture_output=True)
 code = powershell(f"""
 $who = New-Object PSCredential 'alotest', (ConvertTo-SecureString '{secret}' -AsPlainText -Force)
 (Start-Process msiexec -ArgumentList '/i {public}\\alo.msi /qn /norestart' -WorkingDirectory '{public}' `
