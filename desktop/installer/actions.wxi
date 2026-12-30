@@ -1,6 +1,4 @@
 <!-- Added to jpackage's installer by desktop/build.gradle.kts, inside <Product>. -->
-<WixVariable Id="WixUIDialogBmp" Value="@here@\dialog.bmp" />
-<WixVariable Id="WixUIBannerBmp" Value="@here@\banner.bmp" />
 <!-- Files in use would only be replaced after a restart of Windows, and an uninstall would leave ALO running. -->
 <CustomAction Id="SetCloseAlo" Property="WixQuietExecCmdLine" Value="&quot;[SystemFolder]taskkill.exe&quot; /f /t /im ALO.exe" />
 <CustomAction Id="CloseAlo" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />

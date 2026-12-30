@@ -20,6 +20,7 @@ from pathlib import Path
 
 from PIL import ImageGrab
 
+sys.stdout.reconfigure(encoding="utf-8")
 OLD, NEW = (str(Path(p).resolve()) for p in sys.argv[1:3])
 PORTABLE = sys.argv[3]
 LOCAL = Path(os.environ["LOCALAPPDATA"])
@@ -181,7 +182,7 @@ shot("after-double-click")
 msiexec("clean", "/x", NEW)
 
 # The copy without an installer, in folders as people name them.
-for folder in ("My apps (new) & more", "我的 软件"):
+for folder in ("My apps (new) & more", "我的 软件 é"):
     target = Path(os.environ["RUNNER_TEMP"]) / folder
     zipfile.ZipFile(PORTABLE).extractall(target)
     expect("the zip is marked as portable", (target / "ALO/portable.txt").exists())

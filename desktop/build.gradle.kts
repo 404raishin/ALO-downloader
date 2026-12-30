@@ -136,15 +136,28 @@ tasks.processResources {
     from(rootProject.file("LICENSE")) { into("META-INF") }
 }
 
+tasks.matching { it.name == "createDistributable" }.configureEach {
+    val script = layout.projectDirectory.file("installer/utf8.ps1").asFile
+    val exe = layout.buildDirectory.file("compose/binaries/main/app/ALO/ALO.exe").get().asFile
+    inputs.file(script)
+    doLast {
+        if (!exe.exists()) return@doLast
+        val process = ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script.path, "-Exe", exe.path)
+            .redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        check(process.waitFor() == 0) { output }
+    }
+}
+
 // Not Compose's packageMsi: that one cannot add what ALO's installer does besides copying files.
 // jpackage takes another main.wxs, here its own one out of this JDK with installer/actions.wxi in it.
 val installer by tasks.registering(Exec::class) {
-    val actions = layout.projectDirectory.dir("installer").asFile
+    val actions = layout.projectDirectory.file("installer/actions.wxi").asFile
     val resources = layout.buildDirectory.dir("installer-resources").get().asFile
     val target = layout.buildDirectory.dir("installer").get().asFile
     val app = layout.buildDirectory.dir("compose/binaries/main/app/ALO")
     dependsOn("createDistributable", rootProject.tasks.matching { it.name == "unzipWix" })
-    inputs.dir(actions)
+    inputs.file(actions)
     inputs.dir(app)
     outputs.dir(target)
     environment("PATH", rootProject.layout.buildDirectory.dir("wix311").get().asFile.path + File.pathSeparator + System.getenv("PATH"))
@@ -162,9 +175,8 @@ val installer by tasks.registering(Exec::class) {
     doFirst {
         val original = Files.readString(Path.of(URI("jrt:/jdk.jpackage/jdk/jpackage/internal/resources/main.wxs")))
         check("</Product>" in original) { "jpackage's main.wxs has changed" }
-        val own = File(actions, "actions.wxi").readText().replace("@here@", actions.path)
         resources.mkdirs()
-        File(resources, "main.wxs").writeText(original.replace("</Product>", "$own</Product>"))
+        File(resources, "main.wxs").writeText(original.replace("</Product>", actions.readText() + "</Product>"))
         target.deleteRecursively()
     }
 }
