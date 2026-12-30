@@ -131,6 +131,10 @@ class BrowserInstance private constructor(
         }
     }
 
+    suspend fun closePage(targetId: String) {
+        cdp.send("Target.closeTarget", buildJsonObject { put("targetId", targetId) })
+    }
+
     /** Brings the window of [targetId] in front of the others, also when it was minimised. */
     suspend fun bringToFront(targetId: String) {
         val target = buildJsonObject { put("targetId", targetId) }

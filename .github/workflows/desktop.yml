@@ -50,9 +50,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Edge
         shell: bash
-        run: ./gradlew --stacktrace :desktop:host:test --tests '*host.browser*' -i | grep -vE '^(Skipping|Caching|Build cache|Resolve|file or dir)'
+        run: ./gradlew --stacktrace :desktop:host:test --tests '*host.browser*' :desktop:test --tests '*downloader.browser*' -i | grep -vE '^(Skipping|Caching|Build cache|Resolve|file or dir)'
       - name: Chrome
         shell: bash
         env:
           ALO_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
-        run: ./gradlew --stacktrace :desktop:host:test --rerun --tests '*host.browser*' -i | grep -vE '^(Skipping|Caching|Build cache|Resolve|file or dir)'
+        run: ./gradlew --stacktrace :desktop:host:test --rerun --tests '*host.browser*' :desktop:test --rerun --tests '*downloader.browser*' -i | grep -vE '^(Skipping|Caching|Build cache|Resolve|file or dir)'

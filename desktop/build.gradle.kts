@@ -49,6 +49,7 @@ kotlin {
         kotlin.srcDir(rootProject.file("shared/src/main/kotlin"))
         kotlin.srcDir(generateAlo.map { it.outputDir.dir("kotlin") })
     }
+    sourceSets.test { kotlin.srcDir("host/src/testSupport/kotlin") }
 }
 
 sourceSets.main {

@@ -40,6 +40,19 @@ class BrowserTestRule : ExternalResource() {
         answers[path] = { it.answer(status, html, "text/html; charset=utf-8", *headers) }
     }
 
+    /** Serves the repository's testdata/[name] as /testdata/[name]. */
+    fun fixture(name: String): String {
+        val folder = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "testdata") }.first { it.isDirectory }
+        val type = if (name.endsWith(".html")) "text/html" else "application/octet-stream"
+        answers["/testdata/$name"] = { exchange ->
+            exchange.responseHeaders.add("Content-Type", type)
+            val bytes = File(folder, name).readBytes()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        return "$site/testdata/$name"
+    }
+
     override fun before() {
         val found = BrowserFinder.find()
         assumeNotNull(found)
@@ -65,10 +78,16 @@ class BrowserTestRule : ExternalResource() {
         check(root.deleteRecursively()) { "a browser still holds files in $root" }
     }
 
+    /** The hidden browser's process, once it runs. */
+    fun browserPid(): Long? = File(profile, "alo-process.txt").takeIf { it.isFile }?.readText()?.substringBefore(' ')?.toLongOrNull()
+
     /** Everything below this test's own process, so the computer's other browsers do not count. */
     private fun ownBrowsers(): Set<ProcessHandle> = ProcessHandle.current().descendants().toList().toSet()
 
     companion object {
+        /** A window needs a desktop, which a Linux test computer lacks. */
+        val WINDOW_ARGS get() = if (Platform.isWindows()) emptyList() else ARGS + "--headless=new"
+
         /** A computer of the CI has root as its user, whom Chromium only lets in without its sandbox. */
         val ARGS = if (!Platform.isWindows() && System.getProperty("user.name") == "root") listOf("--no-sandbox") else emptyList()
 

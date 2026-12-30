@@ -11,8 +11,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
@@ -271,8 +269,7 @@ class HiddenBrowserTest {
         }
         val inHidden = hidden.use(emptyList()) { use -> ask(use.browser, use.browser.newPage(small)) }
         assertFalse(inHidden.getValue("js").substringBefore('{').contains("Headless"), "$inHidden")
-        val extra = if (Platform.isWindows()) emptyList() else BrowserTestRule.ARGS + "--headless=new"
-        val window = LoginWindow.open(computer.executable, computer.loginProfile, extraArgs = extra)
+        val window = LoginWindow.open(computer.executable, computer.loginProfile, extraArgs = BrowserTestRule.WINDOW_ARGS)
         try {
             val inWindow = ask(window.browser, window.page)
             println("browser: $inWindow")
@@ -286,9 +283,8 @@ class HiddenBrowserTest {
 
     @Test
     fun theLoginWindowKeepsItsCookiesAndNoticesBeingClosed() = runBlocking {
-        val extra = if (Platform.isWindows()) emptyList() else BrowserTestRule.ARGS + "--headless=new"
         computer.page("/login", "<title>Log in</title>", 200, "Set-Cookie" to "sid=1; Max-Age=600; HttpOnly")
-        val window = LoginWindow.open(computer.executable, computer.loginProfile, extraArgs = extra)
+        val window = LoginWindow.open(computer.executable, computer.loginProfile, extraArgs = BrowserTestRule.WINDOW_ARGS)
         window.page.loaded("${computer.site}/login")
         window.bringToFront()
         assertEquals(listOf("sid" to true), window.browser.cookies().map { it.name to it.httpOnly })
@@ -297,10 +293,10 @@ class HiddenBrowserTest {
         window.page.evaluate("window.open('/popup', 'p', 'width=300,height=300')")
         delay(500)
         assertTrue(window.open)
-        window.browser.pages.value.keys.forEach { window.browser.cdp.send("Target.closeTarget", buildJsonObject { put("targetId", it) }) }
+        window.browser.pages.value.keys.forEach { window.browser.closePage(it) }
         until("window closed") { !window.open }
         window.close()
-        val again = LoginWindow.open(computer.executable, computer.loginProfile, extraArgs = extra)
+        val again = LoginWindow.open(computer.executable, computer.loginProfile, extraArgs = BrowserTestRule.WINDOW_ARGS)
         assertEquals(listOf("sid"), again.browser.cookies().map { it.name })
         again.close()
     }
