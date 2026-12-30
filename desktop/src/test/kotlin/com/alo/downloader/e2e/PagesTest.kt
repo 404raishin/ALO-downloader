@@ -5,6 +5,7 @@ import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.picker.MediaKind
 import com.alo.downloader.data.settings.SettingKeys
+import com.alo.downloader.host.browser.PageOptions
 import com.alo.downloader.picker.MediaPickerFlow
 import com.alo.downloader.ui.home.HomeViewModel
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +98,23 @@ class PagesTest : EndToEnd() {
     }
 
     @Test
+    fun `a saved cookie that is not for https alone goes to both`(): Unit = runBlocking {
+        app.cookies().importCookies("# Netscape HTTP Cookie File\n${web.SITE}\tFALSE\t/\tFALSE\t0\tmember\tyes\n.${web.SITE}\tTRUE\t/\tFALSE\t0\tevery\t1\n")
+        app.hiddenBrowser().use(cookiePageUrl = null, timeoutMs = 30_000) { use ->
+            for (scheme in listOf("http", "https")) {
+                web.page("${web.SITE}/$scheme.html", scheme)
+                val page = use.browser.newPage(PageOptions(width = 800, height = 600))
+                page.open("$scheme://${web.SITE}/$scheme.html")
+                until("$scheme page") { web.asked("${web.SITE}/$scheme.html").isNotEmpty() }
+                val sent = web.asked("${web.SITE}/$scheme.html").first().headers["cookie"].orEmpty()
+                assertEquals(scheme, setOf("member=yes", "every=1"), sent.split("; ").toSet())
+                page.close()
+            }
+        }
+        app.cookies().clearSite(web.SITE)
+    }
+
+    @Test
     fun `a failed page is looked through afterwards`(): Unit = runBlocking {
         set(SettingKeys.pickMediaItems, false)
         val failed = finished(queue("http://${web.SITE}/alo-test-scan-page.html").single(), DownloadStatus.FAILED)
@@ -140,5 +158,16 @@ class PagesTest : EndToEnd() {
         withContext(Dispatchers.Main) { picker.skip() }
         assertTrue(picker.isIdle)
         assertEquals(emptyList<String>(), app.taskDao().allIds())
+    }
+
+    @Test
+    fun `the browser leaves no process behind`(): Unit = runBlocking {
+        val id = queue("http://${web.SITE}/alo-test-play-page.html").single()
+        until("Edge played the page") { web.asked("${web.SITE}/alo-test-hls/master.m3u8").isNotEmpty() }
+        app.downloadManager().cancel(id)
+        app.hiddenBrowser().stop()
+        until("all of Edge is gone", seconds = 10) {
+            ProcessHandle.current().descendants().toList().none { "msedge" in it.info().command().orElse("") }
+        }
     }
 }

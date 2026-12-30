@@ -59,6 +59,11 @@ private fun cookieParams(cookie: CookieEntry, now: Long): JsonObject? {
         attributes["Domain"]?.let { put("domain", it) }
         put("path", attributes.getValue("Path"))
         put("secure", "Secure" in attributes)
+        if ("Secure" !in attributes) {
+            // Chromium sends a cookie only to the scheme it came from; the url above would make that https.
+            put("sourceScheme", "Unset")
+            put("sourcePort", -1)
+        }
         put("httpOnly", cookie.httpOnly)
         if (cookie.expiresAt > 0) put("expires", cookie.expiresAt)
     }

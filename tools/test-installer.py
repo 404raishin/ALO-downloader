@@ -279,7 +279,10 @@ expect(f"nothing of it is left running: {helpers()}", not helpers())
 log = (DATA / "logs/alo.log").read_text("utf-8", "replace")
 bad = [line for line in log.splitlines() if re.match(r"\S+ \S+ E ", line)]
 expect(f"no errors in the log: {bad[:5]}", not bad)
+warnings = [line for line in log.splitlines() if re.match(r"\S+ \S+ W ", line) and "Network cost failed" not in line]  # Windows Server knows no costs.
+expect(f"no warnings in the log: {warnings[:5]}", not warnings)
 print("\n".join("  log " + line[:220] for line in log.splitlines()[-40:]))
+print("INFO new in the user's folders", [str(f) for place in (LOCAL, Path(os.environ["APPDATA"]), Path.home()) for f in place.iterdir() if f.stat().st_ctime > BEGAN])
 once = written_elsewhere()
 start_alo("later start")
 close_window()

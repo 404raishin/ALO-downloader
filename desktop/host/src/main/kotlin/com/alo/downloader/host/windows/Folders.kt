@@ -15,8 +15,8 @@ object Folders {
     fun appData(): File = File(localAppData(), "ALO")
 
     /**
-     * Another name for the same existing [folder], for SQLite and TDLib: Java hands them characters
-     * beyond U+FFFF (emoji, rare names like 𠮷) in a form that they cannot open.
+     * Another name for the same existing [folder], for SQLite: Java hands it characters beyond U+FFFF
+     * (emoji, rare names like 𠮷) in a form that it cannot open.
      */
     fun forNativeCode(folder: File): File {
         if (folder.path.none(Char::isSurrogate)) return folder

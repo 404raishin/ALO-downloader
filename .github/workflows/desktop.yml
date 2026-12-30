@@ -121,9 +121,9 @@ jobs:
           Stop-Service W3SVC -Force -ErrorAction SilentlyContinue
           net stop http /y
           exit 0
+      # Not in Git's bash: what it starts may write to folders the user may not.
       - name: Test
-        shell: bash
-        run: ./gradlew --stacktrace -Palo.showOutput :desktop:test --tests "*.e2e.*"
+        run: .\gradlew --stacktrace "-Palo.showOutput" :desktop:test --tests "*.e2e.*"
         env:
           ALO_E2E: "1"
           ALO_TEST_OTHER_DRIVE: "D:"
