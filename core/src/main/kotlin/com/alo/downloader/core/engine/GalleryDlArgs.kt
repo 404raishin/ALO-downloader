@@ -120,6 +120,8 @@ object GalleryDlGeneric {
 
 /** Interprets gallery-dl's pipe-mode output lines. */
 object GalleryDlOutput {
+    private val ABSOLUTE_PATH = Regex("""^(/|\\\\|[A-Za-z]:[\\/])""")
+
     sealed interface Line {
         data class Downloaded(val path: String) : Line
         data class Skipped(val path: String) : Line
@@ -130,7 +132,7 @@ object GalleryDlOutput {
         val text = line.trimEnd()
         if (stream == "out") {
             if (text.startsWith("# ")) return Line.Skipped(text.removePrefix("# "))
-            if (text.startsWith("/")) return Line.Downloaded(text)
+            if (ABSOLUTE_PATH.containsMatchIn(text)) return Line.Downloaded(text)
         }
         return Line.Log(text)
     }

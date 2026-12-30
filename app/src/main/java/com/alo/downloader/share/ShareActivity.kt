@@ -3,10 +3,10 @@ package com.alo.downloader.share
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,8 +17,9 @@ import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.download.DownloadManager
 import com.alo.downloader.picker.MediaPickerViewModel
+import com.alo.downloader.platform.AndroidUiPlatform
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.ui.configure.ConfigureSheet
-import com.alo.downloader.ui.home.clipboardText
 import com.alo.downloader.ui.picker.MediaPickerHost
 import com.alo.downloader.ui.theme.AloTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -34,6 +35,8 @@ import javax.inject.Inject
 class ShareActivity : AppCompatActivity() {
     @Inject lateinit var settingsRepository: SettingsRepository
     private val picker: MediaPickerViewModel by viewModels()
+
+    private val uiPlatform by lazy { AndroidUiPlatform(this) }
 
     private var handled = false
     private var overlayShown = false
@@ -67,7 +70,7 @@ class ShareActivity : AppCompatActivity() {
             handle(SharedText.from(intent))
         } else if (hasWindowFocus()) {
             handled = true
-            handle(clipboardText(this))
+            handle(uiPlatform.clipboardText())
         }
     }
 
@@ -75,14 +78,14 @@ class ShareActivity : AppCompatActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && !handled && intent?.action == ACTION_CLIPBOARD) {
             handled = true
-            handle(clipboardText(this))
+            handle(uiPlatform.clipboardText())
         }
     }
 
     private fun handle(text: String?) {
         val links = LinkExtractor.extractAll(text)
         if (links.isEmpty()) {
-            Toast.makeText(this, R.string.no_link_found, Toast.LENGTH_SHORT).show()
+            uiPlatform.toast(R.string.no_link_found)
             finishIfIdle()
             return
         }
@@ -106,7 +109,7 @@ class ShareActivity : AppCompatActivity() {
         if (picker.flow.needsListing(requests)) showOverlay()
         starting--
         picker.flow.submit(requests) { count ->
-            if (count > 0) Toast.makeText(this, resources.getQuantityString(R.plurals.queued_count, count, count), Toast.LENGTH_SHORT).show()
+            if (count > 0) uiPlatform.toast(uiPlatform.plural(R.plurals.queued_count, count, count))
             finishIfIdle()
         }
     }
@@ -122,15 +125,17 @@ class ShareActivity : AppCompatActivity() {
         setContent {
             val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             AloTheme(settings) {
-                MediaPickerHost(picker.flow)
-                sheetText.value?.let { text ->
-                    ConfigureSheet(
-                        text = text,
-                        onDismiss = {
-                            sheetText.value = null
-                            finishIfIdle()
-                        },
-                    )
+                CompositionLocalProvider(LocalUiPlatform provides uiPlatform) {
+                    MediaPickerHost(picker.flow)
+                    sheetText.value?.let { text ->
+                        ConfigureSheet(
+                            text = text,
+                            onDismiss = {
+                                sheetText.value = null
+                                finishIfIdle()
+                            },
+                        )
+                    }
                 }
             }
         }

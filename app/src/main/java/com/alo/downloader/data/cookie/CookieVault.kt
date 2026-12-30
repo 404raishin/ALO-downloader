@@ -12,17 +12,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-enum class CookieSource { WEB_LOGIN, IMPORT }
-
-data class StoredCookies(
-    val platform: Platform,
-    val cookies: List<CookieEntry>,
-    val savedAt: Long,
-    val source: CookieSource,
-    /** The site refused these cookies; stays set until new ones are saved. */
-    val expired: Boolean = false,
-)
-
 /**
  * Per-platform cookie storage backed by EncryptedSharedPreferences (AES-256, key in the
  * Android Keystore). Also holds other small secrets such as the Telegram API hash.

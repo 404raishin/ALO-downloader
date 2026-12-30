@@ -38,22 +38,6 @@ import kotlin.coroutines.coroutineContext
 /** Where updates come from and what runs now; the tests use their own. */
 data class AppUpdateConfig(val feedUrl: String, val installed: String, val abi: String)
 
-enum class AppUpdateProblem { NETWORK, DAMAGED, OTHER_KEY, STORAGE }
-
-sealed interface AppUpdateState {
-    data object Idle : AppUpdateState
-    data object Checking : AppUpdateState
-    data object UpToDate : AppUpdateState
-    data object CheckFailed : AppUpdateState
-
-    /** [problem]: why the last download of it failed. */
-    data class Available(val release: AppRelease, val problem: AppUpdateProblem? = null) : AppUpdateState
-
-    /** [percent] is null while it waits for the network or the server. */
-    data class Downloading(val release: AppRelease, val percent: Int?) : AppUpdateState
-    data class Ready(val release: AppRelease, val file: File) : AppUpdateState
-}
-
 /** Finds, downloads and checks new versions of ALO. Android's own installer puts them in place. */
 @Singleton
 class AppUpdater @Inject constructor(

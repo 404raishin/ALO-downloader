@@ -17,7 +17,7 @@ class DownloadQueueWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val executor: DownloadExecutor,
     private val notifier: DownloadNotifier,
-    private val downloadManager: DownloadManager,
+    private val queue: QueueRunner,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -38,7 +38,7 @@ class DownloadQueueWorker @AssistedInject constructor(
         }
         // Stopped with links left because the network went away (or is not allowed): line up a new
         // worker with today's network rule, which starts when a fitting network is there.
-        if (waiting) downloadManager.kick(later = true)
+        if (waiting && !executor.offer()) queue.start(later = true)
         return Result.success()
     }
 

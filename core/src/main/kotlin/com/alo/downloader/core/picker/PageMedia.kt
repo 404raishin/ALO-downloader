@@ -4,6 +4,7 @@ import com.alo.downloader.core.engine.PlayCapture
 import com.alo.downloader.core.model.EngineType
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
+import com.alo.downloader.core.util.FileNames
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -194,9 +195,10 @@ object PageMedia {
      * [batchFolder]'s names and cut to 80 characters, `.` and `..` dropped, at most 4 levels.
      * Null when nothing usable is left.
      */
-    fun cleanFolder(text: String?): String? = text?.split('/', '\\')
+    fun cleanFolder(text: String?, windows: Boolean = FileNames.onWindows): String? = text?.split('/', '\\')
         ?.map { cleanSegment(it).take(80).trim() }
         ?.filter { it.isNotEmpty() && it != "." && it != ".." }
+        ?.map { if (windows) FileNames.forWindows(it) else it }
         ?.take(4)
         ?.joinToString("/")
         ?.takeIf { it.isNotEmpty() }
