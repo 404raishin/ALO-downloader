@@ -6,6 +6,7 @@ One JSON object per line. ALO sends ``{"op": name, "args": {...}}``, reads any n
 End of input means ALO is gone, so the process ends too.
 """
 
+import importlib.metadata
 import json
 import os
 import queue
@@ -143,6 +144,8 @@ def main():
             answer = {"error": "%s: %s" % (type(exc).__name__, exc)}
         with _lock:
             _current = None
+        # It keeps an in-app update's zip open, and Windows does not delete open files.
+        importlib.metadata.MetadataPathFinder.invalidate_caches()
         sys.stdout.flush()
         sys.stderr.flush()
         _send(**answer)
