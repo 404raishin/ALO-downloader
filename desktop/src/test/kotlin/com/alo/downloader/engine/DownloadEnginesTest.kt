@@ -88,7 +88,8 @@ class DownloadEnginesTest {
 
     @Test
     fun `a path too long for aria2c is downloaded without it`() = runBlocking {
-        val result = YtDlpEngine(ytDlpRuntime).download(job("alo-test-clip.mp4", options.copy(useAria2c = true), "long folder ".repeat(9) + "/" + "long folder ".repeat(9))) { seen += it }
+        val folder = "long folder ".repeat(9) + "1/" + "long folder ".repeat(9) + "2"
+        val result = YtDlpEngine(ytDlpRuntime).download(job("alo-test-clip.mp4", options.copy(useAria2c = true), folder)) { seen += it }
         assertTrue("$result", result is EngineResult.Success)
         assertTrue(seen.toString(), seen.any { it.line == YtDlpEngine.RETRY_WITHOUT_ARIA2C })
     }
@@ -110,7 +111,7 @@ class DownloadEnginesTest {
         assertTrue(galleryDlRuntime.initError, engine.isAvailable())
         val listed = GalleryDlLister(galleryDlRuntime).list("generic:http://alo.invalid/alo-test-page.html", options, null)
         assertEquals("$listed", 3, (listed as? GalleryDlLister.Result.Listed)?.listing?.listing?.items?.size)
-        val result = engine.download(job("alo-test-page.html", options.copy(customArgs = listOf("--filesize-min", "1")))) { seen += it }
+        val result = engine.download(job("alo-test-page.html", options.copy(downloadPlaylist = true, playlistItems = "1-3"))) { seen += it }
         assertTrue("$result", result is EngineResult.Success && result.files.isNotEmpty())
         assertTrue(seen.toString(), seen.any { it.filesDone > 0 && it.title?.startsWith("alo-test") == true })
     }

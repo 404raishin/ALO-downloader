@@ -59,9 +59,12 @@ class YtDlpPython(private val host: PythonHost, private val updateDir: File, pri
         return host.callBlocking("ytdlp.check", args("js_runtime" to runtime.path, "update_dir" to updates)).text?.ifBlank { null }
     }
 
+    /** The folder to write to and the file behind `--print-to-file TEMPLATE FILE` may be deep. */
     private fun forThisSystem(arguments: List<String>): List<String> =
         if (!Platform.isWindows()) arguments
-        else arguments.mapIndexed { i, value -> if (arguments.getOrNull(i - 1) == "-P") withoutLengthLimit(value) else value }
+        else arguments.mapIndexed { i, value ->
+            if (arguments.getOrNull(i - 1) == "-P" || arguments.getOrNull(i - 2) == "--print-to-file") withoutLengthLimit(value) else value
+        }
 
     companion object {
         private const val CANCELED = 130
