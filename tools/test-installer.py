@@ -195,7 +195,8 @@ for folder in ("My apps (new) & more", "我的 软件 é"):
     expect(f"the portable ALO starts in '{folder}': {seen}", seen)
     time.sleep(2)
 
-# Without administrator rights, as on most PCs.
+# Without administrator rights, as on most PCs. Windows Server forbids it unless told what Windows 10 and 11 do anyway.
+subprocess.run(["reg", "add", r"HKLM\Software\Policies\Microsoft\Windows\Installer", "/v", "DisableMSI", "/t", "REG_DWORD", "/d", "0", "/f"])
 log = Path("msi-plain.log").resolve()
 subprocess.run(["runas", "/trustlevel:0x20000", f'msiexec /i "{NEW}" /qn /norestart /l*v "{log}"'], capture_output=True, timeout=60)
 wait("the installation without administrator rights", lambda: installed() == ["0.1.2"] and (APP / "ALO.exe").exists(), 90)
