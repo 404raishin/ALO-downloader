@@ -41,19 +41,23 @@ class HiddenBrowser(
      * has newer ones already.
      */
     suspend fun <T> use(cookies: List<CookieEntry>, proxy: ProxyAddress? = null, work: suspend (Use) -> T): T {
-        val mine = lock.withLock { ensure(proxy?.browserRule()).also { it.uses++ } }
+        var mine: RunningBrowser? = null
         try {
-            lock.withLock {
-                if (mine.pagesKept == 0) {
-                    if (mine.uses == 1) mine.browser.clearCookies()
-                    mine.browser.addCookies(cookies)
+            val running = lock.withLock {
+                ensure(proxy?.browserRule()).also {
+                    mine = it
+                    it.uses++
+                    if (it.pagesKept == 0) {
+                        if (it.uses == 1) it.browser.clearCookies()
+                        it.browser.addCookies(cookies)
+                    }
                 }
             }
-            val result = work(Use(mine, proxy))
-            if (!mine.browser.alive) throw BrowserException("the browser went away")
+            val result = work(Use(running, proxy))
+            if (!running.browser.alive) throw BrowserException("the browser went away")
             return result
         } finally {
-            release { mine.uses-- }
+            mine?.let { release { it.uses-- } }
         }
     }
 
@@ -96,6 +100,8 @@ class HiddenBrowser(
     private suspend fun stopNow() {
         val old = running ?: return
         running = null
+        // A login the user removes from ALO must not live on in this profile.
+        runCatching { old.browser.clearCookies() }
         old.browser.stop()
         AppLog.write('I', "HiddenBrowser", "stopped")
     }

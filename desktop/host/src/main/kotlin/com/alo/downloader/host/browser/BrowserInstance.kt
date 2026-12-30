@@ -157,6 +157,7 @@ class BrowserInstance private constructor(
         private const val TAG = "Browser"
         private const val HEADLESS = "Headless"
         private const val START_TIMEOUT_MS = 30_000L
+        private const val MAX_CACHE_BYTES = 200L * 1024 * 1024
 
         /** Which process uses the profile: "pid start-time". */
         private const val PROCESS_FILE = "alo-process.txt"
@@ -173,20 +174,28 @@ class BrowserInstance private constructor(
          * Starts [executable] on [profile]. A browser that an earlier, crashed ALO left on the
          * same profile is closed first: two cannot share one.
          */
-        suspend fun start(executable: File, profile: File, hidden: Boolean, args: List<String>): BrowserInstance = withContext(Dispatchers.IO) {
-            closeStale(profile)
-            profile.mkdirs()
-            val pipes = BrowserPipes.start(listOf(executable.path, "--user-data-dir=${profile.absolutePath}") + COMMON_ARGS + args)
-            val process = pipes.process
-            val cdp = CdpConnection(pipes)
+        suspend fun start(executable: File, profile: File, hidden: Boolean, args: List<String>): BrowserInstance {
+            var process: Process? = null
             try {
-                File(profile, PROCESS_FILE).writeText("${process.pid()} ${startTime(process.toHandle())}")
-                cdp.send("Browser.getVersion", timeoutMs = START_TIMEOUT_MS)
-                BrowserInstance(process, profile, cdp, hidden).apply { prepare() }
+                return withContext(Dispatchers.IO) {
+                    closeStale(profile)
+                    profile.mkdirs()
+                    // Chromium lets it grow with the disk, to gigabytes, and has no switch for it any more.
+                    val cache = File(profile, "Default/Cache")
+                    if (cache.walk().sumOf { it.length() } > MAX_CACHE_BYTES) cache.deleteRecursively()
+                    val pipes = BrowserPipes.start(listOf(executable.path, "--user-data-dir=${profile.absolutePath}") + COMMON_ARGS + args)
+                    val started = pipes.process.also { process = it }
+                    val cdp = CdpConnection(pipes)
+                    File(profile, PROCESS_FILE).writeText("${started.pid()} ${startTime(started.toHandle())}")
+                    cdp.send("Browser.getVersion", timeoutMs = START_TIMEOUT_MS)
+                    BrowserInstance(started, profile, cdp, hidden).apply { prepare() }
+                }
             } catch (e: Exception) {
-                cdp.close()
-                process.descendants().forEach { it.destroyForcibly() }
-                process.destroyForcibly()
+                // Also when the caller was cancelled just as the browser was ready.
+                process?.run {
+                    descendants().forEach { it.destroyForcibly() }
+                    destroyForcibly()
+                }
                 throw e
             }
         }

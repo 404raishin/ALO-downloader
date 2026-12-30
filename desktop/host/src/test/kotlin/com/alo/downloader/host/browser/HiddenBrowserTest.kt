@@ -7,16 +7,24 @@ import com.alo.downloader.host.browser.BrowserTestRule.Companion.testCookies
 import com.alo.downloader.host.browser.BrowserTestRule.Companion.until
 import com.sun.jna.Platform
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.Base64
 import java.util.Collections
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -166,6 +174,57 @@ class HiddenBrowserTest {
                 }
             }.awaitAll()
         }
+    }
+
+    @Test
+    fun twoThatStartTogetherDoNotGetAnEarlierLogin() = withBrowser { hidden ->
+        repeat(8) {
+            hidden.use(listOf(cookie(".old.example", "sessionid", "old"))) { }
+            withContext(Dispatchers.Default) {
+                (1..2).map { n ->
+                    async {
+                        hidden.use(listOf(cookie(".new$n.example", "id", "$n"))) { use ->
+                            assertFalse("sessionid" in use.browser.testCookies().map { it.name })
+                            delay(50)
+                        }
+                    }
+                }.awaitAll()
+            }
+        }
+    }
+
+    @Test
+    fun noLoginStaysInTheProfile() = runBlocking {
+        val hidden = computer.hidden()
+        hidden.use(listOf(cookie(".example.com", "sessionid", "1"))) { }
+        hidden.stop()
+        val args = listOf("--headless=new") + BrowserTestRule.ARGS + "about:blank"
+        val later = BrowserInstance.start(computer.executable, computer.profile, hidden = true, args)
+        assertEquals(emptyList(), later.testCookies())
+        later.stop()
+    }
+
+    @Test
+    fun aBigCacheIsEmptied() = withBrowser { hidden ->
+        val big = File(computer.profile, "Default/Cache/Cache_Data/f_000001").apply { parentFile.mkdirs() }
+        RandomAccessFile(big, "rw").use { it.setLength(300L * 1024 * 1024) }
+        hidden.use(emptyList()) { assertFalse(big.exists()) }
+    }
+
+    @Test
+    fun aStartCancelledInItsLastMomentLeavesNoBrowser() = runBlocking {
+        val hidden = computer.hidden()
+        var dispatches = 0
+        // The second dispatch brings the started browser back.
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                if (++dispatches == 2) context.job.cancel()
+                Dispatchers.Default.dispatch(context, block)
+            }
+        }
+        launch(dispatcher) { hidden.use(emptyList()) { } }.join()
+        assertEquals(2, dispatches)
+        until("ended") { ProcessHandle.current().descendants().count() == 0L }
     }
 
     @Test
