@@ -6,7 +6,9 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
@@ -20,15 +22,6 @@ import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
-
-data class StoredFile(
-    val uri: Uri,
-    val displayName: String,
-    val mimeType: String,
-    val sizeBytes: Long,
-    /** Human readable location, e.g. "Download/ALO/Instagram". */
-    val location: String,
-)
 
 /**
  * Moves finished files out of the private work directory into user visible storage:
@@ -101,7 +94,7 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
         // MediaStore picks "name (1).ext" when the name is taken; report the name it really used.
         val savedName = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: name
-        return StoredFile(uri, savedName, mime, size, relative.trimEnd('/'))
+        return StoredFile(uri.toString(), savedName, mime, size, relative.trimEnd('/'))
     }
 
     /** MediaStore rows this process is writing right now (never treated as leftovers). */
@@ -149,7 +142,7 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
         }
         stale.forEach { row ->
             val deleted = runCatching { resolver.delete(row, null, null) }.getOrDefault(0)
-            android.util.Log.i(TAG, "removed an unfinished earlier copy of $name ($deleted row)")
+            Log.i(TAG, "removed an unfinished earlier copy of $name ($deleted row)")
         }
     }
 
@@ -165,7 +158,7 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
         val mime = FileNames.mimeType(target.name)
         MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf(mime), null)
         return StoredFile(
-            Uri.fromFile(target), target.name, mime, target.length(),
+            Uri.fromFile(target).toString(), target.name, mime, target.length(),
             "${Environment.DIRECTORY_DOWNLOADS}/${target.parentFile?.relativeTo(base)?.path ?: ROOT}",
         )
     }
@@ -193,7 +186,7 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
         }
         val size = file.length()
         file.delete()
-        return StoredFile(doc.uri, doc.name ?: name, mime, size, dir.name.orEmpty())
+        return StoredFile(doc.uri.toString(), doc.name ?: name, mime, size, dir.name.orEmpty())
     }
 
     private fun cannotSave(name: String) = context.getString(R.string.storage_cannot_save, name)
@@ -211,10 +204,21 @@ class OutputStorage @Inject constructor(@ApplicationContext private val context:
     fun workDir(taskId: String): File =
         File(context.getExternalFilesDir(null) ?: context.filesDir, "work/$taskId")
 
-    fun exists(uri: Uri): Boolean = runCatching {
+    fun exists(address: String): Boolean = runCatching {
+        val uri = address.toUri()
         if (uri.scheme == "file") File(uri.path!!).exists()
         else context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
     }.getOrDefault(false)
+
+    fun delete(address: String): Boolean = runCatching {
+        val uri = address.toUri()
+        when {
+            // A folder the user chose: document addresses refuse ContentResolver.delete.
+            DocumentsContract.isDocumentUri(context, uri) -> DocumentsContract.deleteDocument(context.contentResolver, uri)
+            uri.scheme == "file" -> File(uri.path!!).delete()
+            else -> context.contentResolver.delete(uri, null, null) > 0
+        }
+    }.onFailure { Log.w(TAG, "could not delete a file", it) }.getOrDefault(false)
 
     fun workDirs(): List<File> = workDir("x").parentFile?.listFiles()?.filter { it.isDirectory }.orEmpty()
 

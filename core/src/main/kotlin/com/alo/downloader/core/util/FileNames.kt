@@ -1,15 +1,28 @@
 package com.alo.downloader.core.util
 
+import java.io.File
+
 object FileNames {
     private val illegal = Regex("""[\\/:*?"<>|\u0000-\u001f]""")
 
-    /** Makes [name] safe for FAT/ext4/MediaStore while keeping the extension. */
-    fun sanitize(name: String, maxLength: Int = 180): String {
+    /** Names Windows keeps for devices, with any extension. */
+    private val reserved = Regex("""(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])\s*(\..*)?""", RegexOption.IGNORE_CASE)
+
+    val onWindows: Boolean = File.separatorChar == '\\'
+
+    /** Makes [name] safe for FAT/ext4/MediaStore/[windows] while keeping the extension. */
+    fun sanitize(name: String, maxLength: Int = 180, windows: Boolean = onWindows): String {
         val cleaned = name.replace(illegal, "_").trim().trim('.').ifBlank { "download" }
-        if (cleaned.length <= maxLength) return cleaned
         val dot = cleaned.lastIndexOf('.')
         val ext = if (dot > 0 && cleaned.length - dot <= 10) cleaned.substring(dot) else ""
-        return cleaned.take(maxLength - ext.length) + ext
+        val cut = if (cleaned.length <= maxLength) cleaned else cleaned.take(maxLength - ext.length) + ext
+        return if (windows) forWindows(cut) else cut
+    }
+
+    /** [name] without the endings Windows drops silently and the names it refuses. */
+    fun forWindows(name: String): String {
+        val end = name.trimEnd('.', ' ').ifEmpty { "download" }
+        return if (reserved.matches(end)) "_$end" else end
     }
 
     fun extension(name: String): String = name.substringAfterLast('.', "").lowercase()

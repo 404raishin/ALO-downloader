@@ -3,6 +3,7 @@ package com.alo.downloader
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.alo.downloader.data.settings.SettingsRepository
+import com.alo.downloader.data.settings.settingsStore
 import com.alo.downloader.update.AppUpdateConfig
 import com.alo.downloader.update.AppUpdateProblem
 import com.alo.downloader.update.AppUpdateState
@@ -40,7 +41,7 @@ class AppUpdaterTest {
     private fun updater(installed: String = "0.1.0-beta.22") = AppUpdater(
         Fixtures.context,
         OkHttpClient(),
-        SettingsRepository(Fixtures.context),
+        SettingsRepository(Fixtures.context.settingsStore),
         AppUpdateConfig("${server.base}/feed", installed, "x"),
     )
 
