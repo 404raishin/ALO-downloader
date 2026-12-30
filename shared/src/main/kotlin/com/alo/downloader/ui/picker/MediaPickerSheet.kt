@@ -1,5 +1,11 @@
 package com.alo.downloader.ui.picker
 
+import com.alo.downloader.ui.common.WithScrollbar
+import com.alo.downloader.ui.common.LocalScreenParts
+import com.alo.downloader.ui.common.IconAction
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -174,7 +180,10 @@ private fun PickerSheet(state: MediaPickerFlow.State.Picking, flow: MediaPickerF
     val all = state.listing.items
     ModalBottomSheet(onDismissRequest = flow::skip, sheetState = sheetState) {
         Column(Modifier.padding(horizontal = 20.dp)) {
-            Text(stringResource(R.string.picker_title), style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.picker_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (LocalScreenParts.current.inWindow) IconAction(Icons.Outlined.Close, stringResource(R.string.close), flow::skip)
+            }
             Text(
                 state.listing.title ?: LinkExtractor.hostOf(state.url) ?: state.url,
                 style = MaterialTheme.typography.bodySmall,
@@ -224,7 +233,8 @@ private fun PickerSheet(state: MediaPickerFlow.State.Picking, flow: MediaPickerF
                 TextButton(onClick = { flow.selectAll(false) }) { Text(stringResource(R.string.select_none)) }
             }
             if (state.kinds.size > 1) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chips = rememberLazyListState()
+                LazyRow(LocalScreenParts.current.wheelMoves(chips), chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(state.kinds) { kind ->
                         FilterChip(
                             selected = state.allOf(kind),
@@ -236,9 +246,10 @@ private fun PickerSheet(state: MediaPickerFlow.State.Picking, flow: MediaPickerF
                 }
             }
         }
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 104.dp),
-            modifier = Modifier.weight(1f, fill = false),
+        val grid = rememberLazyGridState()
+        WithScrollbar(grid, Modifier.weight(1f, fill = false)) { LazyVerticalGrid(
+            state = grid,
+            columns = GridCells.Adaptive(minSize = if (LocalScreenParts.current.inWindow) 124.dp else 104.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -247,7 +258,7 @@ private fun PickerSheet(state: MediaPickerFlow.State.Picking, flow: MediaPickerF
                 ItemTile(item, selected = item.index in state.selected, onClick = { flow.toggle(item.index) })
             }
             state.feed?.let { feed -> item(span = { GridItemSpan(maxLineSpan) }) { FeedFooter(feed, flow) } }
-        }
+        } }
         if (state.feed != null) {
             Text(
                 stringResource(R.string.picker_profile_pace),

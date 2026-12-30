@@ -13,8 +13,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -40,6 +38,10 @@ import com.alo.downloader.core.model.Platform
 import com.alo.downloader.data.cookie.CaptureResult
 import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.ui.accounts.LoginWindowState.Phase
+import com.alo.downloader.ui.common.IconAction
+import com.alo.downloader.ui.common.LocalSideMargin
+import com.alo.downloader.ui.common.WithScrollbar
+import com.alo.downloader.ui.common.topBarInsets
 
 /**
  * Logging in to a platform in a window of the installed browser. Once the platform's session
@@ -157,17 +159,17 @@ internal fun LoginWindowPage(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.action_login_platform, label)) },
-                navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
-                },
+                windowInsets = topBarInsets(),
+                navigationIcon = { IconAction(Icons.Outlined.Close, stringResource(R.string.close), onClose) },
                 actions = {
-                    IconButton(onClick = onReload, enabled = state.phase == Phase.OPEN) { Icon(Icons.Outlined.Refresh, stringResource(R.string.reload)) }
+                    IconAction(Icons.Outlined.Refresh, stringResource(R.string.reload), onReload, enabled = state.phase == Phase.OPEN)
                     TextButton(onClick = onSave, enabled = !saving && (state.phase == Phase.OPEN || state.phase == Phase.CLOSED)) { Text(stringResource(R.string.save)) }
                 },
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        WithScrollbar(scroll, Modifier.padding(padding)) { Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = LocalSideMargin.current)) {
             if (address != null) {
                 AddressBar(
                     address = address,
@@ -217,6 +219,6 @@ internal fun LoginWindowPage(
                     else -> FilledTonalButton(onClick = onOpenAgain, enabled = !saving) { Text(stringResource(R.string.login_window_again)) }
                 }
             }
-        }
+        } }
     }
 }

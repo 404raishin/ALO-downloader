@@ -43,4 +43,16 @@
     <string name="pref_auto_update_last">每周检查 · 上次 %1$s</string>
     <string name="stage_solving_challenges_hint">第一次下载 YouTube 会久一点，之后会重用结果。</string>
     <string name="drop_here">把链接放到这里</string>
+    <string name="login_problem_rate_limited">%1$s 表示这个网络的请求太多了。请等一会儿，或换一个网络，然后点刷新。</string>
+    <string name="login_problem_google">Google 不允许在这里用“使用 Google 登录”。请改用 %1$s 的用户名或邮箱加密码登录。如果你的 %1$s 账号只用 Google 登录过，先设一个密码：在 %1$s 登录页点“忘记密码？”，输入你的 Gmail 地址。也可以用你自己的浏览器登录后导出 cookies.txt，再在“账号”里导入。</string>
+    <string name="hint_site_blocked">这个网站只让真的浏览器访问。ALO 已经伪装成浏览器重试过，网站还是拒绝了。这和登录无关。</string>
+    <string name="pref_dynamic_color_summary">使用 Windows 的主题色</string>
+    <string name="settings_download_summary">下载文件夹、格式、字幕、SponsorBlock</string>
+    <string name="about_distribution_summary">仅通过 GitHub Releases 分发，不在 Microsoft Store 上架。</string>
+    <string name="about_credits_summary">yt-dlp、gallery-dl、FFmpeg、aria2、QuickJS、Python、TDLib、Compose Multiplatform</string>
+    <string name="diagnostics_intro">如果无法下载，请复制这份报告并附在错误反馈里。报告包含你的 Windows 版本和下载失败的链接。</string>
+    <string name="change">更改</string>
+    <string name="open_folder">打开文件夹</string>
+    <string name="save_folder_gone">找不到：%1$s</string>
+    <string name="cut">剪切</string>
 </resources>

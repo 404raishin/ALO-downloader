@@ -41,6 +41,7 @@ import com.alo.downloader.core.model.SponsorBlockMode
 import com.alo.downloader.core.model.VideoContainer
 import com.alo.downloader.core.model.VideoQuality
 import com.alo.downloader.data.settings.SettingKeys
+import com.alo.downloader.ui.common.LocalScreenParts
 import com.alo.downloader.ui.common.rememberFolderChooser
 
 @Composable
@@ -51,7 +52,10 @@ fun DownloadSettingsScreen(
 ) {
     val s by viewModel.settings.collectAsStateWithLifecycle()
     val platform = LocalUiPlatform.current
+    val inWindow = LocalScreenParts.current.inWindow
     SettingsPage(title = stringResource(R.string.settings_download), onBack = onBack) {
+        // Where files go is what people at a computer look for first.
+        if (inWindow) StorageSettings(viewModel)
         PreferenceCategory(stringResource(R.string.pref_cat_general))
         SwitchPreference(
             title = stringResource(R.string.pref_configure_before),
@@ -228,36 +232,7 @@ fun DownloadSettingsScreen(
             icon = Icons.Outlined.FastForward,
         )
 
-        PreferenceCategory(stringResource(R.string.pref_cat_storage))
-        val chooseFolder = rememberFolderChooser(viewModel::setDownloadTree)
-        PreferenceItem(
-            title = stringResource(R.string.pref_location),
-            summary = s.customTreeUri?.let(viewModel.folders::name) ?: viewModel.folders.defaultName,
-            icon = Icons.Outlined.Folder,
-            onClick = { chooseFolder(s.customTreeUri) },
-        )
-        if (s.customTreeUri != null) {
-            PreferenceItem(
-                title = stringResource(R.string.pref_location_reset),
-                summary = viewModel.folders.defaultName,
-                icon = Icons.Outlined.FolderOff,
-                onClick = { viewModel.setDownloadTree(null) },
-            )
-        }
-        SwitchPreference(
-            title = stringResource(R.string.pref_page_scan_folders),
-            summary = stringResource(R.string.pref_page_scan_folders_summary),
-            checked = s.pageScanFolders,
-            onCheckedChange = { viewModel.set(SettingKeys.pageScanFolders, it) },
-            icon = Icons.Outlined.CreateNewFolder,
-        )
-        SwitchPreference(
-            title = stringResource(R.string.pref_platform_folders),
-            summary = stringResource(R.string.pref_platform_folders_summary),
-            checked = s.perPlatformFolders,
-            onCheckedChange = { viewModel.set(SettingKeys.perPlatformFolders, it) },
-            icon = Icons.Outlined.CreateNewFolder,
-        )
+        if (!inWindow) StorageSettings(viewModel)
 
         PreferenceCategory(stringResource(R.string.pref_cat_files))
         TextPreference(
@@ -309,4 +284,39 @@ fun DownloadSettingsScreen(
             onClick = onOpenTemplates,
         )
     }
+}
+
+@Composable
+private fun StorageSettings(viewModel: SettingsViewModel) {
+    val s by viewModel.settings.collectAsStateWithLifecycle()
+    PreferenceCategory(stringResource(R.string.pref_cat_storage))
+    val chooseFolder = rememberFolderChooser(viewModel::setDownloadTree)
+    PreferenceItem(
+        title = stringResource(R.string.pref_location),
+        summary = s.customTreeUri?.let(viewModel.folders::name) ?: viewModel.folders.defaultName,
+        icon = Icons.Outlined.Folder,
+        onClick = { chooseFolder(s.customTreeUri) },
+    )
+    if (s.customTreeUri != null) {
+        PreferenceItem(
+            title = stringResource(R.string.pref_location_reset),
+            summary = viewModel.folders.defaultName,
+            icon = Icons.Outlined.FolderOff,
+            onClick = { viewModel.setDownloadTree(null) },
+        )
+    }
+    SwitchPreference(
+        title = stringResource(R.string.pref_page_scan_folders),
+        summary = stringResource(R.string.pref_page_scan_folders_summary),
+        checked = s.pageScanFolders,
+        onCheckedChange = { viewModel.set(SettingKeys.pageScanFolders, it) },
+        icon = Icons.Outlined.CreateNewFolder,
+    )
+    SwitchPreference(
+        title = stringResource(R.string.pref_platform_folders),
+        summary = stringResource(R.string.pref_platform_folders_summary),
+        checked = s.perPlatformFolders,
+        onCheckedChange = { viewModel.set(SettingKeys.perPlatformFolders, it) },
+        icon = Icons.Outlined.CreateNewFolder,
+    )
 }

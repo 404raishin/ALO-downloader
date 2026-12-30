@@ -1,5 +1,8 @@
 package com.alo.downloader.ui.common
 
+import com.alo.downloader.data.db.DownloadTaskEntity
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -40,7 +43,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -106,16 +108,21 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
     val task = item.task
     val platform = Platform.fromId(task.platform)
     var menu by remember { mutableStateOf(false) }
+    var menuAt by remember { mutableStateOf<DpOffset?>(null) }
 
     val open = actions.onOpen?.takeIf { item.files.isNotEmpty() }
     Card(
         modifier = modifier
             .fillMaxWidth()
             .then(if (open != null) Modifier.clip(MaterialTheme.shapes.large).clickable { open(item) } else Modifier)
+            .then(LocalScreenParts.current.onRightClick { menuAt = it })
             .animateContentSize(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
+        menuAt?.let { at ->
+            Box(Modifier.offset(at.x, at.y)) { TaskMenu(task, actions, expanded = true) { menuAt = null } }
+        }
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Thumbnail(taskThumbnail(item), platform)
@@ -133,37 +140,12 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                         text = listOfNotNull(platform.label(LocalUiPlatform.current), engine, stringResource(statusText(task.status))).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = if (LocalScreenParts.current.inWindow) 2 else 1,
                     )
                 }
                 Box {
-                    IconButton(onClick = { menu = true }) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.more))
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_copy_link)) },
-                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
-                            onClick = { menu = false; actions.onCopyLink(task.url) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_open_link)) },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) },
-                            onClick = { menu = false; actions.onOpenLink(task.url) },
-                        )
-                        if (task.status.canRetry || task.status == DownloadStatus.COMPLETED) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.action_download_again)) },
-                                leadingIcon = { Icon(Icons.Outlined.Refresh, null) },
-                                onClick = { menu = false; actions.onRetry(task.id) },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_delete)) },
-                            leadingIcon = { Icon(Icons.Outlined.Delete, null) },
-                            onClick = { menu = false; actions.onDelete(task.id) },
-                        )
-                    }
+                    IconAction(Icons.Outlined.MoreVert, stringResource(R.string.more), { menu = true })
+                    TaskMenu(task, actions, menu) { menu = false }
                 }
             }
 
@@ -259,6 +241,34 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
 
             ControlRow(task.status, task.id, actions)
         }
+    }
+}
+
+@Composable
+private fun TaskMenu(task: DownloadTaskEntity, actions: TaskActions, expanded: Boolean, onClose: () -> Unit) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onClose) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.action_copy_link)) },
+            leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
+            onClick = { onClose(); actions.onCopyLink(task.url) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.action_open_link)) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) },
+            onClick = { onClose(); actions.onOpenLink(task.url) },
+        )
+        if (task.status.canRetry || task.status == DownloadStatus.COMPLETED) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_download_again)) },
+                leadingIcon = { Icon(Icons.Outlined.Refresh, null) },
+                onClick = { onClose(); actions.onRetry(task.id) },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.action_delete)) },
+            leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+            onClick = { onClose(); actions.onDelete(task.id) },
+        )
     }
 }
 
@@ -364,16 +374,20 @@ fun ErrorPanel(
         }
         if (expanded && fullText.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
-            SelectionContainer {
-                Text(
-                    fullText,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
-                )
+            val scroll = rememberScrollState()
+            WithScrollbar(scroll) {
+                SelectionContainer {
+                    Text(
+                        fullText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(scroll)
+                            .padding(end = LocalScreenParts.current.scrollbarWidth),
+                    )
+                }
             }
         } else if (!message.isNullOrBlank()) {
             Spacer(Modifier.height(6.dp))

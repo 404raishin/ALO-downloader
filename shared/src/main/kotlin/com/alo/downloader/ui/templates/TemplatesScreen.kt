@@ -1,5 +1,7 @@
 package com.alo.downloader.ui.templates
 
+import com.alo.downloader.ui.common.IconAction
+import com.alo.downloader.ui.common.LocalScreenParts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +16,6 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -53,9 +54,11 @@ fun TemplatesScreen(onBack: () -> Unit, viewModel: TemplatesViewModel = hiltView
         title = stringResource(R.string.settings_templates),
         onBack = onBack,
         actions = {
-            IconButton(onClick = { editing = CommandTemplateEntity(name = "", engine = EngineType.YT_DLP.id, arguments = "") }) {
-                Icon(Icons.Outlined.Add, stringResource(R.string.template_add))
-            }
+            IconAction(
+                Icons.Outlined.Add,
+                stringResource(R.string.template_add),
+                { editing = CommandTemplateEntity(name = "", engine = EngineType.YT_DLP.id, arguments = "") },
+            )
         },
     ) {
         Text(
@@ -87,7 +90,7 @@ fun TemplatesScreen(onBack: () -> Unit, viewModel: TemplatesViewModel = hiltView
                     )
                 },
                 trailingContent = {
-                    IconButton(onClick = { viewModel.delete(t.id) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete)) }
+                    IconAction(Icons.Outlined.Delete, stringResource(R.string.action_delete), { viewModel.delete(t.id) })
                 },
             )
         }
@@ -137,7 +140,7 @@ private fun TemplateEditor(initial: CommandTemplateEntity, onDismiss: () -> Unit
                     isError = parseError,
                     supportingText = { Text(stringResource(if (parseError) R.string.template_quote_error else R.string.template_arguments_hint)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().then(LocalScreenParts.current.tabLeaves()),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

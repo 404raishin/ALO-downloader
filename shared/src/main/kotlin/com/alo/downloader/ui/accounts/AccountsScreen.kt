@@ -25,7 +25,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +47,7 @@ import com.alo.downloader.data.cookie.AccountStatus
 import com.alo.downloader.data.cookie.CaptureResult
 import com.alo.downloader.data.cookie.CookieSource
 import com.alo.downloader.data.cookie.SiteStatus
+import com.alo.downloader.ui.common.IconAction
 import com.alo.downloader.ui.common.PlatformBadge
 import com.alo.downloader.ui.common.label
 import com.alo.downloader.ui.common.rememberFileOpener
@@ -199,7 +199,7 @@ private fun SiteRow(site: SiteStatus, onLogin: () -> Unit, onClear: () -> Unit) 
         },
         trailingContent = {
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more)) }
+                IconAction(Icons.Outlined.MoreVert, stringResource(R.string.more), { menu = true })
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_login)) },
@@ -238,10 +238,10 @@ private fun AccountRow(status: AccountStatus, onLogin: () -> Unit, onRefresh: ()
         trailingContent = {
             Row {
                 if (status.platform.supportsWebLogin && (!status.loggedIn || status.expired)) {
-                    IconButton(onClick = onLogin) { Icon(Icons.AutoMirrored.Outlined.Login, stringResource(R.string.action_login)) }
+                    IconAction(Icons.AutoMirrored.Outlined.Login, stringResource(R.string.action_login), onLogin)
                 }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more)) }
+                    IconAction(Icons.Outlined.MoreVert, stringResource(R.string.more), { menu = true })
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         if (status.platform.supportsWebLogin) {
                             DropdownMenuItem(

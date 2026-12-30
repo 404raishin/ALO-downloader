@@ -1,5 +1,10 @@
 package com.alo.downloader.ui.settings
 
+import com.alo.downloader.ui.common.topBarInsets
+import com.alo.downloader.ui.common.WithScrollbar
+import com.alo.downloader.ui.common.LocalSideMargin
+import com.alo.downloader.ui.common.LocalScreenParts
+import com.alo.downloader.ui.common.IconAction
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -59,26 +63,25 @@ fun SettingsPage(
         topBar = {
             LargeTopAppBar(
                 title = { Text(title) },
+                windowInsets = topBarInsets(),
                 navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back))
-                        }
-                    }
+                    if (onBack != null) IconAction(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), onBack)
                 },
                 actions = { actions() },
                 scrollBehavior = scrollBehavior,
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
-            content = content,
-        )
+        val scroll = rememberScrollState()
+        WithScrollbar(scroll, Modifier.padding(padding)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scroll)
+                    .padding(start = LocalSideMargin.current, end = LocalSideMargin.current, bottom = 24.dp),
+                content = content,
+            )
+        }
     }
 }
 
@@ -146,7 +149,8 @@ fun <T> ChoicePreference(
             onDismissRequest = { open = false },
             title = { Text(title) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                val scroll = rememberScrollState()
+                WithScrollbar(scroll) { Column(Modifier.verticalScroll(scroll).padding(end = LocalScreenParts.current.scrollbarWidth)) {
                     options.forEach { option ->
                         Row(
                             Modifier
@@ -162,7 +166,7 @@ fun <T> ChoicePreference(
                             Text(label(option))
                         }
                     }
-                }
+                } }
             },
             confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.close)) } },
         )
@@ -193,6 +197,8 @@ fun TextPreference(
     if (open) {
         var text by remember { mutableStateOf(value) }
         val error = validate(text)
+        val save = { onValueChange(text.trim()); open = false }
+        val onEnter = if (singleLine) LocalScreenParts.current.onEnter { if (error == null) save() } else Modifier
         AlertDialog(
             onDismissRequest = { open = false },
             title = { Text(title) },
@@ -205,11 +211,11 @@ fun TextPreference(
                     minLines = if (singleLine) 1 else 3,
                     isError = error != null,
                     supportingText = error?.let { { Text(it) } },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().then(onEnter),
                 )
             },
             confirmButton = {
-                TextButton(enabled = error == null, onClick = { onValueChange(text.trim()); open = false }) {
+                TextButton(enabled = error == null, onClick = save) {
                     Text(stringResource(R.string.save))
                 }
             },
