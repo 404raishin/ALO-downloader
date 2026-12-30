@@ -55,7 +55,8 @@ internal class PythonWorker(tools: PythonTools, environment: Map<String, String?
         thread(isDaemon = true, name = "python-log-${process.pid()}") {
             runCatching {
                 process.errorStream.bufferedReader().forEachLine { line ->
-                    if (line.isBlank()) return@forEachLine
+                    // aria2c's progress, once a second.
+                    if (line.isBlank() || line.startsWith("[#")) return@forEachLine
                     synchronized(lastErrors) {
                         lastErrors.addLast(line)
                         if (lastErrors.size > 20) lastErrors.removeFirst()

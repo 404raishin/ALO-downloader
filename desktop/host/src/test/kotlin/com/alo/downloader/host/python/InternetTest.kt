@@ -78,7 +78,7 @@ class InternetTest {
             "https://archive.org/details/BigBuckBunny_124",
         )
         links.forEachIndexed { i, link ->
-            val limited = plain.copy(customArgs = listOf("--max-filesize", "30M", "-S", "+size"))
+            val limited = plain.copy(customArgs = listOf("--max-filesize", "300M", "-S", "+size"))
             val ms = measureTimeMillis {
                 val (response, files, _) = download(link, "link$i", limited)
                 println("LIVE $link: exit ${response?.exitCode}, ${files.map { "${it.name} ${it.length()}" }} ${response?.err?.lines()?.lastOrNull().orEmpty().take(300)}")

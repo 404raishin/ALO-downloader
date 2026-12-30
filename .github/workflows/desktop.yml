@@ -70,6 +70,11 @@ jobs:
         run: ./gradlew --configure-on-demand :desktop:host:test --tests "*.python.EnginesTest"
         env:
           ALO_ENGINES_REQUIRED: "1"
+      - name: Test the app's engine classes
+        if: "!cancelled()"
+        run: ./gradlew :desktop:test --tests "*.DownloadEnginesTest"
+        env:
+          ALO_ENGINES_REQUIRED: "1"
       - name: Test over the internet
         if: "!cancelled()"
         run: ./gradlew --configure-on-demand :desktop:host:test --tests "*.python.InternetTest"
@@ -80,7 +85,7 @@ jobs:
         shell: python
         run: |
           import glob, xml.etree.ElementTree as tree
-          for file in glob.glob("desktop/host/build/test-results/test/*.python.*.xml"):
+          for file in glob.glob("desktop/**/build/test-results/test/*Engines*.xml", recursive=True) + glob.glob("desktop/host/build/test-results/test/*InternetTest.xml"):
               suite = tree.parse(file).getroot()
               for case in suite.iter("testcase"):
                   failure = case.find("failure")
@@ -88,4 +93,4 @@ jobs:
                   print(state, case.get("time"), case.get("name"))
                   if failure is not None:
                       print(failure.text[:3000])
-              print(suite.findtext("system-out")[-8000:])
+              print(suite.findtext("system-out")[-20000:])
