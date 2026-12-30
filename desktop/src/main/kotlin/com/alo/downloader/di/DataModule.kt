@@ -7,6 +7,7 @@ import com.alo.downloader.data.db.AloDatabase
 import com.alo.downloader.data.db.FileDao
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.db.TemplateDao
+import com.alo.downloader.host.windows.Folders
 import com.alo.downloader.platform.AppDirs
 import dagger.Module
 import dagger.Provides
@@ -20,7 +21,7 @@ import javax.inject.Singleton
 object DataModule {
     @Provides
     @Singleton
-    fun database(dirs: AppDirs): AloDatabase = AloDatabase.open(File(dirs.data, "alo.db"))
+    fun database(dirs: AppDirs): AloDatabase = AloDatabase.open(File(Folders.forNativeCode(dirs.data.apply { mkdirs() }), "alo.db"))
 
     @Provides fun taskDao(db: AloDatabase): TaskDao = db.taskDao()
 

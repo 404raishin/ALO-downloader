@@ -115,14 +115,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/windows-bundle
-      - name: TEMP cost
-        shell: powershell
-        run: |
-          $p=[Windows.Networking.Connectivity.NetworkInformation,Windows,ContentType=WindowsRuntime]::GetInternetConnectionProfile()
-          $p.GetConnectionCost() | Format-List
-          $nlm=[Activator]::CreateInstance([Type]::GetTypeFromCLSID('DCB00C01-570F-4A9B-8D69-199FDBA5723B'))
-          Add-Type 'using System; using System.Runtime.InteropServices; [ComImport,Guid("DCB00008-570F-4A9B-8D69-199FDBA5723B"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface Cost { [PreserveSig] int GetCost(out uint c, IntPtr a); } public static class Q { public static string Go(object o){ try { uint c; int r=((Cost)o).GetCost(out c, IntPtr.Zero); return r+" "+c; } catch(Exception e){ return e.ToString(); } } }'
-          [Q]::Go($nlm)
       - name: Free the ports of the made-up websites
         run: |
           Get-NetTCPConnection -State Listen -LocalPort 80, 443 -ErrorAction SilentlyContinue | Format-Table LocalAddress, LocalPort, OwningProcess
