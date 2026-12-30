@@ -134,7 +134,6 @@ compose.desktop {
 tasks.processResources {
     // Not as a page of the installer: one more click for everybody.
     from(rootProject.file("LICENSE")) { into("META-INF") }
-    from("icons/alo.ico") { into("alo") }
 }
 
 // Not Compose's packageMsi: that one cannot add what ALO's installer does besides copying files.
