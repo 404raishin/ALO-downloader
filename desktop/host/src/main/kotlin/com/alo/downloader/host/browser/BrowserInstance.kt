@@ -2,7 +2,6 @@ package com.alo.downloader.host.browser
 
 import com.alo.downloader.host.AppLog
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,9 +40,6 @@ class BrowserInstance private constructor(
     val pages: StateFlow<Map<String, OpenPage>> = _pages.asStateFlow()
 
     val alive: Boolean get() = process.isAlive && !cdp.closed.isCompleted
-
-    /** Completes when the browser is gone, for whatever reason. */
-    val ended: Job get() = cdp.closed
 
     val pid: Long get() = process.pid()
 

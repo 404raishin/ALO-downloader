@@ -50,8 +50,7 @@ class InstagramFeed(private val browser: BackgroundBrowser, private val url: Str
     }
 
     /** Ends a running [load] with what it has. */
-    @Suppress("RedundantSuspendModifier")
-    suspend fun stop() {
+    fun stop() {
         open?.work?.stop()
     }
 
