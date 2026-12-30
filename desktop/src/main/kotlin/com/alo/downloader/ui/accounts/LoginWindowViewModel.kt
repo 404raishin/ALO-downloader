@@ -1,0 +1,116 @@
+package com.alo.downloader.ui.accounts
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.alo.downloader.core.login.LoginPageRules
+import com.alo.downloader.core.login.LoginProblem
+import com.alo.downloader.core.login.SiteAddress
+import com.alo.downloader.data.cookie.DesktopLoginBrowser
+import com.alo.downloader.engine.browser.BrowserProcess
+import com.alo.downloader.host.browser.BrowserException
+import com.alo.downloader.host.browser.LoginWindow
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.IOException
+import javax.inject.Inject
+
+data class LoginWindowState(
+    val phase: Phase = Phase.STARTING,
+    /** Where the window is now. */
+    val url: String? = null,
+    val loading: Boolean = true,
+    val problem: Pair<LoginProblem, String>? = null,
+    /** Why the window did not open. */
+    val error: String = "",
+    /** Every host the window was on, also in windows the site opened. */
+    val hosts: Set<String> = emptySet(),
+    /** Goes up each time the window's cookies were read. */
+    val looks: Int = 0,
+) {
+    enum class Phase { STARTING, OPEN, CLOSED, MISSING, FAILED }
+}
+
+/** Opens the login window and follows it until the user closes it or leaves the screen. */
+@HiltViewModel
+class LoginWindowViewModel @Inject constructor(private val browser: DesktopLoginBrowser) : ViewModel() {
+    private val _state = MutableStateFlow(LoginWindowState())
+    val state: StateFlow<LoginWindowState> = _state.asStateFlow()
+
+    private var window: LoginWindow? = null
+    private var following: Job? = null
+
+    fun open(url: String) {
+        following?.cancel()
+        following = viewModelScope.launch {
+            _state.update { LoginWindowState(hosts = it.hosts) }
+            try {
+                follow(browser.open(), url)
+            } catch (e: IOException) {
+                val phase = if (BrowserProcess.supported) LoginWindowState.Phase.FAILED else LoginWindowState.Phase.MISSING
+                _state.update { it.copy(phase = phase, loading = false, error = e.message.orEmpty()) }
+            }
+        }
+    }
+
+    private suspend fun follow(opened: LoginWindow, url: String) {
+        window = opened
+        _state.update { it.copy(phase = LoginWindowState.Phase.OPEN, looks = 1) }
+        opened.page.open(url)
+        val hosts = viewModelScope.launch {
+            opened.browser.pages.collect { pages ->
+                _state.update { state -> state.copy(hosts = state.hosts + pages.values.mapNotNull { SiteAddress.hostOf(it.url) }.filter { it.isNotEmpty() }) }
+            }
+        }
+        try {
+            while (opened.open) {
+                delay(LOOK_MS)
+                browser.sync()
+                val page = opened.page
+                _state.update { it.copy(url = page.url, loading = !page.loaded, problem = problem(opened), looks = it.looks + 1) }
+            }
+        } finally {
+            hosts.cancel()
+            window = null
+        }
+        _state.update { it.copy(loading = true) }
+        browser.syncClosed()
+        _state.update { it.copy(phase = LoginWindowState.Phase.CLOSED, loading = false, problem = null, looks = it.looks + 1) }
+    }
+
+    private fun problem(window: LoginWindow): Pair<LoginProblem, String>? {
+        val page = window.page
+        page.error?.takeIf { it != "net::ERR_ABORTED" }?.let { return LoginProblem.NETWORK to it }
+        return LoginPageRules.problemForStatus(page.status)?.let { it to page.status.toString() }
+    }
+
+    fun go(url: String) {
+        val open = window
+        if (open != null) open.page.open(url) else open(url)
+    }
+
+    fun reload() {
+        window?.page?.reload()
+    }
+
+    fun show() {
+        viewModelScope.launch {
+            try {
+                window?.bringToFront()
+            } catch (e: BrowserException) {
+                // It was closed just now; following it says so.
+            }
+        }
+    }
+
+    override fun onCleared() = browser.closeLater()
+
+    private companion object {
+        const val LOOK_MS = 1_000L
+    }
+}

@@ -138,7 +138,7 @@ test('falls back to the links of the grid', () => {
   assert.deepEqual(p.take({links: true}).posts.map((x) => [x.k, x.full, x.files[0].vid]), [['LINK01', false, false], ['LINK02', false, true]]);
 });
 
-const kotlin = readFileSync(new URL('../../app/src/main/java/com/alo/downloader/engine/instagram/InstagramPageWork.kt', import.meta.url), 'utf8');
+const kotlin = readFileSync(new URL('../../shared/src/main/kotlin/com/alo/downloader/engine/instagram/InstagramPageWork.kt', import.meta.url), 'utf8');
 const postScript = /val SCRIPT = """([\s\S]*?)"""/.exec(kotlin)[1];
 
 function post(pathname, host, data, known, canonical) {

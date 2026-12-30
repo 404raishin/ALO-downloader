@@ -80,3 +80,24 @@ jobs:
         run: |
           pip install --quiet pillow
           python tools/test-installer.py msi/1.msi msi/2.msi msi/portable.zip
+
+  # The installed Edge and Chrome, which only a real Windows computer has.
+  browser-windows:
+    name: Browser on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Edge
+        shell: bash
+        run: ./gradlew --stacktrace :desktop:host:test --tests '*host.browser*' :desktop:test --tests '*downloader.browser*' -i | grep -vE '^(Skipping|Caching|Build cache|Resolve|file or dir)'
+      - name: Chrome
+        shell: bash
+        env:
+          ALO_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
+        run: ./gradlew --stacktrace :desktop:host:test --rerun --tests '*host.browser*' :desktop:test --rerun --tests '*downloader.browser*' -i | grep -vE '^(Skipping|Caching|Build cache|Resolve|file or dir)'

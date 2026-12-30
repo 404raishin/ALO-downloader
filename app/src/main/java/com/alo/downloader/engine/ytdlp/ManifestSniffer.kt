@@ -7,17 +7,10 @@ import com.alo.downloader.engine.browser.BackgroundBrowserClient
 import com.alo.downloader.engine.browser.BackgroundBrowserException
 import com.alo.downloader.engine.browser.BackgroundBrowserProtocol
 import com.alo.downloader.engine.browser.BrowserProcess
+import com.alo.downloader.engine.browser.WebViewPage
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/** What the hidden browser saw while the page played. */
-data class SniffResult(
-    /** HLS/DASH manifest URLs the page requested, in request order. */
-    val manifests: List<String>,
-    /** The page's document title, if it had one. */
-    val pageTitle: String?,
-)
 
 /**
  * Plays a page in the hidden background browser and returns the quality lists its player asked
@@ -46,7 +39,7 @@ class ManifestSniffer @Inject constructor(
         settleMs: Long = 4_000,
     ): SniffResult {
         if (!BrowserProcess.supported) {
-            return PageSniffer(context).sniff(pageUrl, html, timeoutMs, settleMs)
+            return PageSniffer { WebViewPage(context, it) }.sniff(pageUrl, html, timeoutMs, settleMs)
         }
         val args = Bundle().apply {
             putString(BackgroundBrowserProtocol.KEY_PAGE_URL, pageUrl)

@@ -11,6 +11,8 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
+    // What the tests of :desktop use too.
+    sourceSets.test { kotlin.srcDir("src/testSupport/kotlin") }
 }
 
 // Everything the Windows version needs from the computer, without Compose or AndroidX, so it

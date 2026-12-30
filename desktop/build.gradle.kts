@@ -56,10 +56,13 @@ kotlin {
         kotlin.srcDir(rootProject.file("shared/src/main/kotlin"))
         kotlin.srcDir(generateAlo.map { it.outputDir.dir("kotlin") })
     }
+    sourceSets.test { kotlin.srcDir("host/src/testSupport/kotlin") }
 }
 
 sourceSets.main {
     resources.srcDir(generateAlo.map { it.outputDir.dir("resources") })
+    // The page script both versions run on Instagram and Threads.
+    resources.srcDir(rootProject.file("app/src/main/assets"))
 }
 
 // TDLib's jar has its library for six systems, 80 MB that would only make ALO's download bigger.

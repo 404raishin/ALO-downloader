@@ -16,5 +16,15 @@
     <string name="app_update_error_network">The download broke off. Click Update to go on.</string>
     <string name="app_update_error_damaged">The downloaded file is damaged. Click Update to try again.</string>
     <string name="app_update_waiting_wifi">Waiting for an unmetered network</string>
+    <string name="login_window_starting">Opening the login window…</string>
+    <string name="login_window_open">Log in in the window ALO opened. It is the Microsoft Edge or Google Chrome of this computer with a profile only ALO uses. Leave it open until ALO says you are logged in, or tap Save when you are done.</string>
+    <string name="login_window_show">Show the login window</string>
+    <string name="login_window_closed">The login window is closed. Tap Save to keep the login, or open the window again.</string>
+    <string name="login_window_again">Open again</string>
+    <string name="login_window_missing">ALO opens login pages in Microsoft Edge or Google Chrome, but found neither on this computer. Install one of them, or import cookies.txt under Accounts.</string>
+    <string name="login_window_failed">The login window did not open: %1$s</string>
+    <string name="login_problem_import_hint">If it still won\'t load, log in with your own browser, export cookies.txt and import it under Accounts.</string>
+    <string name="login_note_youtube">Google may refuse to sign you in here. If it does, log in to YouTube with your own browser, export its cookies and import the file under Accounts.</string>
+    <string name="pref_proxy_summary">Used for downloads, engine updates, Telegram, pictures in the picker, and ALO\'s login and hidden browser. The browsers can sign in to an http or https proxy, but not to a socks one: with user:password@ in a socks address they connect directly. Telegram accounts need an http, https or socks5 proxy; with socks4 they connect directly.</string>
     <string name="engine_text_browser_android">ALO’s browser needs Microsoft Edge or Google Chrome on this computer</string>
 </resources>
