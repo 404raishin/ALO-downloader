@@ -15,10 +15,12 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** An ALO in a process of its own that queues links and is then killed. Arguments: data folder, save folder, delay until the start or -, links. */
+/** An ALO in a process of its own that queues links and is then killed. ALO_KILL has a line for the data folder, the save folder, the delay until the start or -, and each link. */
 object AloToKill {
     @JvmStatic
-    fun main(args: Array<String>): Unit = runBlocking {
+    fun main(none: Array<String>): Unit = runBlocking {
+        // Not as arguments: java.exe cannot take 陈.
+        val args = System.getenv("ALO_KILL").lines()
         val app = DaggerDesktopComponent.factory().create(AppDirs(File(args[0]), File(args[0], "cache")))
         app.settings().set(SettingKeys.customTreeUri, File(args[1]).toFileUri())
         app.settings().set(SettingKeys.autoUpdateEngines, false)
@@ -36,7 +38,8 @@ class RestartTest : EndToEnd() {
     private val own get() = File(folder, "data")
 
     private fun startAlo(vararg args: String): Process =
-        ProcessBuilder(File(System.getProperty("java.home"), "bin/java").path, "-cp", System.getProperty("java.class.path"), AloToKill::class.java.name, own.path, folder.path, *args)
+        ProcessBuilder(File(System.getProperty("java.home"), "bin/java").path, "-cp", System.getProperty("java.class.path"), AloToKill::class.java.name)
+            .apply { environment()["ALO_KILL"] = (listOf(own.path, folder.path) + args).joinToString("\n") }
             .redirectErrorStream(true).redirectOutput(File(Shared.media, "killed.log")).start()
 
     private fun log() = File(Shared.media, "killed.log").readText()

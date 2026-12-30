@@ -44,9 +44,6 @@ import kotlin.system.exitProcess
 fun main(arguments: Array<String>) {
     // Java ignores Windows' proxy settings unless told.
     System.setProperty("java.net.useSystemProxies", "true")
-    // Before anything unpacks its Windows library: copies would pile up in Windows' own folder.
-    val temp = System.getenv("LOCALAPPDATA")?.let { File(it, "ALO/cache/tmp") }?.takeIf { it.isDirectory || it.mkdirs() }
-    temp?.let { System.setProperty("java.io.tmpdir", it.path) }
     val data = Folders.appData()
     val dirs = AppDirs(data, File(data, "cache"))
     // Replayed, because the first link comes before the window.
@@ -55,8 +52,7 @@ fun main(arguments: Array<String>) {
         AppWindow.show()
         startLink(later)?.let(links::tryEmit)
     } ?: exitProcess(0)
-    // What this ALO has open stays.
-    temp?.listFiles()?.forEach { it.deleteRecursively() }
+    clearUnpackedLibraries()
     AppLog.open(File(data, "logs/alo.log"))
     Thread.setDefaultUncaughtExceptionHandler { t, e -> AppLog.write('E', "Main", "Uncaught in ${t.name}", e) }
     AppLanguage.open(data)
@@ -66,6 +62,12 @@ fun main(arguments: Array<String>) {
     val app = DaggerDesktopComponent.factory().create(dirs)
     startWork(app)
     runWindow(app, links)
+}
+
+/** SQLite and TDLib unpack their Windows library at each start and cannot delete it at the end, up to 35 MB. The ones in use stay. */
+private fun clearUnpackedLibraries() {
+    val left = Regex("""androidx_sqliteJni\d+\.tmp|windows-x64\d+""")
+    File(System.getProperty("java.io.tmpdir")).listFiles { file -> left.matches(file.name) }?.forEach { it.deleteRecursively() }
 }
 
 private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)

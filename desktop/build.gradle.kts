@@ -200,7 +200,11 @@ val installer by tasks.registering(Exec::class) {
         val original = Files.readString(Path.of(URI("jrt:/jdk.jpackage/jdk/jpackage/internal/resources/main.wxs")))
         check("</Product>" in original) { "jpackage's main.wxs has changed" }
         resources.mkdirs()
-        File(resources, "main.wxs").writeText(original.replace("</Product>", actions.readText() + "</Product>"))
+        val media = Regex("""<Media [^>]*(?=/>)""")
+        check(media.containsMatchIn(original)) { "jpackage's main.wxs has changed" }
+        // A quarter smaller than WiX' usual packing.
+        val small = media.replace(original) { it.value + " CompressionLevel=\"high\" " }
+        File(resources, "main.wxs").writeText(small.replace("</Product>", actions.readText() + "</Product>"))
         target.deleteRecursively()
     }
 }

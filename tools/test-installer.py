@@ -118,7 +118,7 @@ def went_on(name):
 
 def helpers():
     """Python, ffmpeg and ALO's own Edge."""
-    text = powershell("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*\\ALO\\browser\\*' -or $_.ExecutablePath -like '%s\\*' } | "
+    text = powershell("Get-CimInstance Win32_Process | Where-Object { ($_.CommandLine -like '*\\ALO\\browser\\*' -and $_.Name -ne 'powershell.exe') -or $_.ExecutablePath -like '%s\\*' } | "
                       "ForEach-Object { \"$($_.ProcessId) $($_.Name)\" }" % APP)
     return text.splitlines()
 
@@ -130,8 +130,8 @@ def close_window():
 
 def written_elsewhere():
     """New files of this user outside ALO's own folders and Downloads that ALO can have made."""
-    places = [Path(os.environ["TEMP"]), LOCAL / "Temp", Path(os.environ["APPDATA"]), Path.home()]
-    names = re.compile(r"jna|skiko|sqlite|coil|tdjni|tdl|libs-|hsperf|yt-dlp|gallery-dl|aria2|imageio|\balo\b", re.I)
+    places = [LOCAL / "Temp", Path(os.environ["APPDATA"]), Path.home()]
+    names = re.compile(r"jna|windows-x64|skiko|sqlite|coil|tdjni|tdl|libs-|hsperf|yt-dlp|gallery-dl|aria2|imageio|\balo\b", re.I)
     found = set()
     for place in places:
         for file in (place.iterdir() if place == Path.home() else place.rglob("*")):
@@ -239,6 +239,9 @@ sizes = sorted(((f.stat().st_size >> 20, f.name) for f in APP.rglob("*") if f.is
 print("INFO biggest files (MB):", sizes[:14])
 print(f"INFO msi {os.path.getsize(OLD) >> 20} MB, installed {size >> 20} MB")
 
+OLD_LIBRARY = Path(os.environ["TEMP"]) / "windows-x64123/tdjsonjava.dll"
+OLD_LIBRARY.parent.mkdir()
+OLD_LIBRARY.write_text("left by an earlier ALO")
 first = start_alo("first start")
 shot("installed")
 print("INFO processes", processes())
@@ -277,9 +280,10 @@ log = (DATA / "logs/alo.log").read_text("utf-8", "replace")
 bad = [line for line in log.splitlines() if re.match(r"\S+ \S+ E ", line)]
 expect(f"no errors in the log: {bad[:5]}", not bad)
 print("\n".join("  log " + line[:220] for line in log.splitlines()[-40:]))
-outside = written_elsewhere()
-expect(f"nothing is written elsewhere: {outside[:20]}", not outside)
 start_alo("later start")
+outside = written_elsewhere()
+# The ALO that runs has its SQLite there.
+expect(f"nothing is left elsewhere: {outside[:20]}", not OLD_LIBRARY.exists() and len(outside) <= 1)
 
 if not PORTABLE:
     expect("uninstalls", msiexec("uninstall", "/x", OLD) == 0)

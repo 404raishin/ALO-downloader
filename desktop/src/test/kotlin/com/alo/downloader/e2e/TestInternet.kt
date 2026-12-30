@@ -79,7 +79,7 @@ object TestInternet {
             "-keystore", File(folder, store).path, "-storepass", PASSWORD, "-storetype", "PKCS12",
         )
         fun file(name: String) = File(folder, name).path
-        keytool("root.p12", "-genkeypair", "-alias", "root", "-keyalg", "RSA", "-dname", "CN=ALO test, not for real use", "-ext", "bc:c", "-ext", "ku:c=keyCertSign", "-validity", "2")
+        keytool("root.p12", "-genkeypair", "-alias", "root", "-keyalg", "RSA", "-dname", "CN=ALO test authority (not for real use)", "-ext", "bc:c", "-ext", "ku:c=keyCertSign", "-validity", "2")
         keytool("root.p12", "-exportcert", "-alias", "root", "-file", file("root.cer"))
         keytool("site.p12", "-genkeypair", "-alias", "site", "-keyalg", "RSA", "-dname", "CN=ALO test site", "-validity", "2")
         keytool("site.p12", "-certreq", "-alias", "site", "-file", file("site.csr"))

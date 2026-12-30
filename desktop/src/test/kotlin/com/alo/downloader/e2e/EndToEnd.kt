@@ -113,7 +113,7 @@ abstract class EndToEnd {
         fun tool(name: String): String = File(checkNotNull(tools.ffmpeg).parentFile, "$name.exe").path
 
         val app: DesktopComponent by lazy {
-            TestInternet.start(File(root, "certificates"))
+            TestInternet.start(File(root.parentFile, "certificates"))
             DaggerDesktopComponent.factory().create(AppDirs(data, File(data, "cache")))
         }
 
