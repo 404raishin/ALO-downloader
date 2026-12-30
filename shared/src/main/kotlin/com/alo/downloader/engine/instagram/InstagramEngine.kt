@@ -1,6 +1,5 @@
 package com.alo.downloader.engine.instagram
 
-import android.net.Uri
 import android.util.Log
 import com.alo.downloader.core.engine.DownloadEngine
 import com.alo.downloader.core.engine.EngineJob
@@ -22,6 +21,7 @@ import com.alo.downloader.core.picker.MediaKind
 import com.alo.downloader.core.picker.PageMediaRef
 import com.alo.downloader.core.picker.PickerRules
 import com.alo.downloader.core.util.Throttle
+import com.alo.downloader.core.util.toFileUri
 import com.alo.downloader.engine.browser.BrowserProcess
 import com.alo.downloader.engine.page.PageMediaEngine
 import com.alo.downloader.engine.ytdlp.YtDlpEngine
@@ -189,7 +189,7 @@ class InstagramEngine @Inject constructor(
         // Only worth a merge when it beats the ready-made file.
         if (file.isVideo && manifest != null && file.dashHeight > file.height) {
             val mpd = File(dir, ".post.mpd").apply { writeText(manifest) }
-            val ref = PageMediaRef(Uri.fromFile(mpd).toString(), MediaKind.VIDEO, title)
+            val ref = PageMediaRef(mpd.toFileUri(), MediaKind.VIDEO, title)
             val result = ytDlpTurn.withLock {
                 ytDlp.download(files.ytDlpJob(job, ref, dir, listOf("--enable-file-urls")), listener)
             }

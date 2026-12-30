@@ -1,7 +1,6 @@
 package com.alo.downloader.picker
 
 import com.alo.downloader.core.instagram.ListedProfile
-import android.content.Context
 import android.util.Log
 import com.alo.downloader.core.engine.ErrorClassifier
 import com.alo.downloader.core.instagram.InstagramLinks
@@ -27,8 +26,8 @@ import com.alo.downloader.data.cookie.CookieRepository
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.engine.gallerydl.GalleryDlLister
 import com.alo.downloader.engine.ytdlp.MediaInfoFetcher
+import com.alo.downloader.platform.AppDirs
 import com.alo.downloader.telegram.TelegramEngine
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
@@ -42,7 +41,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class MediaLister @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val dirs: AppDirs,
     private val settingsRepository: SettingsRepository,
     private val cookies: CookieRepository,
     private val ytDlp: MediaInfoFetcher,
@@ -174,7 +173,7 @@ class MediaLister @Inject constructor(
                 )
             }
             EngineType.GALLERY_DL -> {
-                val dir = File(context.cacheDir, "list-" + UUID.randomUUID()).apply { mkdirs() }
+                val dir = File(dirs.cache, "list-" + UUID.randomUUID()).apply { mkdirs() }
                 try {
                     val cookieFile = cookies.writeCookieFile(platform, dir)
                     when (val r = galleryDl.list(url, options, cookieFile)) {

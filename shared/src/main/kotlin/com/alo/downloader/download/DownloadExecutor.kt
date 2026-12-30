@@ -1,13 +1,10 @@
 package com.alo.downloader.download
 
 import com.alo.downloader.core.telegram.TelegramArchive
-import androidx.core.net.toUri
 import com.alo.downloader.core.instagram.InstagramLinks
 import com.alo.downloader.data.cookie.CookieRepository
 import com.alo.downloader.core.model.DownloadError
 import com.alo.downloader.R
-import android.content.Context
-import android.net.ConnectivityManager
 import android.util.Log
 import com.alo.downloader.core.engine.DownloadEngine
 import com.alo.downloader.core.engine.EngineJob
@@ -38,8 +35,9 @@ import com.alo.downloader.engine.instagram.InstagramPace
 import com.alo.downloader.update.EngineUpdater
 import com.alo.downloader.core.update.SelfUpdatePolicy
 import com.alo.downloader.core.engine.EngineStage
+import com.alo.downloader.net.NetworkState
 import com.alo.downloader.net.ShareLinkResolver
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.alo.downloader.platform.AppStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -66,7 +64,6 @@ import javax.inject.Singleton
  */
 @Singleton
 class DownloadExecutor @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val taskDao: TaskDao,
     private val fileDao: FileDao,
     private val settingsRepository: SettingsRepository,
@@ -79,6 +76,8 @@ class DownloadExecutor @Inject constructor(
     private val cookies: CookieRepository,
     private val instagramPace: InstagramPace,
     private val shareLinks: ShareLinkResolver,
+    private val network: NetworkState,
+    private val strings: AppStrings,
 ) {
 
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -183,13 +182,7 @@ class DownloadExecutor @Inject constructor(
         )
     }
 
-    private fun networkAllowed(settings: AppSettings): Boolean {
-        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
-        @Suppress("DEPRECATION")
-        val connected = cm.activeNetworkInfo?.isConnected ?: false
-        if (!connected) return false
-        return !settings.wifiOnly || !cm.isActiveNetworkMetered
-    }
+    private fun networkAllowed(settings: AppSettings): Boolean = network.online && !(settings.wifiOnly && network.metered)
 
     private suspend fun runTask(id: String) = coroutineScope {
         val task = taskDao.get(id) ?: return@coroutineScope
@@ -213,8 +206,8 @@ class DownloadExecutor @Inject constructor(
             // Every download method this link could use is switched off: say so instead of
             // failing with a vague "no engine".
             val wanted = EngineRouter.route(url, platform, forced, EngineType.entries.toSet(), fallback)
-            val message = if (switches.allOff) context.getString(R.string.methods_all_off) else {
-                context.getString(R.string.methods_needed_off, switches.turnedOff(wanted).joinToString(", ") { it.displayName })
+            val message = if (switches.allOff) strings.get(R.string.methods_all_off) else {
+                strings.get(R.string.methods_needed_off, switches.turnedOff(wanted).joinToString(", ") { it.displayName })
             }
             Log.w(TAG, "$id: $message")
             val failed = task.copy(
@@ -265,7 +258,7 @@ class DownloadExecutor @Inject constructor(
             val tried = mutableSetOf<EngineType>()
             // Files with a known address come from the file servers; the site is not asked.
             if (platform in EngineRouter.instagramFamily && options.pageMedia.isEmpty()) {
-                instagramPace.start { progress.value = EngineProgress(line = context.getString(R.string.instagram_pause_line)) }
+                instagramPace.start { progress.value = EngineProgress(line = strings.get(R.string.instagram_pause_line)) }
                 hasTurn = true
                 askedInstagram = true
             }
@@ -299,10 +292,10 @@ class DownloadExecutor @Inject constructor(
             ) {
                 // A failure the published engine releases may already fix: update once, retry once.
                 Log.i(TAG, "$id failed with ${first.error.reason}; updating the engines and retrying")
-                progress.value = EngineProgress(stage = EngineStage.EXTRACTING, line = context.getString(R.string.updating_engines_line))
+                progress.value = EngineProgress(stage = EngineStage.EXTRACTING, line = strings.get(R.string.updating_engines_line))
                 if (updater.updateForRetry() && taskDao.get(id)?.status?.isActive == true) {
                     val retry = attempt()
-                    outcome = retry.copy(attempts = outcome.attempts + context.getString(R.string.attempt_engines_updated) + retry.attempts)
+                    outcome = retry.copy(attempts = outcome.attempts + strings.get(R.string.attempt_engines_updated) + retry.attempts)
                 }
             }
             reporter.cancel()
@@ -397,7 +390,7 @@ class DownloadExecutor @Inject constructor(
     ) = withContext(NonCancellable) {
         val stored = mutableListOf<StoredFile>()
         // "Download again": entries of copies deleted since would open nothing.
-        if (result.files.isNotEmpty()) fileDao.forTask(task.id).filterNot { storage.exists(it.uri.toUri()) }.forEach { fileDao.delete(it.id) }
+        if (result.files.isNotEmpty()) fileDao.forTask(task.id).filterNot { storage.exists(it.uri) }.forEach { fileDao.delete(it.id) }
         try {
             // Items picked into their own folder (<domain>/<title date> or the user's name) need no
             // "Other" folder around them. Page-scan batches are already in theirs; engine downloads
@@ -462,7 +455,7 @@ class DownloadExecutor @Inject constructor(
             listOf(
                 DownloadedFileEntity(
                     taskId = taskId,
-                    uri = file.uri.toString(),
+                    uri = file.uri,
                     displayName = file.displayName,
                     mimeType = file.mimeType,
                     sizeBytes = file.sizeBytes,

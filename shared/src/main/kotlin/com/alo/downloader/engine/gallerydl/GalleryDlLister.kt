@@ -3,7 +3,6 @@ package com.alo.downloader.engine.gallerydl
 import com.alo.downloader.core.engine.GalleryDlArgs
 import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.picker.MediaListings
-import com.chaquo.python.Python
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -31,10 +30,7 @@ class GalleryDlLister @Inject constructor(private val runtime: GalleryDlRuntime)
     }
 
     suspend fun list(url: String, options: DownloadOptions, cookieFile: File?): Result = coroutineScope {
-        val bridge = runtime.bridge() ?: return@coroutineScope Result.Failed(runtime.initError ?: "gallery-dl is not available")
-        val module = runCatching { Python.getInstance().getModule(MODULE) }.getOrElse {
-            return@coroutineScope Result.Failed(it.message ?: it.toString())
-        }
+        if (!runtime.isAvailable()) return@coroutineScope Result.Failed(runtime.initError ?: "gallery-dl is not available")
         val out = Collections.synchronizedList(mutableListOf<String>())
         val err = Collections.synchronizedList(mutableListOf<String>())
         val thread = AtomicLong(0)
@@ -52,20 +48,18 @@ class GalleryDlLister @Inject constructor(private val runtime: GalleryDlRuntime)
                 awaitCancellation()
             } finally {
                 canceled.set(true)
-                thread.get().takeIf { it != 0L }?.let { id -> runCatching { bridge.callAttr("cancel", id) } }
+                thread.get().takeIf { it != 0L }?.let(runtime::cancel)
             }
         }
         val args = GalleryDlArgs.listArgs(url, options, cookieFile)
         val code = try {
-            runInterruptible(Dispatchers.IO) {
-                module.callAttr("list_items", args.toTypedArray(), callback, runtime.wheelDir.absolutePath, WAIT_SECONDS).toInt()
-            }
+            runInterruptible(Dispatchers.IO) { runtime.list(args, callback, WAIT_SECONDS) }
         } finally {
             thread.set(0)
             watcher.cancel()
         }
         when (code) {
-            BUSY -> Result.Busy
+            GalleryDlRuntime.BUSY -> Result.Busy
             else -> {
                 val parsed = MediaListings.fromGalleryDl(out.toList())
                 if (parsed.listing.items.isEmpty() && !parsed.hasChildLinks) {
@@ -78,8 +72,6 @@ class GalleryDlLister @Inject constructor(private val runtime: GalleryDlRuntime)
     }
 
     private companion object {
-        const val MODULE = "alo_gallerydl_list"
-        const val BUSY = -2
         /** How long a listing waits for a running gallery-dl download before giving up. */
         const val WAIT_SECONDS = 5.0
     }

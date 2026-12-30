@@ -6,6 +6,7 @@ import com.alo.downloader.core.update.PyPiRelease
 import com.alo.downloader.core.update.Sha256Sums
 import com.alo.downloader.core.update.Versions
 import com.alo.downloader.core.update.YtDlpReleases
+import com.alo.downloader.core.util.renameOver
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.settings.SettingKeys
 import com.alo.downloader.data.settings.SettingsRepository
@@ -103,8 +104,7 @@ class EngineUpdater @Inject constructor(
             throw IOException("yt-dlp ${release.tag} download rejected: $problem")
         }
         val target = File(dir, name)
-        target.delete()
-        if (!partial.renameTo(target)) throw IOException("Cannot store $name")
+        if (!partial.renameOver(target)) throw IOException("Cannot store $name")
         target.setLastModified(System.currentTimeMillis())
 
         // Python switches to the newest zipapp (or deletes it when it does not import).
@@ -173,7 +173,7 @@ class EngineUpdater @Inject constructor(
             }
         }
         val wheel = File(dir, release.fileName)
-        if (!partial.renameTo(wheel)) throw IOException("Cannot store ${release.fileName}")
+        if (!partial.renameOver(wheel)) throw IOException("Cannot store ${release.fileName}")
         dir.listFiles()?.filter { it.name.endsWith(".whl") && it != wheel }?.forEach { it.delete() }
         val loaded = galleryDl.version()
         if (loaded != release.version) {

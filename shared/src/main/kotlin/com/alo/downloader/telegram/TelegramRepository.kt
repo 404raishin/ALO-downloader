@@ -1,13 +1,11 @@
 package com.alo.downloader.telegram
 
-import android.content.Context
-import android.os.Build
-import android.util.Base64
 import com.alo.downloader.BuildConfig
 import com.alo.downloader.core.net.ProxyAddress
 import com.alo.downloader.data.cookie.CookieVault
 import com.alo.downloader.data.settings.SettingsRepository
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.alo.downloader.platform.AppDirs
+import com.alo.downloader.platform.Device
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +26,7 @@ import java.security.SecureRandom
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.io.encoding.Base64
 
 /**
  * Owns the TDLib session. The user brings their own API id/hash (my.telegram.org), which
@@ -35,7 +34,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class TelegramRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val dirs: AppDirs,
     private val vault: CookieVault,
     private val settings: SettingsRepository,
 ) {
@@ -52,7 +51,7 @@ class TelegramRepository @Inject constructor(
     private val _auth = MutableStateFlow<TelegramAuth>(TelegramAuth.NotConfigured)
     val auth: StateFlow<TelegramAuth> = _auth.asStateFlow()
 
-    val dataDir: File get() = File(context.filesDir, "tdlib")
+    val dataDir: File get() = File(dirs.data, "tdlib")
 
     val apiId: String? get() = vault.getSecret(KEY_API_ID)
     val isConfigured: Boolean get() = !apiId.isNullOrBlank() && !vault.getSecret(KEY_API_HASH).isNullOrBlank()
@@ -68,8 +67,8 @@ class TelegramRepository @Inject constructor(
                 encryptionKey = databaseKey(),
                 apiId = id,
                 apiHash = hash,
-                deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
-                systemVersion = "Android ${Build.VERSION.RELEASE}",
+                deviceModel = Device.model,
+                systemVersion = Device.system,
                 appVersion = "ALO ${BuildConfig.VERSION_NAME}",
                 language = Locale.getDefault().language.ifBlank { "en" },
                 proxy = settings.proxy.map(ProxyAddress::parse),
@@ -100,9 +99,9 @@ class TelegramRepository @Inject constructor(
 
     /** Random key for TDLib's local database, kept in the encrypted vault. */
     private fun databaseKey(): ByteArray {
-        vault.getSecret(KEY_DB)?.let { return Base64.decode(it, Base64.NO_WRAP) }
+        vault.getSecret(KEY_DB)?.let { return Base64.decode(it) }
         val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        vault.putSecret(KEY_DB, Base64.encodeToString(key, Base64.NO_WRAP))
+        vault.putSecret(KEY_DB, Base64.encode(key))
         return key
     }
 

@@ -1,6 +1,5 @@
 package com.alo.downloader.engine.ytdlp
 
-import android.content.Context
 import com.alo.downloader.core.engine.ErrorClassifier
 import com.alo.downloader.core.engine.Impersonation
 import com.alo.downloader.core.engine.YtDlpArgs
@@ -13,7 +12,7 @@ import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.router.PlatformResolver
 import com.alo.downloader.data.cookie.CookieRepository
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.alo.downloader.platform.AppDirs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,7 +26,7 @@ class MediaInfoException(val error: DownloadError) : Exception(error.message)
 /** Asks yt-dlp for title, formats, subtitles and playlist entries without downloading. */
 @Singleton
 class MediaInfoFetcher @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val dirs: AppDirs,
     private val runtime: YtDlpRuntime,
     private val cookies: CookieRepository,
 ) {
@@ -46,7 +45,7 @@ class MediaInfoFetcher @Inject constructor(
                 MediaInfoException(DownloadError(FailureReason.ENGINE_UNAVAILABLE, runtime.initError.orEmpty(), EngineType.YT_DLP)),
             )
         }
-        val dir = File(context.cacheDir, "info-" + UUID.randomUUID())
+        val dir = File(dirs.cache, "info-" + UUID.randomUUID())
         val platform = PlatformResolver.resolve(cookieUrl)
         val cookieFile = cookies.writeCookieFile(platform, dir)
         try {

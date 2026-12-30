@@ -134,7 +134,7 @@ class YtDlpEngine @Inject constructor(
 
     private suspend fun runOnce(job: EngineJob, listener: ProgressListener, extraArgs: List<String>): EngineResult {
         val metaFile = File(job.workDir, ".meta/info.tsv").apply { parentFile?.mkdirs(); delete() }
-        val args = YtDlpArgs.build(job.options, job.workDir, job.cookieFile, job.archiveFile, aria2cCaCertificate = runtime.caCertificate, url = job.url) +
+        val args = YtDlpArgs.build(job.options, job.workDir, job.cookieFile, job.archiveFile, runtime.aria2c, runtime.caCertificate, url = job.url) +
             extraArgs + listOf("--print-to-file", "video:%(title)s\t%(thumbnail)s", metaFile.absolutePath) + job.url
         val log = OutputTail()
         val callback = ProgressCallback(listener, log, metaFile)

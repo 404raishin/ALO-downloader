@@ -24,6 +24,7 @@ import com.alo.downloader.core.telegram.postFiles
 import com.alo.downloader.core.util.FileNames
 import com.alo.downloader.core.util.Throttle
 import com.alo.downloader.core.util.TransferMeter
+import com.alo.downloader.core.util.renameOver
 import com.alo.downloader.net.withProxy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -225,7 +226,7 @@ class TelegramEngine @Inject constructor(
         // Same file already copied before a pause: keep it instead of duplicating.
         if (existing.exists() && existing.length() == cached.length()) return existing
         val target = synchronized(this) { uniqueFile(dir, name).also { it.createNewFile() } }
-        if (!cached.renameTo(target)) cached.copyTo(target, overwrite = true)
+        if (!cached.renameOver(target)) cached.copyTo(target, overwrite = true)
         runCatching { session.forgetCached(fileId) }
         return target
     }
@@ -393,7 +394,7 @@ class TelegramEngine @Inject constructor(
         java.io.FileOutputStream(joined).channel.use { out ->
             parts.forEach { part -> java.io.FileInputStream(part).channel.use { it.transferTo(0, it.size(), out) } }
         }
-        if (joined.length() != size || !joined.renameTo(target)) {
+        if (joined.length() != size || !joined.renameOver(target)) {
             joined.delete()
             throw IOException("Cannot write ${target.name}")
         }
@@ -411,7 +412,7 @@ class TelegramEngine @Inject constructor(
         client.newCall(request).execute().use { response ->
             if (response.code == 416 && offset > 0) {
                 // The part file already holds everything.
-                if (!partial.renameTo(target)) throw IOException("Cannot write ${target.name}")
+                if (!partial.renameOver(target)) throw IOException("Cannot write ${target.name}")
                 return target
             }
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} for media")
@@ -434,7 +435,7 @@ class TelegramEngine @Inject constructor(
                     }
                 }
             }
-            if (!partial.renameTo(target)) throw IOException("Cannot write ${target.name}")
+            if (!partial.renameOver(target)) throw IOException("Cannot write ${target.name}")
             return target
         }
     }

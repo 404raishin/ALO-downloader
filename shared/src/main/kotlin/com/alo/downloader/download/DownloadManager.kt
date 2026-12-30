@@ -5,18 +5,6 @@ import com.alo.downloader.core.router.EngineRouter
 import com.alo.downloader.core.model.Platform
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
-import androidx.core.net.toUri
-import android.util.Log
-import android.provider.DocumentsContract
-import android.net.Uri
-import java.io.File
-import android.content.Context
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.OutOfQuotaPolicy
-import androidx.work.WorkManager
 import com.alo.downloader.core.engine.CommandLine
 import com.alo.downloader.core.link.LinkExtractor
 import com.alo.downloader.core.login.SiteAddress
@@ -33,22 +21,20 @@ import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.db.TemplateDao
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.engine.EngineRegistry
-import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /** Public entry point for creating and controlling downloads. */
 @Singleton
 class DownloadManager @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val taskDao: TaskDao,
     private val fileDao: FileDao,
     private val settingsRepository: SettingsRepository,
     private val executor: DownloadExecutor,
     private val notifier: DownloadNotifier,
     private val storage: OutputStorage,
+    private val queue: QueueRunner,
     private val engines: EngineRegistry,
     private val templateDao: TemplateDao,
 ) {
@@ -94,7 +80,7 @@ class DownloadManager @Inject constructor(
             )
         }
         taskDao.insertAll(tasks)
-        tasks.filter { it.scheduledAt != null }.forEach { scheduleStart(it.id, it.scheduledAt!!) }
+        tasks.filter { it.scheduledAt != null }.forEach { queue.startAt(it.id, it.scheduledAt!!) }
         if (tasks.any { it.status == DownloadStatus.QUEUED }) kick()
         return tasks.map { it.id }
     }
@@ -156,7 +142,7 @@ class DownloadManager @Inject constructor(
         val (later, ready) = tasks.partition { (it.scheduledAt ?: 0) > now }
         later.forEach {
             taskDao.reschedule(it.id)
-            scheduleStart(it.id, it.scheduledAt!!)
+            queue.startAt(it.id, it.scheduledAt!!)
         }
         ready.forEach { taskDao.requeue(it.id) }
         tasks.forEach { notifier.cancel(it.id) }
@@ -204,7 +190,7 @@ class DownloadManager @Inject constructor(
         taskDao.setStatus(id, DownloadStatus.CANCELED)
         executor.stop(id, await = true)
         storage.workDir(id).deleteRecursively()
-        WorkManager.getInstance(context).cancelUniqueWork(scheduleName(id))
+        queue.cancelStartAt(id)
         notifier.cancel(id)
     }
 
@@ -214,21 +200,12 @@ class DownloadManager @Inject constructor(
      */
     suspend fun delete(id: String, deleteFiles: Boolean): Int = withContext(Dispatchers.IO) {
         cancel(id)
-        val failed = if (deleteFiles) fileDao.forTask(id).count { !deleteFile(it.uri.toUri()) } else 0
+        val failed = if (deleteFiles) fileDao.forTask(id).count { !storage.delete(it.uri) } else 0
         taskDao.delete(id)
         storage.workDir(id).deleteRecursively()
         notifier.cancel(id)
         failed
     }
-
-    private fun deleteFile(uri: Uri): Boolean = runCatching {
-        when {
-            // A folder the user chose: document addresses refuse ContentResolver.delete.
-            DocumentsContract.isDocumentUri(context, uri) -> DocumentsContract.deleteDocument(context.contentResolver, uri)
-            uri.scheme == "file" -> File(uri.path!!).delete()
-            else -> context.contentResolver.delete(uri, null, null) > 0
-        }
-    }.onFailure { Log.w(TAG, "could not delete a file", it) }.getOrDefault(false)
 
     suspend fun clearFinished() {
         taskDao.clearFinished()
@@ -248,42 +225,15 @@ class DownloadManager @Inject constructor(
         taskDao.resetInterrupted()
         removeLeftovers()
         if (taskDao.pendingCount() > 0) kick()
+        queue.rearm()
     }
 
-    /**
-     * Makes sure a queue worker is (or will be) running. [later] waits a moment first, for a queue
-     * that just stopped because the network is not allowed.
-     */
-    suspend fun kick(later: Boolean = false) {
-        if (executor.offer()) return
-        val settings = settingsRepository.current()
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(if (settings.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
-            .build()
-        val request = OneTimeWorkRequestBuilder<DownloadQueueWorker>()
-            .setConstraints(constraints)
-            .apply {
-                if (later) setInitialDelay(LATER_SECONDS, TimeUnit.SECONDS)
-                else setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            }
-            .addTag(QUEUE_WORK)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(QUEUE_WORK, ExistingWorkPolicy.REPLACE, request)
+    /** Makes sure the queue is (or will be) running. */
+    suspend fun kick() {
+        if (!executor.offer()) queue.start()
     }
 
-    private fun scheduleStart(id: String, at: Long) {
-        val request = OneTimeWorkRequestBuilder<ScheduledStartWorker>()
-            .setInitialDelay((at - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(scheduleName(id), ExistingWorkPolicy.REPLACE, request)
-    }
-
-    private fun scheduleName(id: String) = "schedule-$id"
-
-    companion object {
-        const val QUEUE_WORK = "download-queue"
-        private const val LATER_SECONDS = 20L
-        private const val LOGIN_RETRY_MS = 24 * 60 * 60 * 1000L
-        private const val TAG = "DownloadManager"
+    private companion object {
+        const val LOGIN_RETRY_MS = 24 * 60 * 60 * 1000L
     }
 }

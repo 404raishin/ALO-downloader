@@ -21,6 +21,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -28,7 +29,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * gallery-dl running inside Chaquopy. Good at image galleries, carousels, profiles and
+ * gallery-dl running in Python. Good at image galleries, carousels, profiles and
  * sites yt-dlp does not cover. Runs are serialised by the Python bridge.
  */
 @Singleton
@@ -44,7 +45,7 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
 
     private val calls = ConcurrentHashMap<String, Call>()
 
-    override suspend fun isAvailable(): Boolean = runtime.bridge() != null
+    override suspend fun isAvailable(): Boolean = runtime.isAvailable()
 
     override suspend fun download(job: EngineJob, listener: ProgressListener): EngineResult {
         val call = Call()
@@ -89,9 +90,11 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
         extraArgs: List<String>,
         listener: ProgressListener,
     ): EngineResult = coroutineScope {
-        val bridge = runtime.bridge() ?: return@coroutineScope EngineResult.Failure(
-            DownloadError(FailureReason.ENGINE_UNAVAILABLE, runtime.initError ?: "gallery-dl is not available", type),
-        )
+        if (!runtime.isAvailable()) {
+            return@coroutineScope EngineResult.Failure(
+                DownloadError(FailureReason.ENGINE_UNAVAILABLE, runtime.initError ?: "gallery-dl is not available", type),
+            )
+        }
         job.workDir.mkdirs()
         val args = GalleryDlArgs.build(url, job.options, job.workDir, job.cookieFile, job.archiveFile, extraArgs)
         val log = OutputTail()
@@ -110,7 +113,7 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
                 when (val parsed = GalleryDlOutput.parse(stream, line)) {
                     is GalleryDlOutput.Line.Downloaded -> {
                         val n = done.incrementAndGet()
-                        listener.onProgress(EngineProgress(filesDone = n, title = parsed.path.substringAfterLast('/').substringBeforeLast('.'), line = line))
+                        listener.onProgress(EngineProgress(filesDone = n, title = File(parsed.path).nameWithoutExtension, line = line))
                     }
                     is GalleryDlOutput.Line.Skipped -> skipped.incrementAndGet()
                     is GalleryDlOutput.Line.Log -> log.add(parsed.text)
@@ -130,9 +133,7 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
             }
         }
         val code = try {
-            runInterruptible(Dispatchers.IO) {
-                bridge.callAttr("run", args.toTypedArray(), callback, runtime.wheelDir.absolutePath).toInt()
-            }
+            runInterruptible(Dispatchers.IO) { runtime.run(args, callback) }
         } finally {
             finished.set(true)
             call.thread = null
@@ -171,7 +172,7 @@ class GalleryDlEngine @Inject constructor(private val runtime: GalleryDlRuntime)
     private fun cancel(call: Call) {
         // Before reading the thread: Python reports its thread first and then asks isCanceled.
         call.canceled = true
-        call.thread?.let { runCatching { runtime.bridge()?.callAttr("cancel", it) } }
+        call.thread?.let(runtime::cancel)
     }
 
     private fun titleFor(count: Int, first: String): String = if (count == 1) first else "$first (+${count - 1})"

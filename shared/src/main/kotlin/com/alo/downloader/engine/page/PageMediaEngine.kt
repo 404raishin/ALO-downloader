@@ -1,10 +1,6 @@
 package com.alo.downloader.engine.page
 
-import android.content.Context
 import android.util.Log
-import android.webkit.CookieManager
-import android.webkit.MimeTypeMap
-import android.webkit.WebSettings
 import com.alo.downloader.core.engine.DownloadEngine
 import com.alo.downloader.core.engine.EngineJob
 import com.alo.downloader.core.engine.EngineProgress
@@ -21,9 +17,10 @@ import com.alo.downloader.core.picker.PageMedia
 import com.alo.downloader.core.picker.PageMediaRef
 import com.alo.downloader.core.util.FileNames
 import com.alo.downloader.core.util.Throttle
+import com.alo.downloader.data.cookie.LoginBrowser
 import com.alo.downloader.engine.ytdlp.YtDlpEngine
 import com.alo.downloader.net.withProxy
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.alo.downloader.platform.extensionForMimeType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -45,7 +42,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class PageMediaEngine @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val browser: LoginBrowser,
     private val ytDlp: YtDlpEngine,
     private val http: OkHttpClient,
 ) : DownloadEngine {
@@ -138,7 +135,7 @@ class PageMediaEngine @Inject constructor(
         val o = job.options
         val own = (o.customArgsEngine ?: EngineType.YT_DLP) == EngineType.YT_DLP
         val extra = PlayCapture.headerArgs(job.url) +
-            (cookieHeader(ref.url)?.let { listOf("--add-headers", "Cookie:$it") } ?: emptyList()) +
+            (browser.cookieHeader(ref.url)?.let { listOf("--add-headers", "Cookie:$it") } ?: emptyList()) +
             // yt-dlp names a file after its address, unless the item has a name of its own.
             (if (PlayCapture.isManifestUrl(ref.url) || ref.title != PageMedia.fileName(ref.url)) PlayCapture.titleArgs(ref.title) else emptyList()) +
             extraArgs
@@ -164,10 +161,10 @@ class PageMediaEngine @Inject constructor(
     suspend fun fetch(job: EngineJob, ref: PageMediaRef, dir: File, listener: ProgressListener, done: Int): EngineResult {
         val builder = Request.Builder()
             .url(ref.url)
-            .header("User-Agent", userAgent())
+            .header("User-Agent", browser.userAgent())
             .header("Referer", job.url)
             .header("Accept", "image/avif,image/webp,image/*,video/*,*/*;q=0.8")
-        cookieHeader(ref.url)?.let { builder.header("Cookie", it) }
+        browser.cookieHeader(ref.url)?.let { builder.header("Cookie", it) }
         val call = http.withProxy(job.options.proxy).newCall(builder.build())
         val throttle = Throttle.of(job.options.rateLimit)
         val running = calls.computeIfAbsent(job.taskId) { ConcurrentHashMap.newKeySet() }.apply { add(call) }
@@ -257,7 +254,7 @@ class PageMediaEngine @Inject constructor(
     private fun fileName(ref: PageMediaRef, mime: String?): String {
         val base = FileNames.sanitize(ref.title ?: PageMedia.fileName(ref.url) ?: "page-file", 150)
         val ext = FileNames.extension(base)
-        val fromMime = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+        val fromMime = mime?.let(::extensionForMimeType)
         val known = MediaKind.fromExtension(ext)
         return when {
             known != null && known != MediaKind.OTHER -> base
@@ -265,14 +262,6 @@ class PageMediaEngine @Inject constructor(
             else -> base
         }
     }
-
-    private fun cookieHeader(url: String): String? =
-        runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()?.takeIf { it.isNotBlank() }
-
-    /** The ALO browser's user agent, without the "wv" marker (as `LoginWebView.configure` does). */
-    private fun userAgent(): String = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
-        ?.replace("; wv", "")?.replace(Regex("""Version/\d+\.\d+ """), "")
-        ?: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
 
     private fun hostOf(url: String): String = runCatching { URI(url).host }.getOrNull().orEmpty()
 

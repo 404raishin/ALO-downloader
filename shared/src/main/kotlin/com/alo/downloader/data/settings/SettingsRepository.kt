@@ -2,7 +2,6 @@ package com.alo.downloader.data.settings
 
 import com.alo.downloader.core.queue.PaceSpeed
 import com.alo.downloader.core.router.EngineSwitches
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -11,21 +10,17 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.alo.downloader.core.model.AudioFormat
 import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.SponsorBlockMode
 import com.alo.downloader.core.model.VideoContainer
 import com.alo.downloader.core.model.VideoQuality
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
-
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -207,9 +202,7 @@ object SettingKeys {
 }
 
 @Singleton
-class SettingsRepository @Inject constructor(@ApplicationContext context: Context) {
-    private val store = context.dataStore
-
+class SettingsRepository @Inject constructor(private val store: DataStore<Preferences>) {
     val settings: Flow<AppSettings> = store.data.map { it.toSettings() }
 
     /** [AppSettings.activeProxy] now and after every change. */

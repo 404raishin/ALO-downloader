@@ -1,6 +1,5 @@
 package com.alo.downloader.data.cookie
 
-import android.webkit.CookieManager
 import com.alo.downloader.core.cookie.CookieEntry
 import com.alo.downloader.core.cookie.CookieFiles
 import com.alo.downloader.core.cookie.NetscapeCookies
@@ -10,12 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.resume
 
 data class AccountStatus(
     val platform: Platform,
@@ -47,7 +44,7 @@ data class ImportResult(
 )
 
 @Singleton
-class CookieRepository @Inject constructor(private val vault: CookieVault) {
+class CookieRepository @Inject constructor(private val vault: CookieVault, private val browser: LoginBrowser) {
 
     private val _accounts = MutableStateFlow<List<AccountStatus>>(emptyList())
     val accounts: StateFlow<List<AccountStatus>> = _accounts.asStateFlow()
@@ -133,14 +130,14 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
     }
 
     /**
-     * Copies the cookies the built-in WebView holds for [platform] into the vault. Cookies of a
+     * Copies the cookies the built-in browser holds for [platform] into the vault. Cookies of a
      * logged-out browser never replace a saved (for example imported) login.
      */
     suspend fun captureFromWebView(platform: Platform): CaptureResult = withContext(Dispatchers.Main) {
-        CookieManager.getInstance().flush()
+        browser.sync()
         val now = System.currentTimeMillis() / 1000
         // The same cookie shows up for www. and the bare domain; keep one copy.
-        val captured = NetscapeCookies.merge(emptyList(), webViewCookies(platform, now))
+        val captured = NetscapeCookies.merge(emptyList(), browser.cookies(hostsFor(platform)))
         val loggedIn = NetscapeCookies.hasAuthCookie(platform, captured, now)
         val result = withContext(Dispatchers.IO) {
             when {
@@ -156,24 +153,14 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
         result
     }
 
-    private fun webViewCookies(platform: Platform, now: Long): List<CookieEntry> {
-        val manager = CookieManager.getInstance()
-        return hostsFor(platform).flatMap { host -> NetscapeCookies.fromHeader(manager.getCookie("https://$host/"), host, now) }
-    }
-
     /**
      * Saves the cookies the built-in browser holds for [hosts] (the pages visited while logging
      * in to a website of the user's choice). Each cookie goes to the slot of the platform its
      * domain belongs to, the generic slot for unknown sites. Returns how many were saved.
      */
     suspend fun captureSite(hosts: Collection<String>): Int = withContext(Dispatchers.Main) {
-        val manager = CookieManager.getInstance()
-        manager.flush()
-        val now = System.currentTimeMillis() / 1000
-        val captured = hosts.distinct().flatMap { host ->
-            NetscapeCookies.fromHeader(manager.getCookie("https://$host/"), host, now)
-        }
-        val unique = NetscapeCookies.merge(emptyList(), captured)
+        browser.sync()
+        val unique = NetscapeCookies.merge(emptyList(), browser.cookies(hosts.distinct()))
         if (unique.isNotEmpty()) {
             withContext(Dispatchers.IO) {
                 NetscapeCookies.groupByPlatform(unique).forEach { (platform, cookies) ->
@@ -197,39 +184,22 @@ class CookieRepository @Inject constructor(private val vault: CookieVault) {
             }
         }
         withContext(Dispatchers.Main) {
-            expireWebViewCookies((hosts + site + "www.$site").distinct())
+            browser.forget((hosts + site + "www.$site").distinct())
         }
         refreshStatus()
     }
 
-    /** The values of the auth cookies the WebView holds for [platform]; empty when logged out. */
+    /** The values of the auth cookies the built-in browser holds for [platform]; empty when logged out. */
     fun webViewLogin(platform: Platform): Set<String> =
-        webViewCookies(platform, System.currentTimeMillis() / 1000)
+        browser.cookies(hostsFor(platform))
             .filter { NetscapeCookies.isAuthCookie(platform, it) }
             .map { "${it.name}=${it.value}" }.toSet()
 
-    /** Forgets the stored cookies and logs the WebView out of the platform. */
+    /** Forgets the stored cookies and logs the built-in browser out of the platform. */
     suspend fun clear(platform: Platform) {
         withContext(Dispatchers.IO) { vault.clear(platform) }
-        withContext(Dispatchers.Main) { expireWebViewCookies(hostsFor(platform) + if (platform == Platform.YOUTUBE) GOOGLE_HOSTS else emptyList()) }
+        withContext(Dispatchers.Main) { browser.forget(hostsFor(platform) + if (platform == Platform.YOUTUBE) GOOGLE_HOSTS else emptyList()) }
         refreshStatus()
-    }
-
-    private suspend fun expireWebViewCookies(hosts: List<String>) {
-        val manager = CookieManager.getInstance()
-        for (host in hosts) {
-            val header = manager.getCookie("https://$host/") ?: continue
-            header.split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }.forEach { name ->
-                // Host-only and "__Host-" cookies only match without a Domain, and "__Secure-" ones
-                // are refused without Secure.
-                listOf("", "; Domain=$host", "; Domain=.${host.removePrefix("www.")}").forEach { domain ->
-                    suspendCancellableCoroutine { cont ->
-                        manager.setCookie("https://$host/", "$name=; Max-Age=0; Path=/; Secure$domain") { cont.resume(Unit) }
-                    }
-                }
-            }
-        }
-        manager.flush()
     }
 
     private fun hostsFor(platform: Platform): List<String> = platform.domains.flatMap { d ->
