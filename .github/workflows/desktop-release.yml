@@ -3,6 +3,7 @@ name: Desktop release
 # Publishes ALO for Windows as windows-vX.Y.Z or windows-vX.Y.Z-beta.N. GitHub shows the "Run
 # workflow" button only for workflows on the default branch; until then a push of
 # desktop/release-tag.txt (one line, the tag) to claude/desktop-release does the same.
+# A change to this file on any other branch is a rehearsal: everything but the publishing.
 on:
   workflow_dispatch:
     inputs:
@@ -11,11 +12,13 @@ on:
         type: string
         required: true
   push:
-    branches: [claude/desktop-release]
-    paths: [desktop/release-tag.txt]
+    branches: ["**"]
+    paths:
+      - desktop/release-tag.txt
+      - .github/workflows/desktop-release.yml
 
 concurrency:
-  group: desktop-release
+  group: desktop-release-${{ github.ref }}
 
 permissions:
   contents: read
@@ -27,6 +30,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      publish: ${{ steps.tag.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - id: tag
@@ -34,13 +38,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TYPED: ${{ inputs.tag }}
         run: |
-          tag=${TYPED:-$(head -n 1 desktop/release-tag.txt | tr -d '\r')}
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || { [ "$GITHUB_REF" = refs/heads/claude/desktop-release ] && [ -f desktop/release-tag.txt ]; }; then
+            publish=true
+            tag=${TYPED:-$(head -n 1 desktop/release-tag.txt | tr -d '\r')}
+          else
+            publish=false
+            tag=windows-v255.0.0-beta.1
+          fi
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
           python3 tools/check_windows_release.py "$tag" < releases.json
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Tests
+    needs: check
+    uses: ./.github/workflows/desktop.yml
 
   build:
-    name: Test and build
+    name: Build and try
     needs: check
     runs-on: windows-latest
     timeout-minutes: 60
@@ -51,18 +67,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Fetch the engines and tools that go into ALO
-        run: python tools/desktop-bundle.py
-      - name: Test
-        run: ./gradlew --stacktrace :core:test :desktop:host:test :desktop:test
+      - uses: ./.github/actions/windows-bundle
       - name: Build the installer and the zip
         run: ./gradlew --stacktrace :desktop:installer :desktop:portableZip
       - name: Name the files
@@ -71,6 +76,10 @@ jobs:
           mv desktop/build/installer/*.msi "dist/ALO-$ALO_WINDOWS_TAG-x64.msi"
           mv desktop/build/portable-zip/ALO-portable.zip "dist/ALO-$ALO_WINDOWS_TAG-x64-portable.zip"
           cd dist && sha256sum --text * > SHA256SUMS.txt && cat SHA256SUMS.txt && ls -l
+      - name: Install it, download with it, uninstall it
+        run: |
+          pip install --quiet pillow
+          python tools/test-installer.py "dist/ALO-$ALO_WINDOWS_TAG-x64.msi"
       - uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -79,7 +88,8 @@ jobs:
 
   release:
     name: Publish
-    needs: [check, build]
+    needs: [check, test, build]
+    if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

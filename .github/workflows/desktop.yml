@@ -28,7 +28,6 @@ concurrency:
 jobs:
   # Quick answer to "does it compile", before the slower Windows machine.
   compile:
-    if: false # TEMP
     name: Compile
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -43,7 +42,6 @@ jobs:
         run: ./gradlew --stacktrace :desktop:compileKotlin :desktop:host:test
 
   system-windows:
-    if: false # TEMP
     name: Windows' own functions
     runs-on: windows-latest
     timeout-minutes: 30
@@ -60,7 +58,6 @@ jobs:
         run: ALO_TEST_OTHER_DRIVE=D:/ ./gradlew --stacktrace -Palo.showOutput :desktop:host:test --tests "com.alo.downloader.host.windows.*" :desktop:test --tests "com.alo.downloader.Windows*"
 
   installer-windows:
-    if: false # TEMP
     name: Install, update, uninstall
     runs-on: windows-latest
     timeout-minutes: 60
@@ -86,7 +83,6 @@ jobs:
 
   # The installed Edge and Chrome, which only a real Windows computer has.
   browser-windows:
-    if: false # TEMP
     name: Browser on Windows
     runs-on: windows-latest
     timeout-minutes: 30
@@ -131,7 +127,6 @@ jobs:
 
   # yt-dlp, gallery-dl and their tools as they are installed on a PC, with real downloads.
   engines-windows:
-    if: false # TEMP
     name: Engines on Windows
     runs-on: windows-latest
     timeout-minutes: 30

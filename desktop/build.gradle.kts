@@ -164,13 +164,43 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         val missing = listOf("python/python.exe", "tools/ffmpeg.exe", "bridge/alo_host.py").filterNot { bundle.file("windows-x64/$it").asFile.exists() }
         check(releaseTag == null || missing.isEmpty()) { "A release needs Python and the tools: run tools/desktop-bundle.py first ($missing)" }
     }
+    val jars = layout.buildDirectory.dir("compose/binaries/main/app/ALO/app").get().asFile
     doLast {
         if (!exe.exists()) return@doLast
+        keepUsedIcons(jars)
         val process = ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script.path, "-Exe", exe.path)
             .redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().readText()
         check(process.waitFor() == 0) { output }
     }
+}
+
+/** Material's icon library has 10,000 icons, 36 MB. A class that uses one has the icon's name in it. */
+fun keepUsedIcons(folder: File) {
+    val all = folder.listFiles()!!.filter { it.extension == "jar" }
+    val icons = all.single { it.name.startsWith("material-icons-extended") }
+    val name = Regex("""androidx/compose/material/icons/\w+(?:/\w+)?/\w+Kt""")
+    val used = mutableSetOf<String>()
+    for (jar in all - icons) ZipFile(jar).use { zip ->
+        for (entry in zip.entries()) {
+            if (!entry.name.endsWith(".class")) continue
+            val text = zip.getInputStream(entry).use { it.readBytes() }.toString(Charsets.ISO_8859_1)
+            if ("material/icons/" in text) name.findAll(text).forEach { used += it.value + ".class" }
+        }
+    }
+    val small = File(folder, "icons.tmp")
+    ZipFile(icons).use { zip ->
+        ZipOutputStream(small.outputStream().buffered()).use { out ->
+            for (entry in zip.entries()) {
+                if (entry.name.endsWith("Kt.class") && entry.name !in used) continue
+                out.putNextEntry(ZipEntry(entry.name))
+                zip.getInputStream(entry).use { it.copyTo(out) }
+            }
+        }
+    }
+    logger.lifecycle("Icons: ${used.size} used, ${icons.length() / 1024} KB -> ${small.length() / 1024} KB")
+    icons.delete()
+    check(small.renameTo(icons)) { "cannot replace $icons" }
 }
 
 // Not Compose's packageMsi: that one cannot add what ALO's installer does besides copying files.
