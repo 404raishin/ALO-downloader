@@ -110,8 +110,9 @@ compose.desktop {
                 shortcut = true
                 perUserInstall = true
                 // In the user's AppData\Local. The default is ALO, where the logins and the library are,
-                // and uninstalling deletes the whole install folder.
-                installationPath = "Programs/ALO"
+                // and uninstalling deletes the whole install folder. Doubled, as jpackage's argument
+                // file takes a single backslash away.
+                installationPath = "Programs\\\\ALO"
                 iconFile.set(layout.projectDirectory.file("icons/alo.ico"))
                 // Never change it: Windows finds the installed ALO by it.
                 upgradeUuid = "983a6ad1-2e96-433b-94fd-61a0ab1b523e"
