@@ -50,7 +50,7 @@ jobs:
       # Folder window, DPAPI, Explorer and the rest on a real desktop; pictures are in the log.
       - name: Test
         shell: bash
-        run: ALO_TEST_OTHER_DRIVE=C:/ ./gradlew --stacktrace -Palo.showOutput :desktop:host:test --tests "com.alo.downloader.host.windows.*" :desktop:test --tests "com.alo.downloader.WindowsUpdateTest"
+        run: ALO_TEST_OTHER_DRIVE=D:/ ./gradlew --stacktrace -Palo.showOutput :desktop:host:test --tests "com.alo.downloader.host.windows.*" :desktop:test --tests "com.alo.downloader.WindowsUpdateTest"
 
   installer-windows:
     name: Install, update, uninstall

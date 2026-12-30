@@ -62,12 +62,6 @@ internal open class ComObject(pointer: Pointer) : Unknown(pointer), AutoCloseabl
         return ComObject(out.value)
     }
 
-    fun query(iid: String): ComObject {
-        val out = PointerByReference()
-        check("QueryInterface", QueryInterface(Guid.REFIID(Guid.IID(iid)), out).toInt())
-        return ComObject(out.value)
-    }
-
     override fun close() {
         Release()
     }

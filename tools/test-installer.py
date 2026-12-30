@@ -9,9 +9,11 @@ import ctypes.wintypes as w
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 from PIL import ImageGrab
@@ -164,3 +166,15 @@ for i in range(3):
 expect("a double click installs it", wizard.wait(120) == 0 and (APP / "ALO.exe").exists())
 shot("after-double-click")
 msiexec("clean", "/x", NEW)
+
+# Without administrator rights: a new, ordinary user.
+public = Path(os.environ["PUBLIC"])
+shutil.copy(NEW, public / "alo.msi")
+secret = "Alo-" + uuid.uuid4().hex
+subprocess.run(["net", "user", "alotest", secret, "/add"], check=True, capture_output=True)
+code = powershell(f"""
+$who = New-Object PSCredential 'alotest', (ConvertTo-SecureString '{secret}' -AsPlainText -Force)
+(Start-Process msiexec -ArgumentList '/i {public}\\alo.msi /qn /norestart' -WorkingDirectory '{public}' `
+  -Credential $who -LoadUserProfile -Wait -PassThru).ExitCode""")
+there = Path("C:/Users/alotest/AppData/Local/Programs/ALO/ALO.exe")
+expect(f"an ordinary user can install it (exit code {code})", code == "0" and there.exists())

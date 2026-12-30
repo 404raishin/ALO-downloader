@@ -105,7 +105,8 @@ class FilePlacerTest {
     @Test
     fun `a read-only folder says so and keeps the download`() {
         assumeTrue(onWindows)
-        ProcessBuilder("icacls", root.path, "/deny", "${System.getProperty("user.name")}:(WD,AD)").start().waitFor()
+        val deny = ProcessBuilder("icacls", root.path, "/deny", "${System.getProperty("user.name")}:(WD,AD)").redirectErrorStream(true).start()
+        println("INFO " + deny.inputStream.bufferedReader().readText().trim())
         try {
             val file = work("clip.mp4")
             assertThrows(FilePlacer.CannotSave::class.java) { placer.place(file, root, emptyList()) }

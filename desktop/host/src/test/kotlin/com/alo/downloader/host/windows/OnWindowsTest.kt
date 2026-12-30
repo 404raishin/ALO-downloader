@@ -23,6 +23,7 @@ import java.awt.Color
 import java.awt.Rectangle
 import java.awt.Robot
 import java.awt.Toolkit
+import java.awt.event.KeyEvent
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -98,7 +99,7 @@ class OnWindowsTest {
             SwingUtilities.invokeLater { owner.title = "still alive"; drawn.complete(Unit) }
             runBlocking { drawn.await() }
         }.let { answer -> runBlocking { FileDialogs.pickFolder(handle, "Choose where", odd) }.also { answer.join() } }
-        assertEquals(odd, picked)
+        assertEquals(odd.canonicalFile, picked?.canonicalFile)
         val none = answering("Choose again", CANCEL).let { answer ->
             runBlocking { FileDialogs.pickFolder(handle, "Choose again", File(odd, "gone/deeper")) }.also { answer.join() }
         }
@@ -125,7 +126,7 @@ class OnWindowsTest {
         assertTrue(Shell.reveal(File(folder.root, "second.txt").apply { writeText("x") }))
         Thread.sleep(3000)
         shot("explorer")
-        assertEquals(1, windowTitles("CabinetWClass").size)
+        assertEquals(1, windowTitles("CabinetWClass").count { folder.root.name in it })
         assertFalse(Shell.open(File(folder.root, "missing.mp4")))
     }
 
@@ -147,6 +148,11 @@ class OnWindowsTest {
             taskbarProgress(window, 40)
             Thread.sleep(2500)
             shot("message")
+            // The build machine has "do not disturb" on: look in the notification centre (Windows+N).
+            Robot().apply { keyPress(KeyEvent.VK_WINDOWS); keyPress(KeyEvent.VK_N); keyRelease(KeyEvent.VK_N); keyRelease(KeyEvent.VK_WINDOWS) }
+            Thread.sleep(2500)
+            shot("message-centre")
+            Robot().apply { keyPress(KeyEvent.VK_ESCAPE); keyRelease(KeyEvent.VK_ESCAPE) }
             taskbarProgress(window, null)
         }
         SwingUtilities.invokeAndWait { window.extendedState = JFrame.ICONIFIED }

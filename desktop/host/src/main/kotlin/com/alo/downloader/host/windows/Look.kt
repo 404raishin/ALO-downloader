@@ -32,7 +32,7 @@ data class Look(val dark: Boolean, val accent: Int?) {
         /** Windows draws the title bar; it stays white unless it is told that ALO is dark. */
         fun darkTitleBar(window: Long, dark: Boolean) {
             windows("Title bar colour", Unit) {
-                Dwm.INSTANCE.DwmSetWindowAttribute(Pointer(window), USE_DARK_TITLE_BAR, IntByReference(if (dark) 1 else 0), Int.SIZE_BYTES)
+                check("DwmSetWindowAttribute", Dwm.INSTANCE.DwmSetWindowAttribute(Pointer(window), USE_DARK_TITLE_BAR, IntByReference(if (dark) 1 else 0), Int.SIZE_BYTES))
             }
         }
 
