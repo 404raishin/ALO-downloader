@@ -9,11 +9,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.work.ForegroundInfo
 import com.alo.downloader.MainActivity
 import com.alo.downloader.R
@@ -142,10 +142,10 @@ class DownloadNotifier @Inject constructor(@ApplicationContext private val conte
         notify(task.id.notificationId(), n)
     }
 
-    fun showCompleted(task: DownloadTaskEntity, firstFile: Uri?, mime: String?, fileCount: Int) {
+    fun showCompleted(task: DownloadTaskEntity, firstFile: String?, mime: String?, fileCount: Int) {
         val open = firstFile?.let {
             // A file outside the shared folders has no address to hand out; open the app instead.
-            val intent = runCatching { viewFileIntent(context, it, mime ?: "*/*") }.getOrNull() ?: return@let null
+            val intent = runCatching { viewFileIntent(context, it.toUri(), mime ?: "*/*") }.getOrNull() ?: return@let null
             PendingIntent.getActivity(context, task.id.notificationId(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         } ?: openAppIntent()
         val text = if (task.alreadyDownloaded) context.getString(R.string.status_already_downloaded)
@@ -225,11 +225,6 @@ class DownloadNotifier @Inject constructor(@ApplicationContext private val conte
         const val APP_UPDATE_PROGRESS_ID = 2
         const val APP_UPDATE_ID = 3
 
-        fun formatEta(seconds: Long): String {
-            val h = seconds / 3600
-            val m = (seconds % 3600) / 60
-            val s = seconds % 60
-            return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
-        }
+        fun formatEta(seconds: Long): String = com.alo.downloader.core.util.formatEta(seconds)
     }
 }

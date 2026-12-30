@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.download.OutputStorage
@@ -53,7 +54,7 @@ class OutputStorageTest {
         try {
             assertEquals(name, stored.displayName)
         } finally {
-            context.contentResolver.delete(stored.uri, null, null)
+            context.contentResolver.delete(stored.uri.toUri(), null, null)
             runCatching { context.contentResolver.delete(leftover, null, null) }
         }
     }
@@ -69,8 +70,8 @@ class OutputStorageTest {
             assertEquals(name, first.displayName)
             assertNotEquals(name, second.displayName)
         } finally {
-            context.contentResolver.delete(first.uri, null, null)
-            context.contentResolver.delete(second.uri, null, null)
+            context.contentResolver.delete(first.uri.toUri(), null, null)
+            context.contentResolver.delete(second.uri.toUri(), null, null)
         }
     }
 }
