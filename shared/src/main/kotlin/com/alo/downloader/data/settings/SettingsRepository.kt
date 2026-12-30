@@ -63,7 +63,7 @@ data class AppSettings(
     val customCommandEnabled: Boolean = false,
     val selectedTemplateId: Long = -1,
     // Storage
-    /** SAF tree uri chosen by the user; null means the public Download/ALO folder. */
+    /** Folder the user chose (phone: SAF tree uri, Windows: file:/// uri); null means Download/ALO. */
     val customTreeUri: String? = null,
     val perPlatformFolders: Boolean = true,
     /** Save each page-scan grab in its own `<domain>/<page title + date>` folder (renamable in the picker). */

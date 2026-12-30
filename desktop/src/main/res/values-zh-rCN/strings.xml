@@ -15,4 +15,5 @@
     <string name="app_update_error_network">下载中断了。点击“更新”可以接着下载。</string>
     <string name="app_update_error_damaged">下载的文件已损坏。点击“更新”重试。</string>
     <string name="app_update_waiting_wifi">正在等待不计流量的网络</string>
+    <string name="engine_text_browser_android">ALO 的浏览器需要这台电脑装有 Microsoft Edge 或 Google Chrome</string>
 </resources>

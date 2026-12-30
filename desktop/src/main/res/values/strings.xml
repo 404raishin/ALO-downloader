@@ -16,4 +16,5 @@
     <string name="app_update_error_network">The download broke off. Click Update to go on.</string>
     <string name="app_update_error_damaged">The downloaded file is damaged. Click Update to try again.</string>
     <string name="app_update_waiting_wifi">Waiting for an unmetered network</string>
+    <string name="engine_text_browser_android">ALO’s browser needs Microsoft Edge or Google Chrome on this computer</string>
 </resources>
