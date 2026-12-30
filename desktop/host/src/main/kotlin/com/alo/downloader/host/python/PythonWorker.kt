@@ -33,6 +33,7 @@ internal class PythonWorker(tools: PythonTools, environment: Map<String, String?
     private val tree: ProcessTree
     private val requests get() = process.outputStream
     private val answers: BufferedReader
+    private val log: Thread
     private val lastErrors = ArrayDeque<String>()
 
     @Volatile var canceled = false
@@ -56,7 +57,7 @@ internal class PythonWorker(tools: PythonTools, environment: Map<String, String?
         }.start()
         tree = ProcessTree.of(process)
         answers = process.inputStream.bufferedReader()
-        thread(isDaemon = true, name = "python-log-${process.pid()}") {
+        log = thread(isDaemon = true, name = "python-log-${process.pid()}") {
             runCatching {
                 process.errorStream.bufferedReader().forEachLine { line ->
                     // aria2c's progress, once a second.
@@ -124,7 +125,11 @@ internal class PythonWorker(tools: PythonTools, environment: Map<String, String?
 
     private fun exitCode(): Int? = if (process.waitFor(5, TimeUnit.SECONDS)) process.exitValue() else null
 
-    private fun errors(): String = synchronized(lastErrors) { lastErrors.joinToString("\n") }
+    private fun errors(): String {
+        // The reason comes last, and by another pipe.
+        log.join(1_000)
+        return synchronized(lastErrors) { lastErrors.joinToString("\n") }
+    }
 
     companion object {
         private const val TAG = "Python"

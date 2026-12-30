@@ -17,6 +17,11 @@ import javax.inject.Singleton
 class CookieVault @Inject constructor(dirs: AppDirs) {
     private val store = SecretCipher.ofThisUser()?.let { SecretStore(File(dirs.data, "logins.bin"), it) }
 
+    init {
+        // Lent to an engine when ALO was ended or crashed; every new copy is made after this.
+        (dirs.cache.walk().maxDepth(2) + File(dirs.data, "work").walk().maxDepth(3)).filter { it.name == "cookies.txt" }.forEach { it.delete() }
+    }
+
     val isAvailable: Boolean get() = store != null
 
     fun get(platform: Platform): StoredCookies? {
