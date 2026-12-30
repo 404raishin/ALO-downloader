@@ -94,7 +94,7 @@ class PythonHost(val tools: PythonTools, cacheDir: File) : AutoCloseable {
     private fun release(worker: PythonWorker) {
         running -= worker
         // After a cancel something it started may still be there.
-        val keep = !worker.canceled && worker.isAlive && synchronized(idle) {
+        val keep = !worker.canceled && worker.isFree && worker.isAlive && synchronized(idle) {
             if (!closed) idle.addLast(Idle(worker, System.nanoTime()))
             !closed
         }

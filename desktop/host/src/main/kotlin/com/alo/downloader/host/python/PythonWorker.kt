@@ -40,6 +40,10 @@ internal class PythonWorker(tools: PythonTools, environment: Map<String, String?
 
     val isAlive: Boolean get() = process.isAlive
 
+    /** False while an answer is still to come, also when nobody waits for it any more. */
+    @Volatile var isFree = true
+        private set
+
     init {
         // -I and -X utf8: neither the user's own Python settings nor the Windows code page count.
         // -B: ALO's program folder stays as it was installed.
@@ -69,6 +73,7 @@ internal class PythonWorker(tools: PythonTools, environment: Map<String, String?
 
     /** Blocks until Python has answered. */
     fun call(op: String, args: JsonObject, events: PythonEvents?): JsonElement {
+        isFree = false
         try {
             send(JsonObject(mapOf("op" to JsonPrimitive(op), "args" to args)))
             while (true) {
@@ -79,6 +84,7 @@ internal class PythonWorker(tools: PythonTools, environment: Map<String, String?
                 message["progress"]?.jsonArray?.let { (percent, eta, speed) ->
                     events?.onProgress(percent.jsonPrimitive.double, eta.jsonPrimitive.long, speed.jsonPrimitive.double)
                 }
+                isFree = "error" in message || "result" in message
                 message["error"]?.let { throw PythonException(it.jsonPrimitive.content) }
                 message["result"]?.let { return it }
             }
