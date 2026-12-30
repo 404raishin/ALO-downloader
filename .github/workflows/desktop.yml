@@ -43,8 +43,6 @@ jobs:
     timeout-minutes: 30
     env:
       PYTHONUTF8: "1"
-      # The folder of a Windows user called 陈, which an English Windows cannot spell in its old code page.
-      ALO_BUNDLE: ${{ runner.temp }}\陈 😀\ALO
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -62,8 +60,10 @@ jobs:
       - name: Fill the bundle
         run: |
           python tools/desktop-bundle.py
-          New-Item -ItemType Directory (Split-Path $env:ALO_BUNDLE) | Out-Null
-          Copy-Item -Recurse desktop\bundle\windows-x64 $env:ALO_BUNDLE
+          # The folder of a Windows user called 陈, which an English Windows cannot spell in its old code page.
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\陈 😀" | Out-Null
+          Copy-Item -Recurse desktop\bundle\windows-x64 "$env:RUNNER_TEMP\陈 😀\ALO"
+          "ALO_BUNDLE=$env:RUNNER_TEMP\陈 😀\ALO" >> $env:GITHUB_ENV
       # Most PCs still refuse paths over 260 characters; GitHub's do not.
       - run: reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 0 /f
       - name: Test the engines
