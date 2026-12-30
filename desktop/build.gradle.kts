@@ -101,7 +101,7 @@ compose.desktop {
             packageVersion = versionParts.let { (major, minor, patch, beta) -> "$major.$minor.${patch * 1000 + beta}" }
             description = "ALO Downloader"
             vendor = "ALO"
-            licenseFile.set(rootProject.file("LICENSE"))
+            // No licenseFile: it would only add a page to click through. The text is in the jar.
             includeAllModules = true
             appResourcesRootDir.set(layout.projectDirectory.dir("bundle"))
             windows {
@@ -109,11 +109,34 @@ compose.desktop {
                 menuGroup = "ALO"
                 shortcut = true
                 perUserInstall = true
+                // In the user's AppData\Local. The default is ALO, where the logins and the library are,
+                // and uninstalling deletes the whole install folder.
+                installationPath = "Programs\\ALO"
+                iconFile.set(layout.projectDirectory.file("icons/alo.ico"))
                 // Never change it: Windows finds the installed ALO by it.
                 upgradeUuid = "983a6ad1-2e96-433b-94fd-61a0ab1b523e"
             }
         }
     }
+}
+
+tasks.processResources {
+    from(rootProject.file("LICENSE")) { into("META-INF") }
+    from("icons/alo.ico") { into("alo") }
+}
+
+// The same app without an installer. The marker tells ALO that Windows' installer cannot update it.
+val portableMarker by tasks.registering(WriteProperties::class) {
+    destinationFile.set(layout.buildDirectory.file("portable/portable.txt"))
+    comment = "This copy of ALO runs without being installed."
+}
+val portableZip by tasks.registering(Zip::class) {
+    dependsOn("createDistributable")
+    from(layout.buildDirectory.dir("compose/binaries/main/app"))
+    from(portableMarker) { into("ALO") }
+    archiveFileName.set("ALO-portable.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("portable-zip"))
+    isZip64 = true
 }
 
 tasks.test {

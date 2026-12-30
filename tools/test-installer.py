@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""The real installer on a real Windows: installs ALO, starts it, updates it while it runs, checks
+that its data stays, and uninstalls it. Needs Pillow.
+Usage: test-installer.py old.msi new.msi   (versions 0.1.0-beta.1 and 0.1.0-beta.2)
+"""
+import base64
+import ctypes
+import ctypes.wintypes as w
+import io
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from PIL import ImageGrab
+
+OLD, NEW = (str(Path(p).resolve()) for p in sys.argv[1:3])
+LOCAL = Path(os.environ["LOCALAPPDATA"])
+APP = LOCAL / "Programs" / "ALO"
+DATA = LOCAL / "ALO"
+KEPT = DATA / "kept-by-test.txt"
+user32 = ctypes.windll.user32
+
+
+def shot(name):
+    image = ImageGrab.grab()
+    image.thumbnail((1000, 1000))
+    out = io.BytesIO()
+    image.convert("RGB").save(out, "JPEG", quality=60)
+    print("SHOT", name, base64.b64encode(out.getvalue()).decode(), flush=True)
+
+
+def powershell(script):
+    return subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True).stdout.strip()
+
+
+def processes():
+    """Everything that runs from the install folder, as pid to command line."""
+    text = powershell("Get-CimInstance Win32_Process | Where-Object ExecutablePath -like '%s\\*' | "
+                      "Select-Object ProcessId, CommandLine | ConvertTo-Json" % APP)
+    found = json.loads(text) if text else []
+    return {p["ProcessId"]: p["CommandLine"] for p in (found if isinstance(found, list) else [found])}
+
+
+def windows(title):
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, w.HWND, w.LPARAM)
+    def each(window, _):
+        text = ctypes.create_unicode_buffer(200)
+        user32.GetWindowTextW(window, text, 200)
+        pid = w.DWORD()
+        user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
+        if user32.IsWindowVisible(window) and text.value.startswith(title):
+            found.append((pid.value, text.value))
+        return True
+
+    user32.EnumWindows(each, 0)
+    return found
+
+
+def wait(what, condition, seconds=60):
+    end = time.time() + seconds
+    while time.time() < end:
+        value = condition()
+        if value:
+            return value
+        time.sleep(1)
+    fail(f"{what} did not happen in {seconds} s")
+
+
+def fail(why):
+    shot("failure")
+    print("processes:", processes(), "\nwindows:", windows(""), flush=True)
+    for log in Path(".").glob("msi-*.log"):
+        lines = log.read_text("utf-16", "replace").splitlines()
+        print(f"--- {log}\n" + "\n".join([l for l in lines if "rror" in l or "return value 3" in l][-20:] + lines[-15:]))
+    sys.exit(f"FAIL {why}")
+
+
+def expect(what, ok):
+    print("OK  " if ok else "FAIL", what, flush=True)
+    if not ok:
+        fail(what)
+
+
+def msiexec(name, *args):
+    start = time.time()
+    code = subprocess.run(["msiexec", *args, "/qn", "/norestart", "/l*v", f"msi-{name}.log"]).returncode
+    print(f"msiexec {name}: {code} in {time.time() - start:.0f} s", flush=True)
+    return code
+
+
+def installed():
+    return powershell("Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* | "
+                      "Where-Object DisplayName -eq ALO | ForEach-Object { $_.DisplayVersion }").splitlines()
+
+
+def start_alo():
+    subprocess.Popen([str(APP / "ALO.exe")])
+    pid, _ = wait("ALO's window", lambda: windows("ALO"))[0]
+    time.sleep(5)
+    expect("the window belongs to the installed ALO", pid in processes())
+    return pid
+
+
+expect("installs without a question", msiexec("install", "/i", OLD) == 0)
+expect("it is in the user's own programs folder", (APP / "ALO.exe").exists())
+expect(f"Windows lists it: {installed()}", installed() == ["0.1.1"])
+menu = list((Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs").rglob("ALO.lnk"))
+desktop = Path(powershell("[Environment]::GetFolderPath('Desktop')")) / "ALO.lnk"
+expect(f"start menu {menu} and desktop shortcut", len(menu) == 1 and desktop.exists())
+size = sum(f.stat().st_size for f in APP.rglob("*") if f.is_file())
+print(f"INFO msi {os.path.getsize(OLD) >> 20} MB, installed {size >> 20} MB")
+
+first = start_alo()
+shot("installed")
+print("INFO processes", processes())
+KEPT.write_text("logins")
+second = subprocess.run([str(APP / "ALO.exe"), "https://example.com/video"], timeout=60)
+expect("a second start hands over and ends", second.returncode == 0 and [p for p, _ in windows("ALO")] == [first])
+
+expect("updates while ALO runs", msiexec("update", "/i", NEW) == 0)
+expect(f"only the new version is left: {installed()}", installed() == ["0.1.2"])
+print("INFO after the update", processes())
+time.sleep(3)
+expect("the old ALO was closed", not windows("ALO"))
+expect("the data is still there", KEPT.read_text() == "logins")
+start_alo()
+shot("updated")
+expect("an older version does not go over it", msiexec("downgrade", "/i", OLD) != 0 and installed() == ["0.1.2"])
+
+expect("uninstalls while ALO runs", msiexec("uninstall", "/x", NEW) == 0)
+wait("the end of ALO's processes", lambda: not processes(), 20)
+left = [str(p) for p in APP.rglob("*")] if APP.exists() else []
+expect(f"nothing is left of the program: {left[:10]}", not left)
+expect("no shortcut is left", not desktop.exists() and not menu[0].exists())
+expect("the data stays for a later install", KEPT.exists())
+KEPT.unlink()
+
+# What the user sees after a double click.
+wizard = subprocess.Popen(["msiexec", "/i", NEW])
+time.sleep(4)
+shot("double-click")
+for i in range(3):
+    time.sleep(4)
+    print("INFO windows", windows(""), wizard.poll())
+expect("a double click installs it", wizard.wait(120) == 0 and (APP / "ALO.exe").exists())
+shot("after-double-click")
+msiexec("clean", "/x", NEW)

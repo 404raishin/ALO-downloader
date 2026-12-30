@@ -1,0 +1,46 @@
+package com.alo.downloader.host.windows
+
+import com.sun.jna.Pointer
+import com.sun.jna.platform.win32.User32
+import com.sun.jna.platform.win32.WinDef
+import com.sun.jna.platform.win32.WinUser
+import java.awt.Taskbar
+import java.awt.Window
+import java.util.Locale
+
+/** The language of Windows' own menus; dates and numbers may use another one. */
+fun displayLanguage(): Locale = Locale.getDefault(Locale.Category.DISPLAY)
+
+/** The first web address among the start [arguments]: a link dropped on ALO's icon, or given by another program. */
+fun startLink(arguments: List<String>): String? = arguments.firstNotNullOfOrNull(Shell::webAddress)
+
+/** The window with this handle, restored when it is minimised, in front of all others. */
+fun bringToFront(window: Long) {
+    windows("Bring to front", Unit) {
+        val handle = WinDef.HWND(Pointer(window))
+        if (WindowState.INSTANCE.IsIconic(handle)) User32.INSTANCE.ShowWindow(handle, WinUser.SW_RESTORE)
+        User32.INSTANCE.SetForegroundWindow(handle)
+    }
+}
+
+/** Progress on ALO's button in the taskbar: 0 to 100, null for none. */
+fun taskbarProgress(window: Window, percent: Int?) {
+    windows("Taskbar progress", Unit) {
+        val taskbar = Taskbar.getTaskbar()
+        if (!taskbar.isSupported(Taskbar.Feature.PROGRESS_VALUE_WINDOW)) return
+        if (percent == null) taskbar.setWindowProgressState(window, Taskbar.State.OFF)
+        else {
+            taskbar.setWindowProgressState(window, Taskbar.State.NORMAL)
+            taskbar.setWindowProgressValue(window, percent)
+        }
+    }
+}
+
+@Suppress("FunctionName")
+private interface WindowState : com.sun.jna.win32.StdCallLibrary {
+    fun IsIconic(window: WinDef.HWND): Boolean
+
+    companion object {
+        val INSTANCE: WindowState by lazy { com.sun.jna.Native.load("user32", WindowState::class.java) }
+    }
+}
