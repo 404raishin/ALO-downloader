@@ -114,7 +114,7 @@ private fun RefusedDialog(state: MediaPickerFlow.State.Refused, onClose: () -> U
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(android.R.string.ok)) } },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.ok)) } },
     )
 }
 

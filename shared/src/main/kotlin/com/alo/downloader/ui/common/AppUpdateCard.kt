@@ -1,9 +1,5 @@
 package com.alo.downloader.ui.common
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.text.format.Formatter
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -39,15 +34,14 @@ import com.alo.downloader.core.update.AppRelease
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.settings.SettingKeys
 import com.alo.downloader.data.settings.SettingsRepository
-import com.alo.downloader.ui.home.openLink
+import com.alo.downloader.platform.LocalUiPlatform
+import com.alo.downloader.platform.UiPlatform
 import com.alo.downloader.ui.settings.SOURCE_URL
-import com.alo.downloader.update.AppUpdateCheckWorker
-import com.alo.downloader.update.AppUpdateDownloadWorker
 import com.alo.downloader.update.AppUpdateProblem
 import com.alo.downloader.update.AppUpdateState
 import com.alo.downloader.update.AppUpdater
+import com.alo.downloader.update.UpdateWork
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -56,11 +50,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 @HiltViewModel
 class AppUpdateViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val updater: AppUpdater,
+    private val work: UpdateWork,
     private val settings: SettingsRepository,
     private val taskDao: TaskDao,
 ) : ViewModel() {
@@ -84,30 +79,23 @@ class AppUpdateViewModel @Inject constructor(
 
     fun setAutomatic(enabled: Boolean) = viewModelScope.launch {
         settings.set(SettingKeys.checkAppUpdates, enabled)
-        AppUpdateCheckWorker.schedule(context, enabled)
+        work.checkApp(enabled)
     }
 
     fun download(release: AppRelease) = viewModelScope.launch {
         updater.waiting(release)
-        AppUpdateDownloadWorker.start(context, release, settings.current().wifiOnly)
+        work.downloadApp(release, settings.current().wifiOnly)
     }
 
     fun cancel(release: AppRelease) {
-        AppUpdateDownloadWorker.cancel(context)
+        work.cancelAppDownload()
         updater.stopped(release)
     }
 
     /** Installing ends ALO, so running downloads go first. */
-    fun install(file: File) = viewModelScope.launch {
-        if (taskDao.runningCount() > 0) {
-            Toast.makeText(context, R.string.app_update_busy, Toast.LENGTH_LONG).show()
-            return@launch
-        }
-        try {
-            context.startActivity(updater.installIntent(file))
-        } catch (e: ActivityNotFoundException) {
-            Toast.makeText(context, R.string.app_update_no_installer, Toast.LENGTH_LONG).show()
-        }
+    fun install(file: File, ui: UiPlatform) = viewModelScope.launch {
+        if (taskDao.runningCount() > 0) ui.longToast(ui.get(R.string.app_update_busy))
+        else if (!work.installApp(file)) ui.longToast(ui.get(R.string.app_update_no_installer))
     }
 
     fun dismiss(release: AppRelease) { updater.dismissed.value = release.version }
@@ -120,7 +108,7 @@ fun AppUpdateCard(
     dismissable: Boolean = false,
     viewModel: AppUpdateViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
+    val platform = LocalUiPlatform.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
     val s = state
@@ -156,7 +144,7 @@ fun AppUpdateCard(
                         s.percent?.let { stringResource(R.string.app_update_progress, it) } ?: stringResource(if (wifiOnly) R.string.app_update_waiting_wifi else R.string.app_update_waiting)
                     is AppUpdateState.Ready -> stringResource(R.string.app_update_ready_body)
                     is AppUpdateState.Available -> s.problem?.let { stringResource(problemText(it)) }
-                        ?: release.size?.let { stringResource(R.string.app_update_body, Formatter.formatShortFileSize(context, it)) }
+                        ?: release.size?.let { stringResource(R.string.app_update_body, "${(it / 1_000_000.0).roundToInt()} MB") }
                         ?: stringResource(R.string.app_update_ready_body)
                     else -> ""
                 },
@@ -170,14 +158,14 @@ fun AppUpdateCard(
                 if (percent == null) LinearProgressIndicator(bar) else LinearProgressIndicator(progress = { percent / 100f }, modifier = bar)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { openLink(context, "$SOURCE_URL/releases/tag/v${release.version}") }) {
+                TextButton(onClick = { platform.openLink("$SOURCE_URL/releases/tag/v${release.version}") }) {
                     Text(stringResource(R.string.app_update_notes))
                 }
                 when (s) {
                     is AppUpdateState.Downloading ->
                         TextButton(onClick = { viewModel.cancel(release) }) { Text(stringResource(R.string.cancel)) }
                     is AppUpdateState.Ready ->
-                        TextButton(onClick = { viewModel.install(s.file) }) { Text(stringResource(R.string.app_update_install)) }
+                        TextButton(onClick = { viewModel.install(s.file, platform) }) { Text(stringResource(R.string.app_update_install)) }
                     else ->
                         TextButton(onClick = { viewModel.download(release) }) { Text(stringResource(R.string.app_update_download)) }
                 }

@@ -1,8 +1,5 @@
 package com.alo.downloader.ui.configure
 
-import android.content.Context
-import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alo.downloader.core.link.LinkExtractor
@@ -18,11 +15,10 @@ import com.alo.downloader.core.model.VideoQuality
 import com.alo.downloader.core.router.PlatformResolver
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.download.DownloadManager
-import com.alo.downloader.download.OutputStorage
 import com.alo.downloader.engine.ytdlp.MediaInfoException
 import com.alo.downloader.engine.ytdlp.MediaInfoFetcher
+import com.alo.downloader.platform.SaveFolders
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 
 data class ConfigureState(
@@ -68,13 +65,13 @@ data class ConfigureState(
             val root = rootFolder ?: return null
             if (!perPlatformFolders) return root
             val folder = urls.map { PlatformResolver.resolve(it).folderName }.distinct().singleOrNull()
-            return if (folder != null) "$root/$folder" else root
+            return if (folder != null) root + File.separator + folder else root
         }
 }
 
 @HiltViewModel
 class ConfigureViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val folders: SaveFolders,
     private val fetcher: MediaInfoFetcher,
     private val settingsRepository: SettingsRepository,
     private val downloadManager: DownloadManager,
@@ -124,9 +121,7 @@ class ConfigureViewModel @Inject constructor(
     }
 
     private suspend fun rootFolder(treeUri: String?): String? =
-        if (treeUri == null) "Download/${OutputStorage.ROOT}" else withContext(Dispatchers.IO) {
-            runCatching { DocumentFile.fromTreeUri(context, treeUri.toUri())?.name }.getOrNull()
-        }
+        if (treeUri == null) folders.defaultName else withContext(Dispatchers.IO) { folders.name(treeUri) }
 
     /** Forgets the link and stops its lookup, so the same link opens fresh the next time. */
     fun reset() {

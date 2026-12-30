@@ -1,6 +1,5 @@
 package com.alo.downloader.ui.library
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,20 +54,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.data.db.TaskWithFiles
 import com.alo.downloader.ui.common.EmptyState
 import com.alo.downloader.ui.common.TaskActions
 import com.alo.downloader.ui.common.TaskCard
 import com.alo.downloader.ui.common.label
-import com.alo.downloader.ui.home.copyToClipboard
-import com.alo.downloader.ui.home.openLink
 
 @Composable
 fun LibraryScreen(
@@ -77,7 +74,7 @@ fun LibraryScreen(
     onOpenFile: (DownloadedFileEntity) -> Unit,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
+    val ui = LocalUiPlatform.current
     val items by viewModel.items.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
@@ -95,13 +92,11 @@ fun LibraryScreen(
         onRetry = { viewModel.redownload(it) },
         onDelete = { deleting = it },
         onLogin = onLogin,
-        onCopyLink = { copyToClipboard(context, it) },
-        onOpenLink = { openLink(context, it) },
+        onCopyLink = { ui.copy(it) },
+        onOpenLink = { ui.openLink(it) },
         onOpen = onOpenItem,
         onContinueProfile = { id ->
-            viewModel.continueProfile(id) {
-                Toast.makeText(context, context.resources.getQuantityString(R.plurals.queued_count, 1, 1), Toast.LENGTH_SHORT).show()
-            }
+            viewModel.continueProfile(id) { ui.toast(ui.plural(R.plurals.queued_count, 1, 1)) }
         },
     )
 
@@ -182,9 +177,7 @@ fun LibraryScreen(
                 }
             },
             confirmButton = { TextButton(onClick = {
-                viewModel.delete(id, alsoFiles) {
-                    Toast.makeText(context, context.getString(R.string.files_not_deleted, it), Toast.LENGTH_LONG).show()
-                }
+                viewModel.delete(id, alsoFiles) { ui.longToast(ui.get(R.string.files_not_deleted, it)) }
                 deleting = null
             }) { Text(stringResource(R.string.action_delete)) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
@@ -227,7 +220,7 @@ private fun LibraryFilters(
                 FilterChip(
                     selected = platform == p,
                     onClick = { viewModel.platform.value = if (platform == p) null else p },
-                    label = { Text(p.label(LocalContext.current)) },
+                    label = { Text(p.label(LocalUiPlatform.current)) },
                 )
             }
         }

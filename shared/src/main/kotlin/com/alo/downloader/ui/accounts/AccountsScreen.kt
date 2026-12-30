@@ -1,8 +1,5 @@
 package com.alo.downloader.ui.accounts
 
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,12 +35,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.core.login.SiteAddress
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.core.router.PlatformResolver
@@ -53,6 +50,7 @@ import com.alo.downloader.data.cookie.CookieSource
 import com.alo.downloader.data.cookie.SiteStatus
 import com.alo.downloader.ui.common.PlatformBadge
 import com.alo.downloader.ui.common.label
+import com.alo.downloader.ui.common.rememberFileOpener
 import com.alo.downloader.ui.settings.PreferenceCategory
 import com.alo.downloader.ui.settings.PreferenceItem
 import com.alo.downloader.ui.settings.SettingsPage
@@ -67,24 +65,18 @@ fun AccountsScreen(
     onSiteLogin: (String) -> Unit,
     viewModel: AccountsViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
+    val platform = LocalUiPlatform.current
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val sites by viewModel.sites.collectAsStateWithLifecycle()
     var askSite by remember { mutableStateOf(false) }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            viewModel.import(uri) { result ->
-                val msg = result.fold(
-                    onSuccess = { r ->
-                        context.getString(
-                            R.string.cookies_imported, r.total,
-                            r.perPlatform.keys.joinToString { it.label(context) },
-                        )
-                    },
-                    onFailure = { context.getString(R.string.cookies_import_failed, it.message ?: "") },
-                )
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-            }
+    val importFile = rememberFileOpener { read ->
+        viewModel.import(read) { result ->
+            platform.longToast(
+                result.fold(
+                    onSuccess = { r -> platform.get(R.string.cookies_imported, r.total, r.perPlatform.keys.joinToString { it.label(platform) }) },
+                    onFailure = { platform.get(R.string.cookies_import_failed, it.message ?: "") },
+                ),
+            )
         }
     }
 
@@ -107,7 +99,7 @@ fun AccountsScreen(
             title = stringResource(R.string.cookies_import),
             summary = stringResource(R.string.cookies_import_summary),
             icon = Icons.Outlined.FileOpen,
-            onClick = { importLauncher.launch(arrayOf("text/plain", "text/*", "application/json", "application/octet-stream", "*/*")) },
+            onClick = importFile,
         )
         PreferenceItem(
             title = stringResource(R.string.telegram_account),
@@ -124,7 +116,7 @@ fun AccountsScreen(
                 onRefresh = {
                     // The browser still holds the login the site refused.
                     if (status.expired) onLogin(status.platform) else viewModel.capture(status.platform) { result ->
-                        if (result == CaptureResult.LOGGED_IN) Toast.makeText(context, R.string.cookies_refreshed, Toast.LENGTH_SHORT).show()
+                        if (result == CaptureResult.LOGGED_IN) platform.toast(R.string.cookies_refreshed)
                         else onLogin(status.platform)
                     }
                 },
@@ -149,10 +141,10 @@ fun AccountsScreen(
             onOpen = { url ->
                 askSite = false
                 // A built-in platform keeps its own login page and login check.
-                val platform = SiteAddress.hostOf(url)?.let { PlatformResolver.fromHost(it) } ?: Platform.GENERIC
+                val site = SiteAddress.hostOf(url)?.let { PlatformResolver.fromHost(it) } ?: Platform.GENERIC
                 when {
-                    platform == Platform.TELEGRAM -> onTelegram()
-                    platform.supportsWebLogin -> onLogin(platform)
+                    site == Platform.TELEGRAM -> onTelegram()
+                    site.supportsWebLogin -> onLogin(site)
                     else -> onSiteLogin(url)
                 }
             },

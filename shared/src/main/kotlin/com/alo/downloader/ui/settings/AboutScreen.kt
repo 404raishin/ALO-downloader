@@ -22,23 +22,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.alo.downloader.BuildConfig
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.ui.common.AppUpdateCard
 import com.alo.downloader.ui.common.AppUpdateViewModel
-import com.alo.downloader.ui.home.openLink
 import com.alo.downloader.update.AppUpdateState
 
 const val SOURCE_URL = "https://github.com/404raishin/ALO-downloader"
 
 @Composable
 fun AboutScreen(onBack: () -> Unit, onDiagnostics: () -> Unit, updates: AppUpdateViewModel = hiltViewModel()) {
-    val context = LocalContext.current
+    val platform = LocalUiPlatform.current
     val update by updates.state.collectAsStateWithLifecycle()
     val automatic by updates.automatic.collectAsStateWithLifecycle()
     SettingsPage(title = stringResource(R.string.settings_about), onBack = onBack) {
@@ -84,19 +83,19 @@ fun AboutScreen(onBack: () -> Unit, onDiagnostics: () -> Unit, updates: AppUpdat
             title = stringResource(R.string.about_source),
             summary = SOURCE_URL,
             icon = Icons.Outlined.Code,
-            onClick = { openLink(context, SOURCE_URL) },
+            onClick = { platform.openLink(SOURCE_URL) },
         )
         PreferenceItem(
             title = stringResource(R.string.about_license),
             summary = stringResource(R.string.about_license_summary),
             icon = Icons.Outlined.Gavel,
-            onClick = { openLink(context, "https://www.gnu.org/licenses/gpl-3.0.html") },
+            onClick = { platform.openLink("https://www.gnu.org/licenses/gpl-3.0.html") },
         )
         PreferenceItem(
             title = stringResource(R.string.about_distribution),
             summary = stringResource(R.string.about_distribution_summary),
             icon = Icons.Outlined.Storefront,
-            onClick = { openLink(context, "$SOURCE_URL/releases") },
+            onClick = { platform.openLink("$SOURCE_URL/releases") },
         )
         PreferenceItem(
             title = stringResource(R.string.about_credits),

@@ -1,12 +1,12 @@
 package com.alo.downloader.ui.common
 
-import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import com.alo.downloader.R
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
+import com.alo.downloader.platform.AppStrings
 
 @StringRes
 fun failureReasonText(reason: FailureReason): Int = when (reason) {
@@ -42,8 +42,8 @@ fun failureHintText(reason: FailureReason): Int? = when (reason) {
 }
 
 /** The name to show; only "Other" is a word to translate. */
-fun Platform.label(context: Context): String =
-    if (this == Platform.GENERIC) context.getString(R.string.platform_other) else displayName
+fun Platform.label(strings: AppStrings): String =
+    if (this == Platform.GENERIC) strings.get(R.string.platform_other) else displayName
 
 @StringRes
 fun statusText(status: DownloadStatus): Int = when (status) {

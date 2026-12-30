@@ -1,16 +1,16 @@
 package com.alo.downloader.ui.common
 
-import android.content.Context
 import com.alo.downloader.R
+import com.alo.downloader.platform.AppStrings
 
 /**
  * The engines report in English, which is what logs and copied errors need. This is the wording the
  * screens and notifications show instead; lines it does not know (yt-dlp's own output) stay as they are.
  */
 object EngineText {
-    fun localize(context: Context, text: String): String {
-        val (prefix, rest) = FILE_ERROR.matchEntire(text)?.destructured ?: return whole(context, text)
-        return whole(context, prefix) + ": " + whole(context, rest)
+    fun localize(strings: AppStrings, text: String): String {
+        val (prefix, rest) = FILE_ERROR.matchEntire(text)?.destructured ?: return whole(strings, text)
+        return whole(strings, prefix) + ": " + whole(strings, rest)
     }
 
     /** The string for [text] and what to fill in, or null when there is none. */
@@ -19,8 +19,8 @@ object EngineText {
         return LINES.firstNotNullOfOrNull { (pattern, id) -> pattern.matchEntire(line)?.let { id to it.groupValues.drop(1) } }
     }
 
-    private fun whole(context: Context, text: String): String =
-        find(text)?.let { (id, values) -> context.getString(id, *values.toTypedArray()) } ?: text
+    private fun whole(strings: AppStrings, text: String): String =
+        find(text)?.let { (id, values) -> strings.get(id, *values.toTypedArray()) } ?: text
 
     private val FILE_ERROR = Regex("""(File \d+ of \d+): (.*)""", RegexOption.DOT_MATCHES_ALL)
 

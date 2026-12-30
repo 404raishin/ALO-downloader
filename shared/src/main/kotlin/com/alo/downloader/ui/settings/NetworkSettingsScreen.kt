@@ -12,11 +12,11 @@ import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.automirrored.outlined.AltRoute
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.core.engine.YtDlpArgs
 import com.alo.downloader.core.net.ProxyAddress
 import com.alo.downloader.data.settings.SettingKeys
@@ -34,7 +34,7 @@ internal fun withDefaultPort(proxy: String): String {
 @Composable
 fun NetworkSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val s by viewModel.settings.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val platform = LocalUiPlatform.current
     SettingsPage(title = stringResource(R.string.settings_network), onBack = onBack) {
         PreferenceCategory(stringResource(R.string.pref_cat_queue))
         SliderPreference(
@@ -68,7 +68,7 @@ fun NetworkSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
             onValueChange = { viewModel.set(SettingKeys.rateLimit, YtDlpArgs.rateLimit(it).orEmpty()) },
             placeholder = stringResource(R.string.pref_rate_limit_hint),
             icon = Icons.Outlined.Speed,
-            validate = { if (it.isBlank() || RATE.matches(it.trim())) null else context.getString(R.string.pref_rate_limit_error) },
+            validate = { if (it.isBlank() || RATE.matches(it.trim())) null else platform.get(R.string.pref_rate_limit_error) },
         )
         SwitchPreference(
             title = stringResource(R.string.pref_proxy),
@@ -85,7 +85,7 @@ fun NetworkSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
             placeholder = "socks5://127.0.0.1:1080",
             enabled = s.proxyEnabled,
             icon = Icons.Outlined.Lan,
-            validate = { if (it.isBlank() || ProxyAddress.parse(it) != null) null else context.getString(R.string.pref_proxy_error) },
+            validate = { if (it.isBlank() || ProxyAddress.parse(it) != null) null else platform.get(R.string.pref_proxy_error) },
         )
         SwitchPreference(
             title = stringResource(R.string.pref_force_ipv4),
@@ -116,7 +116,7 @@ fun NetworkSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
             range = 0..10,
             onValueChange = { viewModel.set(SettingKeys.requestSleepSeconds, it.toDouble()) },
             icon = Icons.Outlined.Timer,
-            valueLabel = { context.getString(R.string.seconds_value, it) },
+            valueLabel = { platform.get(R.string.seconds_value, it) },
         )
     }
 }

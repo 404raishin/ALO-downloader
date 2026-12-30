@@ -23,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -31,9 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.ui.common.EngineText
 import com.alo.downloader.telegram.TelegramAuth
-import com.alo.downloader.ui.home.openLink
 import com.alo.downloader.ui.settings.SettingsPage
 import kotlinx.coroutines.delay
 
@@ -42,7 +41,7 @@ fun TelegramLoginScreen(onBack: () -> Unit, viewModel: TelegramViewModel = hiltV
     val auth by viewModel.auth.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val platform = LocalUiPlatform.current
 
     SettingsPage(title = stringResource(R.string.telegram_account), onBack = onBack) {
         Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -55,7 +54,7 @@ fun TelegramLoginScreen(onBack: () -> Unit, viewModel: TelegramViewModel = hiltV
                 TelegramAuth.NotConfigured -> {
                     var apiId by rememberSaveable { mutableStateOf("") }
                     var apiHash by rememberSaveable { mutableStateOf("") }
-                    TextButton(onClick = { openLink(context, "https://my.telegram.org/apps") }) {
+                    TextButton(onClick = { platform.openLink("https://my.telegram.org/apps") }) {
                         Text(stringResource(R.string.telegram_get_api))
                     }
                     OutlinedTextField(
@@ -107,7 +106,7 @@ fun TelegramLoginScreen(onBack: () -> Unit, viewModel: TelegramViewModel = hiltV
                 is TelegramAuth.Failed -> StatusCard(stringResource(R.string.telegram_failed, state.message))
             }
             error?.let {
-                val said = EngineText.localize(LocalContext.current, it.text)
+                val said = EngineText.localize(platform, it.text)
                 val text = if (it.resend) stringResource(R.string.telegram_resend_failed, said) else said
                 Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }

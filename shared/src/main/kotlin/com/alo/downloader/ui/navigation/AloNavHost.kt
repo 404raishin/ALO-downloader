@@ -21,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -33,11 +32,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.savedstate.read
 import com.alo.downloader.R
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.ui.accounts.AccountsScreen
 import com.alo.downloader.ui.accounts.WebLoginScreen
-import com.alo.downloader.ui.common.openInOtherApp
 import com.alo.downloader.ui.home.HomeScreen
 import com.alo.downloader.ui.library.LibraryScreen
 import com.alo.downloader.ui.settings.AboutScreen
@@ -52,6 +52,7 @@ import com.alo.downloader.ui.settings.EnginesScreen
 import com.alo.downloader.ui.telegram.TelegramLoginScreen
 import com.alo.downloader.ui.templates.TemplatesScreen
 import com.alo.downloader.ui.viewer.ViewerScreen
+import java.net.URLEncoder
 
 object Routes {
     const val HOME = "home"
@@ -74,7 +75,7 @@ object Routes {
 
     fun login(platform: Platform) = "login/${platform.id}"
 
-    fun siteLogin(url: String) = "site-login?url=${android.net.Uri.encode(url)}"
+    fun siteLogin(url: String) = "site-login?url=${URLEncoder.encode(url, "UTF-8").replace("+", "%20")}"
 }
 
 private data class TopLevel(val route: String, @StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -89,7 +90,7 @@ private val topLevel = listOf(
 @Composable
 fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit) {
     val nav = rememberNavController()
-    val context = LocalContext.current
+    val ui = LocalUiPlatform.current
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination
     val showBar = topLevel.any { tl -> current?.route == tl.route }
@@ -133,11 +134,11 @@ fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit) {
                     onLogin = login,
                     onOpenItem = { item ->
                         val first = item.files.firstOrNull()
-                        if (first != null && first.isViewable()) nav.navigate(Routes.viewer(first.id)) else if (first != null) openInOtherApp(context, first)
+                        if (first != null && first.isViewable()) nav.navigate(Routes.viewer(first.id)) else if (first != null) ui.openFile(first)
                     },
                     onOpenFile = { file ->
                         if (file.isViewable()) nav.navigate(Routes.viewer(file.id))
-                        else openInOtherApp(context, file)
+                        else ui.openFile(file)
                     },
                 )
             }
@@ -172,7 +173,7 @@ fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit) {
             composable(Routes.TELEGRAM) { entry -> TelegramLoginScreen(onBack = { nav.popFrom(entry) }) }
             composable(Routes.ENGINES) { entry -> EnginesScreen(onBack = { nav.popFrom(entry) }) }
             composable(Routes.VIEWER, arguments = listOf(navArgument("fileId") { type = NavType.LongType })) { entry ->
-                ViewerScreen(fileId = entry.arguments?.getLong("fileId") ?: 0L, onBack = { nav.popFrom(entry) })
+                ViewerScreen(fileId = entry.arguments?.read { getLongOrNull("fileId") } ?: 0L, onBack = { nav.popFrom(entry) })
             }
             composable(Routes.TEMPLATES) { entry -> TemplatesScreen(onBack = { nav.popFrom(entry) }) }
             composable(Routes.ABOUT) { entry ->
@@ -180,13 +181,13 @@ fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit) {
             }
             composable(Routes.DIAGNOSTICS) { entry -> DiagnosticsScreen(onBack = { nav.popFrom(entry) }) }
             composable(Routes.LOGIN, arguments = listOf(navArgument("platform") { type = NavType.StringType })) { entry ->
-                val platform = Platform.fromId(entry.arguments?.getString("platform"))
+                val platform = Platform.fromId(entry.arguments?.read { getStringOrNull("platform") })
                 WebLoginScreen(platform = platform, onDone = { nav.popFrom(entry) })
             }
             composable(Routes.SITE_LOGIN, arguments = listOf(navArgument("url") { type = NavType.StringType; defaultValue = "" })) { entry ->
                 WebLoginScreen(
                     platform = Platform.GENERIC,
-                    startUrl = entry.arguments?.getString("url").orEmpty(),
+                    startUrl = entry.arguments?.read { getStringOrNull("url") }.orEmpty(),
                     onDone = { nav.popFrom(entry) },
                 )
             }

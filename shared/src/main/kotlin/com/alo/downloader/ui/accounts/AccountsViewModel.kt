@@ -1,7 +1,5 @@
 package com.alo.downloader.ui.accounts
 
-import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alo.downloader.R
@@ -15,8 +13,8 @@ import com.alo.downloader.data.cookie.ImportResult
 import com.alo.downloader.data.settings.SettingKeys
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.download.DownloadManager
+import com.alo.downloader.platform.AppStrings
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +26,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class AccountsViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val strings: AppStrings,
     private val cookies: CookieRepository,
     private val settings: SettingsRepository,
     private val downloadManager: DownloadManager,
@@ -42,18 +40,17 @@ class AccountsViewModel @Inject constructor(
         viewModelScope.launch { cookies.refreshStatus() }
     }
 
-    fun import(uri: Uri, onDone: (Result<ImportResult>) -> Unit) {
+    /** [read] gives the text of the file the user chose. */
+    fun import(read: () -> String?, onDone: (Result<ImportResult>) -> Unit) {
         viewModelScope.launch {
             val result = runCatching {
-                val text = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                } ?: error(context.getString(R.string.cookies_error_unreadable))
+                val text = withContext(Dispatchers.IO) { read() } ?: error(strings.get(R.string.cookies_error_unreadable))
                 val imported = try {
                     cookies.importCookies(text)
                 } catch (e: IllegalArgumentException) {
-                    error(context.getString(R.string.cookies_error_format))
+                    error(strings.get(R.string.cookies_error_format))
                 }
-                imported.also { check(it.total > 0) { context.getString(R.string.cookies_error_none) } }
+                imported.also { check(it.total > 0) { strings.get(R.string.cookies_error_none) } }
             }
             result.getOrNull()?.let { r ->
                 r.perPlatform.keys.forEach { if (cookies.isLoggedIn(it)) downloadManager.resumeAfterLogin(it, r.sites) }

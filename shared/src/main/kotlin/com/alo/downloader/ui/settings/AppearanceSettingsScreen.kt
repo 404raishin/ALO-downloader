@@ -1,6 +1,5 @@
 package com.alo.downloader.ui.settings
 
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.os.LocaleListCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
@@ -87,7 +85,7 @@ fun AppearanceSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = 
             icon = Icons.Outlined.Contrast,
         )
         PreferenceCategory(stringResource(R.string.pref_language))
-        val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        val current = AppLanguage.tag
         val languages = listOf("", "en", "zh-CN")
         ChoicePreference(
             title = stringResource(R.string.pref_language),
@@ -100,7 +98,7 @@ fun AppearanceSettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = 
                     else -> "简体中文"
                 }
             },
-            onSelect = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(it)) },
+            onSelect = { AppLanguage.tag = it },
             icon = Icons.Outlined.Translate,
         )
     }

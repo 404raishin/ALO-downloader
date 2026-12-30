@@ -1,8 +1,5 @@
 package com.alo.downloader.ui.common
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -12,7 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalContext
 import com.alo.downloader.BuildConfig
 import com.alo.downloader.core.model.ErrorLog
 import androidx.compose.foundation.background
@@ -58,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,8 +63,8 @@ import coil3.compose.AsyncImage
 import com.alo.downloader.data.db.DownloadedFileEntity
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
-import coil3.video.videoFramePercent
 import com.alo.downloader.R
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.core.engine.EngineStage
 import com.alo.downloader.core.login.SiteAddress
 import com.alo.downloader.core.model.DownloadOptionsCodec
@@ -133,7 +130,7 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                     Spacer(Modifier.height(4.dp))
                     val engine = EngineType.fromId(task.engine)?.displayName
                     Text(
-                        text = listOfNotNull(platform.label(LocalContext.current), engine, stringResource(statusText(task.status))).joinToString(" · "),
+                        text = listOfNotNull(platform.label(LocalUiPlatform.current), engine, stringResource(statusText(task.status))).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -186,7 +183,7 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                         if (task.progress >= 0) add("${task.progress.toInt()}%")
                         task.speed?.let(::add)
                         task.etaSeconds?.let { add(DownloadNotifier.formatEta(it)) }
-                        if (task.filesDone > 0) add(stringResourcePlural(task.filesDone))
+                        if (task.filesDone > 0) add(pluralStringResource(R.plurals.files_done, task.filesDone, task.filesDone))
                     }
                     if (details.isNotEmpty()) {
                         Text(details.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -212,7 +209,7 @@ fun TaskCard(item: TaskWithFiles, actions: TaskActions, modifier: Modifier = Mod
                 DownloadStatus.PAUSED -> if (task.errorReason != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        stringResource(R.string.paused_by_site, platform.label(LocalContext.current)),
+                        stringResource(R.string.paused_by_site, platform.label(LocalUiPlatform.current)),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -284,7 +281,7 @@ private fun LiveLine(live: LiveStatus.Entry) {
     }
     live.line?.let {
         Text(
-            EngineText.localize(LocalContext.current, it),
+            EngineText.localize(LocalUiPlatform.current, it),
             style = MaterialTheme.typography.labelSmall,
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
@@ -300,12 +297,6 @@ private fun stageText(stage: EngineStage) = when (stage) {
     EngineStage.DOWNLOADING -> R.string.stage_downloading
     EngineStage.MERGING -> R.string.stage_merging
     EngineStage.POST_PROCESSING -> R.string.stage_post_processing
-}
-
-@Composable
-private fun stringResourcePlural(count: Int): String {
-    val res = androidx.compose.ui.platform.LocalContext.current.resources
-    return res.getQuantityString(R.plurals.files_done, count, count)
 }
 
 @Composable
@@ -351,7 +342,7 @@ fun ErrorPanel(
     url: String = "",
     log: String? = null,
 ) {
-    val context = LocalContext.current
+    val ui = LocalUiPlatform.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val fullText = log?.takeIf { it.isNotBlank() } ?: message.orEmpty()
     Column(
@@ -387,7 +378,7 @@ fun ErrorPanel(
         } else if (!message.isNullOrBlank()) {
             Spacer(Modifier.height(6.dp))
             Text(
-                EngineText.localize(context, message),
+                EngineText.localize(ui, message),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
                 maxLines = 4,
@@ -409,9 +400,7 @@ fun ErrorPanel(
                 TextButton(
                     onClick = {
                         val report = ErrorLog.report(url, reason, attempts, message, log, BuildConfig.VERSION_NAME)
-                        context.getSystemService(ClipboardManager::class.java)
-                            ?.setPrimaryClip(ClipData.newPlainText("ALO error", report))
-                        Toast.makeText(context, R.string.error_copied, Toast.LENGTH_SHORT).show()
+                        ui.copy(report, R.string.error_copied)
                     },
                 ) {
                     Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))
@@ -429,7 +418,7 @@ fun ErrorPanel(
             FilledTonalButton(onClick = { if (siteUrl != null) onSiteLogin(siteUrl) else onLogin(platform) }) {
                 Icon(Icons.AutoMirrored.Outlined.Login, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                val site = siteUrl?.let(SiteAddress::hostOf)?.removePrefix("www.") ?: platform.label(context)
+                val site = siteUrl?.let(SiteAddress::hostOf)?.removePrefix("www.") ?: platform.label(ui)
                 Text(stringResource(R.string.action_login_platform, site))
             }
         }
@@ -458,8 +447,7 @@ private fun taskThumbnail(item: TaskWithFiles): Any? {
     val context = LocalPlatformContext.current
     val source = thumbnailSource(item.files, item.task.thumbnailUrl) ?: return null
     return remember(source) {
-        // For a video, take a frame a little way in: the very first frame is often black.
-        ImageRequest.Builder(context).data(source).videoFramePercent(0.1).build()
+        ImageRequest.Builder(context).data(source).earlyVideoFrame().build()
     }
 }
 

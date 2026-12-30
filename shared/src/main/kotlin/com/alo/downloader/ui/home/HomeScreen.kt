@@ -1,9 +1,5 @@
 package com.alo.downloader.ui.home
 
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,15 +49,14 @@ import com.alo.downloader.ui.picker.MediaPickerHost
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.core.link.LinkExtractor
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.Platform
@@ -79,7 +74,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     updates: AppUpdateViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
+    val platform = LocalUiPlatform.current
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val live by viewModel.live.collectAsStateWithLifecycle()
     val input by viewModel.input.collectAsStateWithLifecycle()
@@ -94,13 +89,11 @@ fun HomeScreen(
     // Clipboard access is only allowed while the window has focus (Android 10+).
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(focused) {
-        if (focused) viewModel.checkClipboard { if (copiedInAlo(context)) null else clipboardText(context) }
+        if (focused) viewModel.checkClipboard { platform.clipboardText(ownToo = false) }
     }
 
     val toastQueued: (Int) -> Unit = { count ->
-        val msg = if (count == 0) context.getString(R.string.no_link_found)
-        else context.resources.getQuantityString(R.plurals.queued_count, count, count)
-        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        platform.toast(if (count == 0) platform.get(R.string.no_link_found) else platform.plural(R.plurals.queued_count, count, count))
     }
     val configure: (String) -> Unit = { text ->
         if (LinkExtractor.extractFirst(text) != null) configureText = text else toastQueued(0)
@@ -118,13 +111,11 @@ fun HomeScreen(
         onDelete = { viewModel.delete(it) },
         onLogin = onLogin,
         onSiteLogin = onSiteLogin,
-        onCopyLink = { copyToClipboard(context, it) },
-        onOpenLink = { openLink(context, it) },
+        onCopyLink = { platform.copy(it) },
+        onOpenLink = { platform.openLink(it) },
         onFindInPage = if (settings.usePageScan) {
             { item ->
-                viewModel.findInPage(item.task.id) {
-                    Toast.makeText(context, context.getString(R.string.find_in_page_nothing), Toast.LENGTH_SHORT).show()
-                }
+                viewModel.findInPage(item.task.id) { platform.toast(R.string.find_in_page_nothing) }
             }
         } else {
             null
@@ -150,7 +141,7 @@ fun HomeScreen(
                     onTextChange = viewModel::setInput,
                     audioOnly = audioOnly,
                     onToggleAudio = viewModel::toggleAudioOnly,
-                    onPaste = { clipboardText(context)?.let(viewModel::setInput) },
+                    onPaste = { platform.clipboardText()?.let(viewModel::setInput) },
                     onDownload = download,
                     onConfigure = { configure(input) },
                 )
@@ -293,30 +284,5 @@ private fun InputCard(
                 }
             }
         }
-    }
-}
-
-fun clipboardText(context: Context): String? {
-    val cm = context.getSystemService(ClipboardManager::class.java) ?: return null
-    val clip = cm.primaryClip ?: return null
-    if (clip.itemCount == 0) return null
-    return clip.getItemAt(0).coerceToText(context)?.toString()
-}
-
-/** Every clip ALO puts in the clipboard (links, error and diagnostics reports) has a label starting with this. */
-private const val CLIP_LABEL = "ALO"
-
-private fun copiedInAlo(context: Context): Boolean =
-    context.getSystemService(ClipboardManager::class.java)?.primaryClipDescription?.label?.startsWith(CLIP_LABEL) == true
-
-fun copyToClipboard(context: Context, text: String) {
-    val cm = context.getSystemService(ClipboardManager::class.java) ?: return
-    cm.setPrimaryClip(android.content.ClipData.newPlainText("$CLIP_LABEL link", text))
-    Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
-}
-
-fun openLink(context: Context, url: String) {
-    runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

@@ -1,21 +1,18 @@
 package com.alo.downloader.ui.settings
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.datastore.preferences.core.Preferences
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.settings.SettingKeys
-import dagger.hilt.android.qualifiers.ApplicationContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.download.DownloadManager
-import com.alo.downloader.update.AppUpdateDownloadWorker
 import com.alo.downloader.update.AppUpdateState
 import com.alo.downloader.update.AppUpdater
+import com.alo.downloader.update.UpdateWork
 import com.alo.downloader.download.OutputStorage
+import com.alo.downloader.platform.SaveFolders
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,12 +22,13 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val repository: SettingsRepository,
     private val storage: OutputStorage,
     private val taskDao: TaskDao,
     private val downloadManager: DownloadManager,
     private val appUpdater: AppUpdater,
+    private val updateWork: UpdateWork,
+    val folders: SaveFolders,
 ) : ViewModel() {
     val settings: StateFlow<AppSettings> = repository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
@@ -48,19 +46,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             repository.set(SettingKeys.wifiOnly, enabled)
             if (taskDao.pendingCount() > 0) downloadManager.kick()
-            (appUpdater.state.value as? AppUpdateState.Downloading)?.let { AppUpdateDownloadWorker.start(context, it.release, enabled) }
+            (appUpdater.state.value as? AppUpdateState.Downloading)?.let { updateWork.downloadApp(it.release, enabled) }
         }
     }
 
-    /** Stores a folder picked with the Storage Access Framework (null = Download/ALO). */
-    fun setDownloadTree(uri: Uri?) {
-        val previous = settings.value.customTreeUri
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        if (uri != null) runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
-        if (previous != null && previous != uri?.toString()) {
-            runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(previous), flags) }
-        }
-        set(SettingKeys.customTreeUri, uri?.toString())
+    /** Stores the folder the user picked; null goes back to the usual one. */
+    fun setDownloadTree(uri: String?) {
+        folders.switch(settings.value.customTreeUri, uri)
+        set(SettingKeys.customTreeUri, uri)
     }
 
     /** Forgets which items were downloaded, so they can be downloaded again. */

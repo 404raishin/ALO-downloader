@@ -1,8 +1,5 @@
 package com.alo.downloader.ui.settings
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -10,7 +7,6 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.FolderOff
-import androidx.documentfile.provider.DocumentFile
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Bookmarks
@@ -34,17 +30,18 @@ import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.core.model.AudioFormat
 import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.SponsorBlockMode
 import com.alo.downloader.core.model.VideoContainer
 import com.alo.downloader.core.model.VideoQuality
 import com.alo.downloader.data.settings.SettingKeys
+import com.alo.downloader.ui.common.rememberFolderChooser
 
 @Composable
 fun DownloadSettingsScreen(
@@ -53,7 +50,7 @@ fun DownloadSettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val s by viewModel.settings.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val platform = LocalUiPlatform.current
     SettingsPage(title = stringResource(R.string.settings_download), onBack = onBack) {
         PreferenceCategory(stringResource(R.string.pref_cat_general))
         SwitchPreference(
@@ -91,7 +88,7 @@ fun DownloadSettingsScreen(
             range = 1..20,
             onValueChange = { viewModel.set(SettingKeys.channelItemLimit, it * 10) },
             icon = Icons.Outlined.Forum,
-            valueLabel = { context.getString(R.string.pref_channel_limit_value, it * 10) },
+            valueLabel = { platform.get(R.string.pref_channel_limit_value, it * 10) },
         )
         SliderPreference(
             title = stringResource(R.string.pref_profile_limit),
@@ -100,7 +97,7 @@ fun DownloadSettingsScreen(
             onValueChange = { viewModel.set(SettingKeys.profileItemLimit, it * 10) },
             icon = Icons.Outlined.AccountCircle,
             valueLabel = {
-                if (it == 0) context.getString(R.string.pref_profile_limit_none) else context.getString(R.string.pref_profile_limit_value, it * 10)
+                if (it == 0) platform.get(R.string.pref_profile_limit_none) else platform.get(R.string.pref_profile_limit_value, it * 10)
             },
         )
 
@@ -232,20 +229,17 @@ fun DownloadSettingsScreen(
         )
 
         PreferenceCategory(stringResource(R.string.pref_cat_storage))
-        val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri != null) viewModel.setDownloadTree(uri)
-        }
-        val treeName = s.customTreeUri?.let { DocumentFile.fromTreeUri(context, Uri.parse(it))?.name }
+        val chooseFolder = rememberFolderChooser(viewModel::setDownloadTree)
         PreferenceItem(
             title = stringResource(R.string.pref_location),
-            summary = treeName ?: "Download/ALO",
+            summary = s.customTreeUri?.let(viewModel.folders::name) ?: viewModel.folders.defaultName,
             icon = Icons.Outlined.Folder,
-            onClick = { treeLauncher.launch(null) },
+            onClick = { chooseFolder(s.customTreeUri) },
         )
         if (s.customTreeUri != null) {
             PreferenceItem(
                 title = stringResource(R.string.pref_location_reset),
-                summary = "Download/ALO",
+                summary = viewModel.folders.defaultName,
                 icon = Icons.Outlined.FolderOff,
                 onClick = { viewModel.setDownloadTree(null) },
             )
@@ -271,7 +265,7 @@ fun DownloadSettingsScreen(
             value = s.filenameTemplate,
             onValueChange = { viewModel.set(SettingKeys.filenameTemplate, it.ifBlank { DownloadOptions.DEFAULT_FILENAME_TEMPLATE }) },
             icon = Icons.Outlined.TextFields,
-            validate = { if (it.contains("%(ext)s") || it.isBlank()) null else context.getString(R.string.pref_filename_template_error) },
+            validate = { if (it.contains("%(ext)s") || it.isBlank()) null else platform.get(R.string.pref_filename_template_error) },
         )
         SwitchPreference(
             title = stringResource(R.string.pref_restrict_filenames),
@@ -293,7 +287,7 @@ fun DownloadSettingsScreen(
             icon = Icons.Outlined.DeleteSweep,
             onClick = {
                 viewModel.clearArchives()
-                android.widget.Toast.makeText(context, R.string.done, android.widget.Toast.LENGTH_SHORT).show()
+                platform.toast(R.string.done)
             },
         )
 

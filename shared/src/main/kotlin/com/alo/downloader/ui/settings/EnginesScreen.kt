@@ -1,6 +1,5 @@
 package com.alo.downloader.ui.settings
 
-import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Collections
@@ -16,7 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
@@ -26,17 +24,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.alo.downloader.R
+import com.alo.downloader.platform.AppStrings
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.core.queue.PaceSpeed
 import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingKeys
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.data.settings.UpdateChannel
-import com.alo.downloader.update.EngineUpdateWorker
 import com.alo.downloader.update.EngineUpdater
 import com.alo.downloader.update.EngineVersions
 import com.alo.downloader.update.UpdateResult
+import com.alo.downloader.update.UpdateWork
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -56,7 +55,8 @@ data class EnginesState(
 
 @HiltViewModel
 class EnginesViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val strings: AppStrings,
+    private val updateWork: UpdateWork,
     private val updater: EngineUpdater,
     private val repository: SettingsRepository,
 ) : ViewModel() {
@@ -106,22 +106,22 @@ class EnginesViewModel @Inject constructor(
 
     fun setAutoUpdate(enabled: Boolean) = viewModelScope.launch {
         repository.set(SettingKeys.autoUpdateEngines, enabled)
-        EngineUpdateWorker.schedule(context, enabled)
+        updateWork.checkEngines(enabled)
     }
 
     private fun describe(name: String, result: Result<UpdateResult>): String = result.fold(
         onSuccess = {
             when (it) {
-                is UpdateResult.Updated -> context.getString(R.string.engine_updated, name, it.version)
-                is UpdateResult.UpToDate -> context.getString(R.string.engine_up_to_date, name, it.version ?: "?")
+                is UpdateResult.Updated -> strings.get(R.string.engine_updated, name, it.version)
+                is UpdateResult.UpToDate -> strings.get(R.string.engine_up_to_date, name, it.version ?: "?")
             }
         },
         onFailure = { failure(name, it) },
     )
 
     private fun failure(name: String, e: Throwable): String =
-        if (e is EngineUpdater.EngineBusyException) context.getString(R.string.engines_busy)
-        else context.getString(R.string.engine_update_failed, name, e.message ?: e.toString())
+        if (e is EngineUpdater.EngineBusyException) strings.get(R.string.engines_busy)
+        else strings.get(R.string.engine_update_failed, name, e.message ?: e.toString())
 }
 
 @Composable
@@ -129,8 +129,8 @@ fun EnginesScreen(onBack: () -> Unit, viewModel: EnginesViewModel = hiltViewMode
     val state by viewModel.state.collectAsStateWithLifecycle()
     val s by viewModel.settings.collectAsStateWithLifecycle()
     val loading = stringResource(R.string.loading)
-    val context = LocalContext.current
-    val failed: (String?) -> String = { context.getString(R.string.engine_start_failed, it ?: "?") }
+    val platform = LocalUiPlatform.current
+    val failed: (String?) -> String = { platform.get(R.string.engine_start_failed, it ?: "?") }
     SettingsPage(title = stringResource(R.string.settings_engines), onBack = onBack) {
         Text(
             stringResource(R.string.engines_intro),

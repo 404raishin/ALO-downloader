@@ -1,6 +1,5 @@
 package com.alo.downloader.ui.configure
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,13 +48,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alo.downloader.R
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.core.media.FormatSelection
 import com.alo.downloader.core.media.MediaFormat
 import com.alo.downloader.core.model.AudioFormat
@@ -85,7 +84,7 @@ fun ConfigureSheet(
     onQueued: () -> Unit = {},
     viewModel: ConfigureViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
+    val platform = LocalUiPlatform.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(text) { viewModel.load(text, audioOnly) }
@@ -224,7 +223,7 @@ fun ConfigureSheet(
                 Button(
                     onClick = {
                         viewModel.download { count ->
-                            Toast.makeText(context, context.resources.getQuantityString(R.plurals.queued_count, count, count), Toast.LENGTH_SHORT).show()
+                            platform.toast(platform.plural(R.plurals.queued_count, count, count))
                             onQueued()
                             close()
                         }

@@ -1,6 +1,5 @@
 package com.alo.downloader.ui.theme
 
-import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,12 +8,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -123,8 +119,6 @@ private val AloTypography = base.copy(
     labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
 )
 
-val dynamicColorAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-
 @Composable
 fun AloTheme(settings: AppSettings = AppSettings(), content: @Composable () -> Unit) {
     val dark = when (settings.themeMode) {
@@ -132,12 +126,8 @@ fun AloTheme(settings: AppSettings = AppSettings(), content: @Composable () -> U
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val context = LocalContext.current
-    var scheme = when {
-        settings.dynamicColor && dynamicColorAvailable ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        else -> seedPalettes.getOrElse(settings.seedColor) { seedPalettes.first() }.let { if (dark) it.dark else it.light }
-    }
+    var scheme = (if (settings.dynamicColor) dynamicColorScheme(dark) else null)
+        ?: seedPalettes.getOrElse(settings.seedColor) { seedPalettes.first() }.let { if (dark) it.dark else it.light }
     if (dark && settings.pureBlack) {
         scheme = scheme.copy(
             background = Color.Black,

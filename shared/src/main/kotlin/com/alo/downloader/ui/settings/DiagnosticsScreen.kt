@@ -1,13 +1,5 @@
 package com.alo.downloader.ui.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.net.ConnectivityManager
-import android.os.Build
-import android.system.Os
-import android.system.OsConstants
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -30,14 +21,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.alo.downloader.BuildConfig
 import com.alo.downloader.R
-import com.alo.downloader.core.util.FileNames
 import com.alo.downloader.data.db.TaskDao
+import com.alo.downloader.platform.DeviceFacts
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.update.EngineUpdater
 import com.alo.downloader.engine.ytdlp.QualityNotes
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,7 +39,7 @@ import javax.inject.Inject
 /** Builds a plain-text report users can paste into a bug report. */
 @HiltViewModel
 class DiagnosticsViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val device: DeviceFacts,
     private val updater: EngineUpdater,
     private val taskDao: TaskDao,
     private val qualityNotes: QualityNotes,
@@ -65,16 +55,7 @@ class DiagnosticsViewModel @Inject constructor(
     }
 
     private suspend fun buildReport(): String = buildString {
-        appendLine("ALO ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})")
-        appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-        appendLine("ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
-        appendLine("Page size: ${runCatching { Os.sysconf(OsConstants._SC_PAGESIZE) }.getOrDefault(-1)} bytes")
-        val free = context.filesDir.usableSpace
-        appendLine("Free space: ${FileNames.humanSize(free)}")
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        @Suppress("DEPRECATION")
-        val net = cm?.activeNetworkInfo
-        appendLine("Network: ${net?.typeName ?: "none"}, connected=${net?.isConnected}, metered=${cm?.isActiveNetworkMetered}")
+        device.lines().forEach { appendLine(it) }
         appendLine()
         val v = updater.versions()
         appendLine("yt-dlp: ${v.ytDlp ?: "NOT STARTED — ${v.ytDlpError}"}")
@@ -105,7 +86,7 @@ class DiagnosticsViewModel @Inject constructor(
 @Composable
 fun DiagnosticsScreen(onBack: () -> Unit, viewModel: DiagnosticsViewModel = hiltViewModel()) {
     val report by viewModel.report.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val platform = LocalUiPlatform.current
     SettingsPage(title = stringResource(R.string.diagnostics), onBack = onBack) {
         Text(
             stringResource(R.string.diagnostics_intro),
@@ -115,9 +96,7 @@ fun DiagnosticsScreen(onBack: () -> Unit, viewModel: DiagnosticsViewModel = hilt
         )
         Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(enabled = report != null, onClick = {
-                val cm = context.getSystemService(ClipboardManager::class.java)
-                cm?.setPrimaryClip(ClipData.newPlainText("ALO diagnostics", report))
-                Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
+                platform.copy(report.orEmpty())
             }) { Text(stringResource(R.string.diagnostics_copy)) }
             OutlinedButton(onClick = { viewModel.refresh() }) { Text(stringResource(R.string.reload)) }
         }
