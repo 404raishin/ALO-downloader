@@ -21,6 +21,7 @@ import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.core.model.FailureReason
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.data.db.DownloadTaskEntity
+import com.alo.downloader.platform.AndroidAppStrings
 import com.alo.downloader.ui.common.EngineText
 import com.alo.downloader.ui.common.failureReasonText
 import com.alo.downloader.ui.common.siteLoginUrl
@@ -164,7 +165,7 @@ class DownloadNotifier @Inject constructor(@ApplicationContext private val conte
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.notif_failed_title, task.title ?: task.url))
             .setContentText(context.getString(failureReasonText(reason)))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(failureReasonText(reason)) + "\n" + EngineText.localize(context, message)))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(failureReasonText(reason)) + "\n" + EngineText.localize(AndroidAppStrings(context), message)))
             .setAutoCancel(true)
             .setContentIntent(openAppIntent())
             .addAction(0, context.getString(R.string.action_retry), actionIntent(NotificationActionReceiver.ACTION_RETRY, task.id))

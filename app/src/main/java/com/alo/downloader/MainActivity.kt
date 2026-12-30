@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
@@ -18,6 +19,8 @@ import com.alo.downloader.core.login.SiteAddress
 import com.alo.downloader.core.model.Platform
 import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingsRepository
+import com.alo.downloader.platform.AndroidUiPlatform
+import com.alo.downloader.platform.LocalUiPlatform
 import com.alo.downloader.ui.navigation.AloNavHost
 import com.alo.downloader.ui.navigation.Routes
 import com.alo.downloader.ui.theme.AloTheme
@@ -37,6 +40,8 @@ class MainActivity : AppCompatActivity() {
     private val permissionRequest =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
+    private val uiPlatform by lazy { AndroidUiPlatform(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -46,10 +51,12 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             AloTheme(settings) {
-                AloNavHost(
-                    pendingRoute = pendingRoute.value,
-                    onPendingRouteConsumed = { pendingRoute.value = null },
-                )
+                CompositionLocalProvider(LocalUiPlatform provides uiPlatform) {
+                    AloNavHost(
+                        pendingRoute = pendingRoute.value,
+                        onPendingRouteConsumed = { pendingRoute.value = null },
+                    )
+                }
             }
         }
     }
