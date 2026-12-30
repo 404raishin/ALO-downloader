@@ -26,4 +26,21 @@
     <string name="login_note_youtube">Google 可能会拒绝在这里登录。如果登录不了，请用你自己的浏览器登录 YouTube，导出 cookies，再在“账号”里导入。</string>
     <string name="pref_proxy_summary">用于下载、引擎更新、Telegram、选择界面里的图片，以及 ALO 的登录浏览器和隐藏浏览器。浏览器可以登录 http 或 https 代理，但不能登录 socks 代理：socks 地址里带有“用户名:密码@”时，它们会直接连接。Telegram 账号需要 http、https 或 socks5 代理；使用 socks4 时会直接连接。</string>
     <string name="engine_text_browser_android">ALO 的浏览器需要这台电脑装有 Microsoft Edge 或 Google Chrome</string>
+    <string name="copy_failed">剪贴板正被占用，请再试一次。</string>
+    <string name="open_link_failed">Windows 无法打开这个链接</string>
+    <string name="file_gone">文件已经不在了</string>
+    <string name="share">在文件夹中显示</string>
+    <string name="open_with">用其他应用打开</string>
+    <string name="tray_open">打开 ALO</string>
+    <string name="tray_quit">退出 ALO</string>
+    <string name="still_running">ALO 会在这里继续下载。右键点这个图标可以退出。</string>
+    <string name="still_running_title">下载还在进行</string>
+    <string name="settings_network_summary">队列、按流量计费的网络、限速、代理</string>
+    <string name="pref_wifi_only">按流量计费时先等待</string>
+    <string name="pref_wifi_only_summary">只在 Windows 认为网络不计流量时下载</string>
+    <string name="pref_dynamic_color_unavailable">Windows 没有提供主题色</string>
+    <string name="pref_auto_update_summary">每周在不计流量的网络下检查</string>
+    <string name="pref_auto_update_last">每周检查 · 上次 %1$s</string>
+    <string name="stage_solving_challenges_hint">第一次下载 YouTube 会久一点，之后会重用结果。</string>
+    <string name="drop_here">把链接放到这里</string>
 </resources>

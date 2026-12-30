@@ -27,4 +27,21 @@
     <string name="login_note_youtube">Google may refuse to sign you in here. If it does, log in to YouTube with your own browser, export its cookies and import the file under Accounts.</string>
     <string name="pref_proxy_summary">Used for downloads, engine updates, Telegram, pictures in the picker, and ALO\'s login and hidden browser. The browsers can sign in to an http or https proxy, but not to a socks one: with user:password@ in a socks address they connect directly. Telegram accounts need an http, https or socks5 proxy; with socks4 they connect directly.</string>
     <string name="engine_text_browser_android">ALO’s browser needs Microsoft Edge or Google Chrome on this computer</string>
+    <string name="copy_failed">The clipboard is busy. Try again.</string>
+    <string name="open_link_failed">Windows could not open the link</string>
+    <string name="file_gone">The file is no longer there</string>
+    <string name="share">Show in folder</string>
+    <string name="open_with">Open in another app</string>
+    <string name="tray_open">Open ALO</string>
+    <string name="tray_quit">Quit ALO</string>
+    <string name="still_running">ALO keeps downloading here. Right-click this icon to quit.</string>
+    <string name="still_running_title">Downloads are still running</string>
+    <string name="settings_network_summary">Queue, metered networks, speed limit, proxy</string>
+    <string name="pref_wifi_only">Wait on metered networks</string>
+    <string name="pref_wifi_only_summary">Download only when Windows does not call the connection metered</string>
+    <string name="pref_dynamic_color_unavailable">Windows gave no accent colour</string>
+    <string name="pref_auto_update_summary">Check weekly on an unmetered network</string>
+    <string name="pref_auto_update_last">Weekly · last check %1$s</string>
+    <string name="stage_solving_challenges_hint">The first YouTube download can take a little longer. Later ones reuse the result.</string>
+    <string name="drop_here">Drop links here</string>
 </resources>

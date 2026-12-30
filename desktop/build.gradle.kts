@@ -103,6 +103,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.tdl.coroutines.jvm)
+    // Makes Material 3 colours from Windows' accent colour, as Android does from the wallpaper.
+    implementation(libs.material.kolor)
     implementation(libs.jna)
     implementation(libs.jna.platform)
 

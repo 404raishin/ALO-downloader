@@ -1,8 +1,11 @@
 package com.alo.downloader.ui.navigation
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
@@ -14,6 +17,8 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavBackStackEntry
@@ -86,9 +92,12 @@ private val topLevel = listOf(
     TopLevel(Routes.SETTINGS, R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
 )
 
-/** [pendingRoute]: a screen to open, e.g. from a notification. */
+/**
+ * [pendingRoute]: a screen to open, e.g. from a notification. [sideBar] puts the three main
+ * screens on the left, for wide windows.
+ */
 @Composable
-fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit) {
+fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit, sideBar: Boolean = false) {
     val nav = rememberNavController()
     val ui = LocalUiPlatform.current
     val backStack by nav.currentBackStackEntryAsState()
@@ -105,91 +114,107 @@ fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit) {
         nav.navigate(if (it == Platform.TELEGRAM) Routes.TELEGRAM else Routes.login(it))
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            if (showBar) {
-                NavigationBar {
-                    topLevel.forEach { item ->
-                        val selected = current?.hierarchy?.any { it.route == item.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { nav.navigateTopLevel(item.route) },
-                            icon = { Icon(if (selected) item.selectedIcon else item.icon, null) },
-                            label = { Text(stringResource(item.label)) },
-                        )
-                    }
+    Row {
+        if (sideBar) {
+            NavigationRail {
+                Spacer(Modifier.height(12.dp))
+                topLevel.forEach { item ->
+                    val selected = current?.hierarchy?.any { it.route == item.route } == true
+                    NavigationRailItem(
+                        selected = selected,
+                        onClick = { nav.navigateTopLevel(item.route) },
+                        icon = { Icon(if (selected) item.selectedIcon else item.icon, null) },
+                        label = { Text(stringResource(item.label)) },
+                    )
                 }
             }
-        },
-    ) { padding ->
-        NavHost(
-            navController = nav,
-            startDestination = Routes.HOME,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-        ) {
-            composable(Routes.HOME) { HomeScreen(onLogin = login, onSiteLogin = { url -> nav.navigate(Routes.siteLogin(url)) }) }
-            composable(Routes.LIBRARY) {
-                LibraryScreen(
-                    onLogin = login,
-                    onOpenItem = { item ->
-                        val first = item.files.firstOrNull()
-                        if (first != null && first.isViewable()) nav.navigate(Routes.viewer(first.id)) else if (first != null) ui.openFile(first)
-                    },
-                    onOpenFile = { file ->
-                        if (file.isViewable()) nav.navigate(Routes.viewer(file.id))
-                        else ui.openFile(file)
-                    },
-                )
-            }
-            composable(Routes.SETTINGS) {
-                SettingsScreen(onNavigate = { dest ->
-                    nav.navigate(
-                        when (dest) {
-                            SettingsDestination.APPEARANCE -> Routes.APPEARANCE
-                            SettingsDestination.DOWNLOAD -> Routes.DOWNLOAD
-                            SettingsDestination.NETWORK -> Routes.NETWORK
-                            SettingsDestination.ACCOUNTS -> Routes.ACCOUNTS
-                            SettingsDestination.TEMPLATES -> Routes.TEMPLATES
-                            SettingsDestination.ENGINES -> Routes.ENGINES
-                            SettingsDestination.ABOUT -> Routes.ABOUT
+        }
+        Scaffold(
+            contentWindowInsets = WindowInsets(0),
+            bottomBar = {
+                if (showBar && !sideBar) {
+                    NavigationBar {
+                        topLevel.forEach { item ->
+                            val selected = current?.hierarchy?.any { it.route == item.route } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { nav.navigateTopLevel(item.route) },
+                                icon = { Icon(if (selected) item.selectedIcon else item.icon, null) },
+                                label = { Text(stringResource(item.label)) },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { padding ->
+            NavHost(
+                navController = nav,
+                startDestination = Routes.HOME,
+                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            ) {
+                composable(Routes.HOME) { HomeScreen(onLogin = login, onSiteLogin = { url -> nav.navigate(Routes.siteLogin(url)) }) }
+                composable(Routes.LIBRARY) {
+                    LibraryScreen(
+                        onLogin = login,
+                        onOpenItem = { item ->
+                            val first = item.files.firstOrNull()
+                            if (first != null && first.isViewable()) nav.navigate(Routes.viewer(first.id)) else if (first != null) ui.openFile(first)
+                        },
+                        onOpenFile = { file ->
+                            if (file.isViewable()) nav.navigate(Routes.viewer(file.id))
+                            else ui.openFile(file)
                         },
                     )
-                })
-            }
-            composable(Routes.APPEARANCE) { entry -> AppearanceSettingsScreen(onBack = { nav.popFrom(entry) }) }
-            composable(Routes.DOWNLOAD) { entry ->
-                DownloadSettingsScreen(onBack = { nav.popFrom(entry) }, onOpenTemplates = { nav.navigate(Routes.TEMPLATES) })
-            }
-            composable(Routes.NETWORK) { entry -> NetworkSettingsScreen(onBack = { nav.popFrom(entry) }) }
-            composable(Routes.ACCOUNTS) { entry ->
-                AccountsScreen(
-                    onBack = { nav.popFrom(entry) },
-                    onLogin = login,
-                    onTelegram = { nav.navigate(Routes.TELEGRAM) },
-                    onSiteLogin = { url -> nav.navigate(Routes.siteLogin(url)) },
-                )
-            }
-            composable(Routes.TELEGRAM) { entry -> TelegramLoginScreen(onBack = { nav.popFrom(entry) }) }
-            composable(Routes.ENGINES) { entry -> EnginesScreen(onBack = { nav.popFrom(entry) }) }
-            composable(Routes.VIEWER, arguments = listOf(navArgument("fileId") { type = NavType.LongType })) { entry ->
-                ViewerScreen(fileId = entry.arguments?.read { getLongOrNull("fileId") } ?: 0L, onBack = { nav.popFrom(entry) })
-            }
-            composable(Routes.TEMPLATES) { entry -> TemplatesScreen(onBack = { nav.popFrom(entry) }) }
-            composable(Routes.ABOUT) { entry ->
-                AboutScreen(onBack = { nav.popFrom(entry) }, onDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) })
-            }
-            composable(Routes.DIAGNOSTICS) { entry -> DiagnosticsScreen(onBack = { nav.popFrom(entry) }) }
-            composable(Routes.LOGIN, arguments = listOf(navArgument("platform") { type = NavType.StringType })) { entry ->
-                val platform = Platform.fromId(entry.arguments?.read { getStringOrNull("platform") })
-                WebLoginScreen(platform = platform, onDone = { nav.popFrom(entry) })
-            }
-            composable(Routes.SITE_LOGIN, arguments = listOf(navArgument("url") { type = NavType.StringType; defaultValue = "" })) { entry ->
-                WebLoginScreen(
-                    platform = Platform.GENERIC,
-                    startUrl = entry.arguments?.read { getStringOrNull("url") }.orEmpty(),
-                    onDone = { nav.popFrom(entry) },
-                )
+                }
+                composable(Routes.SETTINGS) {
+                    SettingsScreen(onNavigate = { dest ->
+                        nav.navigate(
+                            when (dest) {
+                                SettingsDestination.APPEARANCE -> Routes.APPEARANCE
+                                SettingsDestination.DOWNLOAD -> Routes.DOWNLOAD
+                                SettingsDestination.NETWORK -> Routes.NETWORK
+                                SettingsDestination.ACCOUNTS -> Routes.ACCOUNTS
+                                SettingsDestination.TEMPLATES -> Routes.TEMPLATES
+                                SettingsDestination.ENGINES -> Routes.ENGINES
+                                SettingsDestination.ABOUT -> Routes.ABOUT
+                            },
+                        )
+                    })
+                }
+                composable(Routes.APPEARANCE) { entry -> AppearanceSettingsScreen(onBack = { nav.popFrom(entry) }) }
+                composable(Routes.DOWNLOAD) { entry ->
+                    DownloadSettingsScreen(onBack = { nav.popFrom(entry) }, onOpenTemplates = { nav.navigate(Routes.TEMPLATES) })
+                }
+                composable(Routes.NETWORK) { entry -> NetworkSettingsScreen(onBack = { nav.popFrom(entry) }) }
+                composable(Routes.ACCOUNTS) { entry ->
+                    AccountsScreen(
+                        onBack = { nav.popFrom(entry) },
+                        onLogin = login,
+                        onTelegram = { nav.navigate(Routes.TELEGRAM) },
+                        onSiteLogin = { url -> nav.navigate(Routes.siteLogin(url)) },
+                    )
+                }
+                composable(Routes.TELEGRAM) { entry -> TelegramLoginScreen(onBack = { nav.popFrom(entry) }) }
+                composable(Routes.ENGINES) { entry -> EnginesScreen(onBack = { nav.popFrom(entry) }) }
+                composable(Routes.VIEWER, arguments = listOf(navArgument("fileId") { type = NavType.LongType })) { entry ->
+                    ViewerScreen(fileId = entry.arguments?.read { getLongOrNull("fileId") } ?: 0L, onBack = { nav.popFrom(entry) })
+                }
+                composable(Routes.TEMPLATES) { entry -> TemplatesScreen(onBack = { nav.popFrom(entry) }) }
+                composable(Routes.ABOUT) { entry ->
+                    AboutScreen(onBack = { nav.popFrom(entry) }, onDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) })
+                }
+                composable(Routes.DIAGNOSTICS) { entry -> DiagnosticsScreen(onBack = { nav.popFrom(entry) }) }
+                composable(Routes.LOGIN, arguments = listOf(navArgument("platform") { type = NavType.StringType })) { entry ->
+                    val platform = Platform.fromId(entry.arguments?.read { getStringOrNull("platform") })
+                    WebLoginScreen(platform = platform, onDone = { nav.popFrom(entry) })
+                }
+                composable(Routes.SITE_LOGIN, arguments = listOf(navArgument("url") { type = NavType.StringType; defaultValue = "" })) { entry ->
+                    WebLoginScreen(
+                        platform = Platform.GENERIC,
+                        startUrl = entry.arguments?.read { getStringOrNull("url") }.orEmpty(),
+                        onDone = { nav.popFrom(entry) },
+                    )
+                }
             }
         }
     }

@@ -99,6 +99,7 @@ androidx-datastore-preferences-core = { module = "androidx.datastore:datastore-p
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqliteBundled" }
 dagger = { module = "com.google.dagger:dagger", version.ref = "dagger" }
 dagger-compiler = { module = "com.google.dagger:dagger-compiler", version.ref = "dagger" }
+material-kolor = { module = "com.materialkolor:material-kolor", version = "2.1.1" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
 tdl-coroutines-jvm = { module = "dev.g000sha256:tdl-coroutines", version.ref = "tdlCoroutines" }
