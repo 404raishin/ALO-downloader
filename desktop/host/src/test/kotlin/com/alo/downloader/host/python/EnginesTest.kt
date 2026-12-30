@@ -9,6 +9,7 @@ import com.alo.downloader.core.model.AudioFormat
 import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.VideoContainer
 import com.alo.downloader.core.picker.MediaListings
+import com.sun.jna.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -68,10 +69,11 @@ class EnginesTest {
     fun tearDown() {
         site.close()
         updates.deleteRecursively()
+        wheels.deleteRecursively()
     }
 
     private fun download(url: String, options: DownloadOptions = plain, events: Recorder = Recorder(), into: File = work, vararg more: String): YtDlpPython.Response =
-        runBlocking { ytDlp.run(YtDlpArgs.build(options, into, archiveFile = File(root, "archive.txt")) + more + url, events) }
+        runBlocking { ytDlp.run(YtDlpArgs.build(options, into, archiveFile = File(root, "archive.txt"), aria2cBinary = aria2c) + more + url, events) }
             .also { assertEquals(it.err + events.lines.joinToString("\n"), 0, it.exitCode) }
 
     private fun onlyFile(folder: File = work): File = OutputScanner.scan(folder).let { files ->
@@ -157,7 +159,7 @@ class EnginesTest {
     }
 
     @Test
-    fun `aria2c downloads and its name on the phone is understood`() {
+    fun `aria2c downloads in several parts`() {
         assumeTrue(required || tools.aria2c != null)
         val bytes = Random(1).nextBytes(3_000_000)
         download(site.add("森林/big 大.mp4", bytes), plain.copy(useAria2c = true))
@@ -189,7 +191,7 @@ class EnginesTest {
     private fun resume(options: DownloadOptions) = runBlocking {
         val bytes = Random(2).nextBytes(4_000_000)
         val url = site.add("slow.mp4", bytes, bytesPerSecond = 400_000)
-        val args = YtDlpArgs.build(options, work) + url
+        val args = YtDlpArgs.build(options, work, aria2cBinary = aria2c) + url
         val run = launch(Dispatchers.Default) { ytDlp.run(args) }
         waitFor("a part file") { work.walk().any { ".part" in it.name && it.length() > 600_000 } }
         val tool = descendants().filter { "aria2c" in it.info().command().orElse("") }
@@ -262,12 +264,17 @@ class EnginesTest {
         val page = site.html("long.html", "<title>${"Long title 长标题 ".repeat(12)}</title>", """<video src="film.mp4" poster="cover.png"></video>""")
         download(page, DownloadOptions(container = VideoContainer.MP4, useArchive = false), into = deep)
         assertTrue(probe(onlyFile(deep)).any { it == "codec_name=png" })
-        if (tools.aria2c != null) {
-            val bytes = Random(5).nextBytes(100_000)
-            val other = File(deep, "aria2c")
-            download(site.add("long.mp4", bytes), plain.copy(useAria2c = true), into = other)
-            assertArrayEquals(bytes, onlyFile(other).readBytes())
-        }
+    }
+
+    /** YtDlpEngine then goes on without aria2c, which it recognises by the name in the message. */
+    @Test
+    fun `aria2c says so when a path is too long for it`(): Unit = runBlocking {
+        assumeTrue(Platform.isWindows())
+        val deep = File(work, "long folder ".repeat(8) + "/" + "long folder ".repeat(8))
+        val url = site.add("long.mp4", Random(5).nextBytes(100_000))
+        val response = ytDlp.run(YtDlpArgs.build(plain.copy(useAria2c = true), deep, aria2cBinary = aria2c) + url)
+        assertTrue(response.err, response.exitCode != 0 && "aria2c exited" in response.err)
+        download(url, into = deep)
     }
 
     @Test
@@ -282,7 +289,7 @@ class EnginesTest {
     }
 
     @Test
-    fun `gallery-dl takes the pictures of a page, two runs at once`() = runBlocking(Dispatchers.Default) {
+    fun `gallery-dl takes the pictures of a page, two runs at once`() = runBlocking(Dispatchers.IO) {
         site.add("图片 1.png", picture(64, 64))
         val page = site.html("gallery.html", body = """<img src="/%E5%9B%BE%E7%89%87%201.png"><img src="/alo-test-image.png">""").host()
         val folders = listOf("一", "二").map { File(work, it) }
@@ -313,9 +320,11 @@ class EnginesTest {
     fun `gallery-dl can be cancelled`() = runBlocking {
         site.add("slow.png", Random(4).nextBytes(4_000_000), bytesPerSecond = 200_000)
         val page = site.html("s.html", body = """<img src="/slow.png">""").host()
-        val run = launch(Dispatchers.Default) { galleryDl.run(GalleryDlArgs.build(GalleryDlGeneric.url(page), forGalleryDl, work)) }
+        val handle = PythonHost.Call()
+        val run = async(Dispatchers.IO) { galleryDl.run(GalleryDlArgs.build(GalleryDlGeneric.url(page), forGalleryDl, work), handle = handle) }
         waitFor("the picture's request") { site.requests.any { it.path == "slow.png" } }
-        val ms = measureTimeMillis { run.cancelAndJoin() }
+        handle.cancel()
+        val ms = measureTimeMillis { assertEquals(GalleryDlPython.CANCELED, run.await()) }
         assertTrue("$ms ms", ms < 4_000)
     }
 
@@ -339,11 +348,18 @@ class EnginesTest {
         val bundled = ytDlp.version()
         assertEquals("bundled", bundled.from)
         val update = File(updates, "yt-dlp-2099.01.01.zip")
-        zipOfYtDlp(update, "2099.01.01")
+        zipPackage(
+            "yt_dlp", update,
+            """
+            __version__ = _pkg_version = '2099.01.01'
+            RELEASE_GIT_HEAD = VARIANT = UPDATE_HINT = None
+            CHANNEL = 'stable'
+            ORIGIN = 'yt-dlp/yt-dlp'
+            """.trimIndent(),
+        )
         assertEquals(YtDlpPython.Version("2099.01.01", update.path), ytDlp.version())
         download(site.url("alo-test-clip.mp4"))
-        val more = PythonHost(tools, File(root, "second"))
-        more.use { assertEquals("2099.01.01", YtDlpPython(it, updates, File(root, "yt-dlp")).version().version) }
+        PythonHost(tools, File(root, "second")).use { assertEquals("2099.01.01", YtDlpPython(it, updates, File(root, "yt-dlp")).version().version) }
 
         assertTrue(update.delete())
         assertEquals(bundled, ytDlp.version())
@@ -353,29 +369,26 @@ class EnginesTest {
     }
 
     @Test
-    fun `gallery-dl keeps its version when an update is broken`() {
-        val version = galleryDl.version()
-        assertTrue(version, version!!.startsWith("1."))
+    fun `gallery-dl falls back to the bundled copy`() {
+        val bundled = galleryDl.version()!!
+        val wheel = File(wheels, "gallery_dl-99.0-py3-none-any.whl")
+        zipPackage("gallery_dl", wheel, "__version__ = '99.0'\n__variant__ = None\n")
+        assertEquals("99.0", galleryDl.version())
+        assertTrue(wheel.delete())
+        assertEquals(bundled, galleryDl.version())
     }
 
-    /** The yt-dlp in use as a zipapp with another version number. */
-    private fun zipOfYtDlp(target: File, version: String) {
+    /** The engine in use as an update with another version number. */
+    private fun zipPackage(name: String, target: File, version: String) {
         target.parentFile.mkdirs()
-        val folder = File(python("import yt_dlp, os; print(os.path.dirname(yt_dlp.__file__))"))
+        val folder = File(python("import $name, os; print(os.path.dirname($name.__file__))"))
         ZipOutputStream(target.outputStream()).use { zip ->
             folder.walk().filter { it.isFile && "__pycache__" !in it.path && it.nameWithoutExtension != "version" }.forEach {
-                zip.putNextEntry(ZipEntry("yt_dlp/" + it.relativeTo(folder).invariantSeparatorsPath))
+                zip.putNextEntry(ZipEntry("$name/" + it.relativeTo(folder).invariantSeparatorsPath))
                 it.inputStream().use { input -> input.copyTo(zip) }
             }
-            zip.putNextEntry(ZipEntry("yt_dlp/version.py"))
-            zip.write(
-                """
-                __version__ = _pkg_version = '$version'
-                RELEASE_GIT_HEAD = VARIANT = UPDATE_HINT = None
-                CHANNEL = 'stable'
-                ORIGIN = 'yt-dlp/yt-dlp'
-                """.trimIndent().toByteArray(),
-            )
+            zip.putNextEntry(ZipEntry("$name/version.py"))
+            zip.write(version.toByteArray())
         }
     }
 
@@ -394,6 +407,7 @@ class EnginesTest {
         private val required = System.getenv("ALO_ENGINES_REQUIRED") == "1"
         private val testdata = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "testdata") }.first { it.isDirectory }
         private lateinit var tools: PythonTools
+        private val aria2c get() = tools.aria2c?.path ?: "aria2c"
         private lateinit var host: PythonHost
         private lateinit var ytDlp: YtDlpPython
         private lateinit var galleryDl: GalleryDlPython
@@ -402,6 +416,7 @@ class EnginesTest {
         /** Like the folder of a Windows user called 陈, which no Western code page can spell. */
         private val root = File(plainTemp, "Users/陈 😀/ALO")
         private val updates = File(root, "yt-dlp-updates")
+        private val wheels = File(root, "gallery-dl-updates")
 
         @BeforeClass
         @JvmStatic
@@ -414,7 +429,7 @@ class EnginesTest {
             if (required) assertTrue("$found", usable) else assumeTrue(usable)
             host = PythonHost(tools, File(root, "cache"))
             ytDlp = YtDlpPython(host, updates, File(root, "yt-dlp"))
-            galleryDl = GalleryDlPython(host, File(root, "gallery-dl-updates"), File(root, "gallery-dl"))
+            galleryDl = GalleryDlPython(host, wheels, File(root, "gallery-dl"))
             println("first start: " + measureTimeMillis { println(ytDlp.version()) } + " ms, then " + measureTimeMillis { ytDlp.version() } + " ms")
         }
 

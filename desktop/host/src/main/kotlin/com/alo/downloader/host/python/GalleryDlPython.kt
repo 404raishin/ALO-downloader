@@ -10,18 +10,18 @@ import java.io.File
 class GalleryDlPython(private val host: PythonHost, private val wheelDir: File, private val cacheDir: File) {
     private val wheels: String get() = wheelDir.apply { mkdirs() }.path
 
-    /** gallery-dl's exit code, or [CANCELED]. */
-    suspend fun run(arguments: List<String>, events: PythonEvents? = null, handle: PythonHost.Call = PythonHost.Call()): Int =
+    /** gallery-dl's exit code, or [CANCELED]. Blocks. */
+    fun run(arguments: List<String>, events: PythonEvents? = null, handle: PythonHost.Call = PythonHost.Call()): Int =
         call("gallerydl.run", arguments, events, handle)
 
     /** Lists what a link holds; [arguments] contain `-j`. */
-    suspend fun list(arguments: List<String>, events: PythonEvents? = null, handle: PythonHost.Call = PythonHost.Call()): Int =
+    fun list(arguments: List<String>, events: PythonEvents? = null, handle: PythonHost.Call = PythonHost.Call()): Int =
         call("gallerydl.list", arguments, events, handle)
 
     fun version(): String? = host.callBlocking("gallerydl.version", args("wheel_dir" to wheels)).text
 
-    private suspend fun call(op: String, arguments: List<String>, events: PythonEvents?, handle: PythonHost.Call): Int = try {
-        val code = host.call(op, args("args" to baseArgs() + arguments, "wheel_dir" to wheels), events, handle).jsonPrimitive.int
+    private fun call(op: String, arguments: List<String>, events: PythonEvents?, handle: PythonHost.Call): Int = try {
+        val code = host.callBlocking(op, args("args" to baseArgs() + arguments, "wheel_dir" to wheels), events, handle).jsonPrimitive.int
         if (handle.canceled) CANCELED else code
     } catch (e: PythonException) {
         if (!handle.canceled) throw e

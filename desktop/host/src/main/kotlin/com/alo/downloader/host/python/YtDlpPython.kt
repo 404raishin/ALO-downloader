@@ -59,14 +59,9 @@ class YtDlpPython(private val host: PythonHost, private val updateDir: File, pri
         return host.callBlocking("ytdlp.check", args("js_runtime" to runtime.path, "update_dir" to updates)).text?.ifBlank { null }
     }
 
-    private fun forThisSystem(arguments: List<String>): List<String> = arguments.mapIndexed { i, value ->
-        when (arguments.getOrNull(i - 1)) {
-            // The name youtubedl-android gives the program.
-            "--downloader" -> if (value == "libaria2c.so") host.tools.aria2c?.path ?: "native" else value
-            "-P" -> if (Platform.isWindows()) withoutLengthLimit(value) else value
-            else -> value
-        }
-    }
+    private fun forThisSystem(arguments: List<String>): List<String> =
+        if (!Platform.isWindows()) arguments
+        else arguments.mapIndexed { i, value -> if (arguments.getOrNull(i - 1) == "-P") withoutLengthLimit(value) else value }
 
     companion object {
         private const val CANCELED = 130

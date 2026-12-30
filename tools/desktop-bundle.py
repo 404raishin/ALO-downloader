@@ -6,6 +6,7 @@ gallery-dl, ffmpeg, aria2c and QuickJS. Every download is pinned by its SHA-256.
 """
 
 import argparse
+import ctypes
 import hashlib
 import io
 import os
@@ -29,7 +30,7 @@ FFMPEG = "ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-shared-8.1"
 DOWNLOADS = {
     "python": (
         f"https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip",
-        "?",
+        "7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50",
     ),
     # BtbN keeps the last build of a month for two years.
     "ffmpeg": (
@@ -38,7 +39,7 @@ DOWNLOADS = {
     ),
     "aria2": (
         GITHUB + "aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip",
-        "?",
+        "67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288",
     ),
     "quickjs-ng": (
         GITHUB + "quickjs-ng/quickjs/releases/download/v0.19.0/qjs-windows-x86_64.exe",
@@ -153,11 +154,32 @@ def tools(downloads, licenses):
     unzip(data, lambda name: name.endswith("/COPYING") and "aria2.txt", licenses)
     unzip(data, lambda name: name.endswith("/LICENSE.OpenSSL") and "aria2 OpenSSL.txt", licenses)
     (folder / "qjs.exe").write_bytes(fetch("quickjs-ng", downloads))
+    use_utf8(folder / "qjs.exe")
     (licenses / "QuickJS-ng.txt").write_bytes(fetch("quickjs-ng licence", downloads))
 
 
+def use_utf8(program):
+    """QuickJS reads file names in the PC's old code page, which has no 陈 on an English Windows.
+
+    A manifest is how Windows is told that a program expects UTF-8.
+    """
+    if os.name != "nt":
+        return
+    manifest = (
+        '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><application xmlns="urn:schemas-microsoft-com:asm.v3">'
+        '<windowsSettings><activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>'
+        "</windowsSettings></application></assembly>"
+    ).encode()
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.BeginUpdateResourceW.restype = ctypes.c_void_p
+    update = ctypes.c_void_p(kernel.BeginUpdateResourceW(str(program), False))
+    manifest_type, first = ctypes.c_void_p(24), ctypes.c_void_p(1)
+    if not update or not kernel.UpdateResourceW(update, manifest_type, first, 0, manifest, len(manifest)) or not kernel.EndUpdateResourceW(update, False):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
 def sources(licenses):
-    lines = ["ALO starts these programs. They are unchanged; their source code is at the same places.", ""]
+    lines = ["ALO starts these programs. Only qjs.exe is changed: it got a manifest that asks Windows for UTF-8 file names.", "Their source code is at the same places.", ""]
     lines += [f"{name}: {url}" for name, (url, _) in DOWNLOADS.items() if "licence" not in name]
     lines += [f"{name} {version}: https://pypi.org/project/{name}/{version}/" for name, version in re.findall(r"^([\w-]+)==([\w.]+)", REQUIREMENTS.read_text("utf-8"), re.M)]
     lines += ["", "FFmpeg build scripts: https://github.com/BtbN/FFmpeg-Builds"]

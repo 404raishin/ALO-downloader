@@ -10,8 +10,9 @@ object DownloadMain {
     @JvmStatic
     fun main(args: Array<String>) = runBlocking {
         val folder = File(args[0], "killed")
-        val ytDlp = YtDlpPython(PythonHost(PythonTools.find()!!, File(folder, "cache")), File(folder, "updates"), File(folder, "yt-dlp"))
+        val tools = PythonTools.find()!!
+        val ytDlp = YtDlpPython(PythonHost(tools, File(folder, "cache")), File(folder, "updates"), File(folder, "yt-dlp"))
         val options = DownloadOptions(useAria2c = true, embedThumbnail = false, embedMetadata = false)
-        println(ytDlp.run(YtDlpArgs.build(options, File(folder, "work")) + args[1]))
+        println(ytDlp.run(YtDlpArgs.build(options, File(folder, "work"), aria2cBinary = tools.aria2c!!.path) + args[1]))
     }
 }

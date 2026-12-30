@@ -103,7 +103,11 @@ internal class PythonWorker(tools: PythonTools, environment: Map<String, String?
         }
     }
 
-    fun close() = tree.kill()
+    fun close() {
+        tree.kill()
+        // Its files stay locked until it is gone.
+        process.waitFor(2, TimeUnit.SECONDS)
+    }
 
     @Synchronized
     private fun send(message: JsonObject) {
