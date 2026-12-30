@@ -66,6 +66,7 @@ private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
 /** What the phone's AloApp does at start. */
 private fun startWork(app: DesktopComponent) {
+    app.pictures().register(background)
     background.launch {
         BrowserProcess.closeLeftOvers(app.dirs())
         app.downloadManager().recoverOnStart()

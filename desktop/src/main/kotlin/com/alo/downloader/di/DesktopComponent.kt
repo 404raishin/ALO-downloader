@@ -20,6 +20,7 @@ import com.alo.downloader.telegram.TelegramRepository
 import com.alo.downloader.ui.accounts.AccountsViewModel
 import com.alo.downloader.ui.accounts.LoginWindowViewModel
 import com.alo.downloader.ui.common.AppUpdateViewModel
+import com.alo.downloader.ui.common.Pictures
 import com.alo.downloader.ui.configure.ConfigureViewModel
 import com.alo.downloader.ui.home.HomeViewModel
 import com.alo.downloader.ui.library.LibraryViewModel
@@ -55,6 +56,7 @@ interface DesktopComponent {
     fun ytDlp(): YtDlpRuntime
     fun updates(): UpdateWork
     fun hiddenBrowser(): BackgroundBrowser
+    fun pictures(): Pictures
     fun viewModels(): Map<Class<*>, @JvmSuppressWildcards Provider<ViewModel>>
 
     @Component.Factory

@@ -115,7 +115,7 @@ fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit, sideBa
     }
 
     Row {
-        if (sideBar) {
+        if (sideBar && current?.route != Routes.VIEWER) {
             NavigationRail {
                 Spacer(Modifier.height(12.dp))
                 topLevel.forEach { item ->
