@@ -201,7 +201,11 @@ val portableZip by tasks.registering(Zip::class) {
 }
 
 tasks.test {
-    testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = providers.gradleProperty("alo.showOutput").isPresent
+    }
 }
 
 abstract class KeepOneSystem : TransformAction<TransformParameters.None> {
