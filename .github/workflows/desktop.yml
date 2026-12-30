@@ -66,20 +66,16 @@ jobs:
           "ALO_BUNDLE=$env:RUNNER_TEMP\陈 😀\ALO" >> $env:GITHUB_ENV
       # Most PCs still refuse paths over 260 characters; GitHub's do not.
       - run: reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 0 /f
-      - name: Test the engines
-        run: ./gradlew --configure-on-demand :desktop:host:test --tests "*.python.EnginesTest"
+      - name: Test the engines, here and over the internet
+        run: ./gradlew --configure-on-demand :desktop:host:test --tests "*.python.*"
         env:
           ALO_ENGINES_REQUIRED: "1"
+          ALO_LIVE: "1"
       - name: Test the app's engine classes
         if: "!cancelled()"
         run: ./gradlew :desktop:test --tests "*.DownloadEnginesTest"
         env:
           ALO_ENGINES_REQUIRED: "1"
-      - name: Test over the internet
-        if: "!cancelled()"
-        run: ./gradlew --configure-on-demand :desktop:host:test --tests "*.python.InternetTest"
-        env:
-          ALO_LIVE: "1"
       - name: Results
         if: always()
         shell: python
