@@ -3,14 +3,18 @@ package com.alo.downloader.host.windows
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.Advapi32Util
+import com.sun.jna.platform.win32.Kernel32
 import com.sun.jna.platform.win32.User32
+import com.sun.jna.platform.win32.WinBase
 import com.sun.jna.platform.win32.WinDef
+import com.sun.jna.platform.win32.WinNT
 import com.sun.jna.platform.win32.WinReg.HKEY_CURRENT_USER
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -33,6 +37,7 @@ import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import javax.swing.JFrame
 import javax.swing.SwingUtilities
+import kotlin.concurrent.thread
 
 /** The real calls, on a real Windows desktop (CI job system-windows). */
 class OnWindowsTest {
@@ -51,6 +56,45 @@ class OnWindowsTest {
         val file = File(folder.root, "logins.bin")
         SecretStore(file, cipher).edit(mapOf("a" to "x".repeat(200_000)))
         assertEquals(200_000, SecretStore(file, cipher).get("a")!!.length)
+    }
+
+    /** Holds [file] as a virus scanner does, for nobody else to open, move or delete. */
+    private fun hold(file: File, ms: Long) {
+        val handle = Kernel32.INSTANCE.CreateFile(file.path, WinNT.GENERIC_READ, 0, null, WinNT.OPEN_EXISTING, 0, null)
+        assertNotEquals(WinBase.INVALID_HANDLE_VALUE, handle)
+        thread {
+            Thread.sleep(ms)
+            Kernel32.INSTANCE.CloseHandle(handle)
+        }
+    }
+
+    @Test
+    fun `a virus scanner may hold files for seconds`() {
+        val file = File(folder.root, "logins.bin")
+        SecretStore(file, SecretCipher.ofThisUser()!!).edit(mapOf("a" to "1"))
+        hold(file, 2_000)
+        assertEquals("1", SecretStore(file, SecretCipher.ofThisUser()!!).get("a"))
+
+        val clip = File(folder.root, "clip.mp4").apply { writeText("clip") }
+        hold(clip, 2_000)
+        assertEquals("clip", FilePlacer(File(folder.root, "journal")).place(clip, folder.newFolder("chosen"), emptyList()).readText())
+    }
+
+    @Test
+    fun `an update does not start a cmd that lies in the current folder`() {
+        val planted = File("cmd.exe").absoluteFile
+        File(System.getenv("SystemRoot"), "System32/cmd.exe").copyTo(planted)
+        try {
+            val before = ProcessHandle.current().children().toList()
+            UpdateInstaller.start(File(folder.root, "none.msi"), File(folder.root, "none.exe"))
+            val started = ProcessHandle.current().children().toList() - before
+            val programs = started.map { it.info().command().get() }
+            started.forEach { it.destroyForcibly(); it.onExit().get(5, TimeUnit.SECONDS) }
+            assertEquals(1, programs.count { it.endsWith("cmd.exe", ignoreCase = true) })
+            assertFalse("$programs", programs.any { it.equals(planted.path, ignoreCase = true) })
+        } finally {
+            planted.delete()
+        }
     }
 
     @Test

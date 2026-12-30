@@ -8,8 +8,8 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.AccessDeniedException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
@@ -36,17 +36,17 @@ private object Dpapi : SecretCipher {
 /** Named secrets in one sealed file. */
 class SecretStore(private val file: File, private val cipher: SecretCipher) {
     private var values: Map<String, String>? = null
-    private var unreadable = false
 
     /** The saved secrets exist but cannot be opened. They are kept, also when new ones are saved. */
-    val isUnreadable: Boolean
-        @Synchronized get() {
-            load()
-            return unreadable
-        }
+    private var unreadable = false
 
     @Synchronized
-    fun get(name: String): String? = load()[name]
+    fun get(name: String): String? = try {
+        load()[name]
+    } catch (e: IOException) {
+        AppLog.write('W', "SecretStore", "Cannot read ${file.name} now", e)
+        null
+    }
 
     /** Saves all [changes] or none; null removes. @throws IOException when they could not be saved. */
     @Synchronized
@@ -60,10 +60,15 @@ class SecretStore(private val file: File, private val cipher: SecretCipher) {
 
     private fun load(): Map<String, String> = values ?: read().also { values = it }
 
+    /** @throws IOException when another program holds the file: that says nothing about what is in it. */
     private fun read(): Map<String, String> {
-        if (!file.exists()) return emptyMap()
+        val sealed = try {
+            whileBusy { Files.readAllBytes(file.toPath()) }
+        } catch (e: NoSuchFileException) {
+            return emptyMap()
+        }
         return try {
-            Json.decodeFromString(FORMAT, String(cipher.open(file.readBytes())))
+            Json.decodeFromString(FORMAT, String(cipher.open(sealed)))
         } catch (e: Exception) {
             AppLog.write('E', "SecretStore", "Cannot open ${file.name}; it is kept", e)
             unreadable = true
@@ -91,21 +96,9 @@ class SecretStore(private val file: File, private val cipher: SecretCipher) {
         move(temp, file)
     }
 
-    /** A virus scanner may hold a new file for a moment. */
-    private fun move(from: File, to: File) {
-        repeat(MOVE_TRIES - 1) {
-            try {
-                Files.move(from.toPath(), to.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-                return
-            } catch (_: AccessDeniedException) {
-                Thread.sleep(50)
-            }
-        }
-        Files.move(from.toPath(), to.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-    }
+    private fun move(from: File, to: File) = whileBusy { Files.move(from.toPath(), to.toPath(), ATOMIC_MOVE, REPLACE_EXISTING) }
 
     private companion object {
-        const val MOVE_TRIES = 10
         val FORMAT = MapSerializer(String.serializer(), String.serializer())
     }
 }

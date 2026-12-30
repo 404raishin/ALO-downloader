@@ -41,15 +41,30 @@ class SecretStoreTest {
         val before = file.readBytes()
         val other = SecretStore(file, Xor(9))
         assertNull(other.get("a"))
-        assertTrue(other.isUnreadable)
         assertArrayEquals(before, file.readBytes())
         assertEquals("1", SecretStore(file, Xor(7)).get("a"))
 
         other.edit(mapOf("a" to "new"))
-        assertFalse(other.isUnreadable)
         assertEquals("new", SecretStore(file, Xor(9)).get("a"))
         val aside = file.parentFile.listFiles()!!.single { "unreadable" in it.name }
         assertArrayEquals(before, aside.readBytes())
+    }
+
+    @Test
+    fun `a file that cannot be read just now is neither forgotten nor replaced`() {
+        SecretStore(file, Xor(7)).edit(mapOf("a" to "1"))
+        val away = File(folder.root, "away")
+        file.renameTo(away)
+        file.mkdir()
+        val store = SecretStore(file, Xor(7))
+        assertNull(store.get("a"))
+        assertThrows(IOException::class.java) { store.edit(mapOf("b" to "2")) }
+        file.delete()
+        away.renameTo(file)
+        assertEquals("1", store.get("a"))
+        store.edit(mapOf("b" to "2"))
+        assertEquals("1", SecretStore(file, Xor(7)).get("a"))
+        assertEquals(listOf(file.name), file.parentFile.list()!!.toList())
     }
 
     @Test

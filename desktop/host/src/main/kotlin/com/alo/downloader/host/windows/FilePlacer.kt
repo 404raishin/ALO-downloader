@@ -68,7 +68,7 @@ class FilePlacer(private val journal: File) {
             i++
             if (target.exists()) continue
             try {
-                synchronized(lock) { Files.move(file.toPath(), target.toPath()) }
+                whileBusy { synchronized(lock) { Files.move(file.toPath(), target.toPath()) } }
                 return target
             } catch (_: FileAlreadyExistsException) {
                 AppLog.write('D', "FilePlacer", "another download took ${target.name}")
