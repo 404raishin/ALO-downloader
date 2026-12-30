@@ -3,4 +3,5 @@
 <resources>
     <string name="queue_empty_body">Paste a link above, or drop one on this window.</string>
     <string name="play_in_player">Open in the video player</string>
+    <string name="engine_text_browser_android">ALO’s browser needs Microsoft Edge or Google Chrome on this computer</string>
 </resources>
