@@ -76,7 +76,8 @@ android {
         buildConfigField("boolean", "CURL_CFFI_BUNDLED", installCurlCffi.toString())
         // Where ALO looks for new versions of itself; the update test points it at the runner.
         val updateFeed = System.getenv("ALO_UPDATE_FEED")?.takeIf { it.isNotBlank() }
-            ?: "https://api.github.com/repos/404raishin/ALO-downloader/releases?per_page=20"
+            // As many as GitHub gives: the Windows releases are in the same list and must not push the phone's out.
+            ?: "https://api.github.com/repos/404raishin/ALO-downloader/releases?per_page=100"
         buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
     }
 
