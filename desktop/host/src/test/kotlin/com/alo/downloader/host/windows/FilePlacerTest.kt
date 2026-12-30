@@ -11,6 +11,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 class FilePlacerTest {
@@ -19,9 +20,11 @@ class FilePlacerTest {
     private val journal get() = File(folder.root, "journal")
     private val placer by lazy { FilePlacer(journal) }
 
+    private val count = AtomicInteger()
+
     @Before fun make() { root = folder.newFolder("chosen 视频") }
 
-    private fun work(name: String, text: String = name) = File(File(folder.root, "work/${System.nanoTime()}").apply { mkdirs() }, name).apply { writeText(text) }
+    private fun work(name: String, text: String = name) = File(File(folder.root, "work/${count.incrementAndGet()}").apply { mkdirs() }, name).apply { writeText(text) }
 
     @Test
     fun `makes sub folders and numbers names that are taken`() {
