@@ -101,3 +101,58 @@ jobs:
         env:
           ALO_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
         run: ./gradlew --stacktrace :desktop:host:test --rerun --tests '*host.browser*' :desktop:test --rerun --tests '*downloader.browser*' -i | grep -vE '^(Skipping|Caching|Build cache|Resolve|file or dir)'
+
+  # yt-dlp, gallery-dl and their tools as they are installed on a PC, with real downloads.
+  engines-windows:
+    name: Engines on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: desktop/build/bundle-downloads
+          key: desktop-bundle-${{ hashFiles('tools/desktop-bundle.py') }}
+      - name: Fill the bundle
+        run: |
+          python tools/desktop-bundle.py
+          # The folder of a Windows user called 陈, which an English Windows cannot spell in its old code page.
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\陈 😀" | Out-Null
+          Copy-Item -Recurse desktop\bundle\windows-x64 "$env:RUNNER_TEMP\陈 😀\ALO"
+          "ALO_BUNDLE=$env:RUNNER_TEMP\陈 😀\ALO" >> $env:GITHUB_ENV
+      # Most PCs still refuse paths over 260 characters; GitHub's do not.
+      - run: reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 0 /f
+      - name: Test the engines, here and over the internet
+        run: ./gradlew --configure-on-demand :desktop:host:test --tests "*.python.*"
+        env:
+          ALO_ENGINES_REQUIRED: "1"
+          ALO_LIVE: "1"
+      - name: Test the app's engine classes
+        if: "!cancelled()"
+        run: ./gradlew :desktop:test --tests "*.DownloadEnginesTest"
+        env:
+          ALO_ENGINES_REQUIRED: "1"
+      - name: Results
+        if: always()
+        shell: python
+        run: |
+          import glob, xml.etree.ElementTree as tree
+          for file in glob.glob("desktop/**/build/test-results/test/*Engines*.xml", recursive=True) + glob.glob("desktop/host/build/test-results/test/*InternetTest.xml"):
+              suite = tree.parse(file).getroot()
+              for case in suite.iter("testcase"):
+                  failure = case.find("failure")
+                  state = "FAILED" if failure is not None else "skipped" if case.find("skipped") is not None else "ok"
+                  print(state, case.get("time"), case.get("name"))
+                  if failure is not None:
+                      print(failure.text[:3000])
+              print(suite.findtext("system-out")[-20000:])
