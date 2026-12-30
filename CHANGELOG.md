@@ -5,6 +5,20 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### ALO updates itself
+
+- Why: the owner is tired of reinstalling, which also deleted the saved logins.
+- What: ALO looks for a newer release once a day and when it is opened, shows a card on the home screen and a notification, downloads it (goes on after a broken connection), checks the SHA-256 and the signing key, and opens Android's installer. Settings > About has "Check for a new version" and a switch. Needs the permission `REQUEST_INSTALL_PACKAGES`; every install is still confirmed by the user.
+- Files: `core/update/AppRelease.kt`, `update/AppUpdater.kt`, `update/AppUpdateWorkers.kt`, `ui/common/AppUpdateCard.kt`, `DownloadNotifier`, `AboutScreen`, `HomeScreen`, `MainActivity`.
+- Tests: `AppReleasesTest`, `AppUpdaterTest`, and `tools/update-test.py`, which updates a signed build over an older one on an emulator before each release and checks that a login and a download survive.
+
+### Releases need the fixed signing key
+
+- Why: the owner created the key. A release signed with a one-off key could not update the installed app and would cost the saved logins.
+- What: a release build stops when the key is missing, and also when the key is not the owner's (its SHA-256 is in the workflow) or the tag is not newer than the published ones.
+  Pushes no longer cancel a release build of the same branch.
+- Files: `.github/workflows/build.yml`, `tools/check_release.py`, `HANDOFF.md`, `README.md`.
+
 ### Share links of Threads, Facebook and Instagram
 
 - Why: `threads.com/share/CODE` failed with "could not list this page" on the owner's phone. Threads' share button makes these links; ALO only knew `/@user/post/CODE` and never opened the page.

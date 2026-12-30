@@ -13,3 +13,6 @@ build/
 .kotlin/
 __pycache__/
 *.pyc
+update-apks/
+update-shots/
+update-logcat.txt

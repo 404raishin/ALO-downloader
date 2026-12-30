@@ -99,6 +99,9 @@ data class AppSettings(
     val instagramSpeed: PaceSpeed = PaceSpeed.NORMAL,
     val updateChannel: UpdateChannel = UpdateChannel.STABLE,
     val autoUpdateEngines: Boolean = true,
+    /** Look for new versions of ALO itself. */
+    val checkAppUpdates: Boolean = true,
+    val lastAppUpdateNotified: String? = null,
     val lastEngineUpdateCheck: Long = 0,
     /** Last time a failed download made ALO update its engines and retry. */
     val lastEngineSelfUpdate: Long = 0,
@@ -196,6 +199,8 @@ object SettingKeys {
     val instagramSpeed = stringPreferencesKey("instagram_speed")
     val updateChannel = stringPreferencesKey("update_channel")
     val autoUpdateEngines = booleanPreferencesKey("auto_update_engines")
+    val checkAppUpdates = booleanPreferencesKey("check_app_updates")
+    val lastAppUpdateNotified = stringPreferencesKey("last_app_update_notified")
     val lastEngineUpdateCheck = longPreferencesKey("last_engine_update_check")
     val lastEngineSelfUpdate = longPreferencesKey("last_engine_self_update")
     val instagramWarningShown = booleanPreferencesKey("instagram_warning_shown")
@@ -273,6 +278,8 @@ class SettingsRepository @Inject constructor(@ApplicationContext context: Contex
             instagramSpeed = enumOf(this[k.instagramSpeed], d.instagramSpeed),
             updateChannel = enumOf(this[k.updateChannel], d.updateChannel),
             autoUpdateEngines = this[k.autoUpdateEngines] ?: d.autoUpdateEngines,
+            checkAppUpdates = this[k.checkAppUpdates] ?: d.checkAppUpdates,
+            lastAppUpdateNotified = this[k.lastAppUpdateNotified],
             lastEngineUpdateCheck = this[k.lastEngineUpdateCheck] ?: d.lastEngineUpdateCheck,
             lastEngineSelfUpdate = this[k.lastEngineSelfUpdate] ?: d.lastEngineSelfUpdate,
             instagramWarningShown = this[k.instagramWarningShown] ?: d.instagramWarningShown,

@@ -42,6 +42,7 @@ class DownloadNotifier @Inject constructor(@ApplicationContext private val conte
                 NotificationChannel(CHANNEL_PROGRESS, context.getString(R.string.channel_progress), NotificationManager.IMPORTANCE_LOW)
                     .apply { setShowBadge(false) },
                 NotificationChannel(CHANNEL_RESULT, context.getString(R.string.channel_result), NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CHANNEL_APP_UPDATE, context.getString(R.string.channel_app_update), NotificationManager.IMPORTANCE_DEFAULT),
             ),
         )
     }
@@ -56,12 +57,50 @@ class DownloadNotifier @Inject constructor(@ApplicationContext private val conte
             .setContentIntent(openAppIntent())
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(FOREGROUND_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            ForegroundInfo(FOREGROUND_ID, notification)
-        }
+        return dataSync(FOREGROUND_ID, notification)
     }
+
+    private fun dataSync(id: Int, notification: android.app.Notification): ForegroundInfo =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(id, notification)
+        }
+
+    fun appUpdateForegroundInfo(version: String, percent: Int): ForegroundInfo {
+        val notification = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(context.getString(R.string.app_update_downloading_title, version))
+            .setProgress(100, percent, percent == 0)
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(appUpdateIntent())
+            .build()
+        return dataSync(APP_UPDATE_PROGRESS_ID, notification)
+    }
+
+    fun showAppUpdate(version: String) =
+        showAppUpdate(context.getString(R.string.app_update_available, version), context.getString(R.string.app_update_notif_body))
+
+    fun showAppUpdateReady(version: String) =
+        showAppUpdate(context.getString(R.string.app_update_ready, version), context.getString(R.string.app_update_ready_notif_body))
+
+    fun showAppUpdateStopped(version: String) =
+        showAppUpdate(context.getString(R.string.app_update_stopped, version), context.getString(R.string.app_update_stopped_body))
+
+    private fun showAppUpdate(title: String, text: String) = notify(
+        APP_UPDATE_ID,
+        NotificationCompat.Builder(context, CHANNEL_APP_UPDATE)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setContentIntent(appUpdateIntent())
+            .build(),
+    )
+
+    private fun appUpdateIntent(): PendingIntent =
+        openAppIntent(MainActivity.EXTRA_APP_UPDATE.hashCode()) { putExtra(MainActivity.EXTRA_APP_UPDATE, true) }
 
     fun showProgress(task: DownloadTaskEntity) {
         val title = task.title ?: task.url
@@ -180,7 +219,10 @@ class DownloadNotifier @Inject constructor(@ApplicationContext private val conte
         const val CHANNEL_QUEUE = "queue"
         const val CHANNEL_PROGRESS = "progress"
         const val CHANNEL_RESULT = "result"
+        const val CHANNEL_APP_UPDATE = "app_update"
         const val FOREGROUND_ID = 1
+        const val APP_UPDATE_PROGRESS_ID = 2
+        const val APP_UPDATE_ID = 3
 
         fun formatEta(seconds: Long): String {
             val h = seconds / 3600

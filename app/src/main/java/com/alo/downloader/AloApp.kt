@@ -10,6 +10,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.video.VideoFrameDecoder
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.download.DownloadManager
+import com.alo.downloader.update.AppUpdateCheckWorker
 import com.alo.downloader.update.EngineUpdateWorker
 import com.alo.downloader.download.DownloadNotifier
 import com.alo.downloader.engine.ytdlp.YtDlpRuntime
@@ -70,7 +71,10 @@ class AloApp : Application(), Configuration.Provider, SingletonImageLoader.Facto
             }
         }
         appScope.launch {
-            EngineUpdateWorker.schedule(this@AloApp, settingsRepository.get().current().autoUpdateEngines)
+            val settings = settingsRepository.get().current()
+            EngineUpdateWorker.schedule(this@AloApp, settings.autoUpdateEngines)
+            // A debug build has another key and could not be updated.
+            AppUpdateCheckWorker.schedule(this@AloApp, settings.checkAppUpdates && !BuildConfig.DEBUG)
         }
     }
 

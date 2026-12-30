@@ -1,11 +1,14 @@
 package com.alo.downloader.di
 
 import android.content.Context
+import android.os.Build
 import androidx.room.Room
+import com.alo.downloader.BuildConfig
 import com.alo.downloader.data.db.AloDatabase
 import com.alo.downloader.data.db.FileDao
 import com.alo.downloader.data.db.TaskDao
 import com.alo.downloader.data.db.TemplateDao
+import com.alo.downloader.update.AppUpdateConfig
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -40,4 +43,11 @@ object AppModule {
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
+
+    @Provides
+    fun appUpdateConfig() = AppUpdateConfig(
+        feedUrl = BuildConfig.UPDATE_FEED,
+        installed = BuildConfig.VERSION_NAME,
+        abi = Build.SUPPORTED_64_BIT_ABIS.firstOrNull() ?: Build.SUPPORTED_ABIS.first(),
+    )
 }

@@ -19,7 +19,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -95,7 +94,7 @@ class EngineUpdater @Inject constructor(
         download(zipapp.url, partial)
         val problem = when {
             zipapp.size != null && partial.length() != zipapp.size -> "size ${partial.length()}, expected ${zipapp.size}"
-            !sha256(partial).equals(expected, ignoreCase = true) -> "checksum mismatch"
+            !partial.sha256().equals(expected, ignoreCase = true) -> "checksum mismatch"
             !YtDlpReleases.looksLikeZipapp(head(partial)) -> "not a zipapp"
             else -> null
         }
@@ -167,7 +166,7 @@ class EngineUpdater @Inject constructor(
         val partial = File(dir, release.fileName + ".part")
         download(release.url, partial)
         release.sha256?.let { expected ->
-            val actual = sha256(partial)
+            val actual = partial.sha256()
             if (!actual.equals(expected, ignoreCase = true)) {
                 partial.delete()
                 throw IOException("Checksum mismatch for ${release.fileName}")
@@ -217,19 +216,6 @@ class EngineUpdater @Inject constructor(
         )
         Log.i(TAG, "Engine update before retry: ${results.map { it.getOrNull() ?: it.exceptionOrNull()?.toString() }}")
         return results.any { it.getOrNull() is UpdateResult.Updated }
-    }
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                digest.update(buffer, 0, n)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private companion object {

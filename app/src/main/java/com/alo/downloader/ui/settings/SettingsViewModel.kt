@@ -12,6 +12,9 @@ import androidx.lifecycle.viewModelScope
 import com.alo.downloader.data.settings.AppSettings
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.download.DownloadManager
+import com.alo.downloader.update.AppUpdateDownloadWorker
+import com.alo.downloader.update.AppUpdateState
+import com.alo.downloader.update.AppUpdater
 import com.alo.downloader.download.OutputStorage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +30,7 @@ class SettingsViewModel @Inject constructor(
     private val storage: OutputStorage,
     private val taskDao: TaskDao,
     private val downloadManager: DownloadManager,
+    private val appUpdater: AppUpdater,
 ) : ViewModel() {
     val settings: StateFlow<AppSettings> = repository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
@@ -44,6 +48,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             repository.set(SettingKeys.wifiOnly, enabled)
             if (taskDao.pendingCount() > 0) downloadManager.kick()
+            (appUpdater.state.value as? AppUpdateState.Downloading)?.let { AppUpdateDownloadWorker.start(context, it.release, enabled) }
         }
     }
 

@@ -165,8 +165,8 @@ a tag such as `v0.1.0-beta.2` in *release_tag* (a `-` in the tag marks it as a p
 Tags are `vX.Y.Z` or `vX.Y.Z-beta.N`; the app's version comes from the tag.
 
 Release signing uses these repository secrets. `bash tools/setup-signing.sh`, run once on your own
-computer, creates the key and stores them; back up `~/alo-signing`. Without them each release gets
-a one-off key: it installs, but cannot update an older one, and uninstalling deletes ALO's logins.
+computer, creates the key and stores them; back up `~/alo-signing`. Without them a release
+build fails: another key could not update the installed app, and uninstalling deletes its logins.
 
 | Secret | Content |
 |---|---|
