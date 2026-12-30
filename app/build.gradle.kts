@@ -134,6 +134,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Code the Windows version uses too; see desktop/README.md.
+    sourceSets.getByName("main").kotlin.srcDir(rootProject.file("shared/src/main/kotlin"))
+
     buildFeatures {
         compose = true
         buildConfig = true

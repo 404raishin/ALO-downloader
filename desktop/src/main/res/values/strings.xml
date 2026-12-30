@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts that differ from the phone version. Same names as in app/src/main/res/values. -->
+<resources>
+    <string name="queue_empty_body">Paste a link above, or drop one on this window.</string>
+</resources>

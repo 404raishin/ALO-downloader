@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="queue_empty_body">在上面粘贴链接，或把链接拖到这个窗口。</string>
+</resources>
