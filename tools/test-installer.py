@@ -20,7 +20,7 @@ from PIL import ImageGrab
 
 OLD, NEW = (str(Path(p).resolve()) for p in sys.argv[1:3])
 LOCAL = Path(os.environ["LOCALAPPDATA"])
-APP = LOCAL / "Programs" / "ALO"
+APP = LOCAL / "ALO Downloader"
 DATA = LOCAL / "ALO"
 KEPT = DATA / "kept-by-test.txt"
 user32 = ctypes.windll.user32
@@ -109,7 +109,7 @@ def start_alo():
 
 
 expect("installs without a question", msiexec("install", "/i", OLD) == 0)
-expect("it is in the user's own programs folder", (APP / "ALO.exe").exists())
+expect("it is in the user's own folder", (APP / "ALO.exe").exists())
 expect(f"Windows lists it: {installed()}", installed() == ["0.1.1"])
 menu = list((Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs").rglob("ALO.lnk"))
 desktop = Path(powershell("[Environment]::GetFolderPath('Desktop')")) / "ALO.lnk"
@@ -176,5 +176,5 @@ code = powershell(f"""
 $who = New-Object PSCredential 'alotest', (ConvertTo-SecureString '{secret}' -AsPlainText -Force)
 (Start-Process msiexec -ArgumentList '/i {public}\\alo.msi /qn /norestart' -WorkingDirectory '{public}' `
   -Credential $who -LoadUserProfile -Wait -PassThru).ExitCode""")
-there = Path("C:/Users/alotest/AppData/Local/Programs/ALO/ALO.exe")
+there = Path("C:/Users/alotest/AppData/Local/ALO Downloader/ALO.exe")
 expect(f"an ordinary user can install it (exit code {code})", code == "0" and there.exists())

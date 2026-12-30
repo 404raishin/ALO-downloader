@@ -109,10 +109,9 @@ compose.desktop {
                 menuGroup = "ALO"
                 shortcut = true
                 perUserInstall = true
-                // In the user's AppData\Local. The default is ALO, where the logins and the library are,
-                // and uninstalling deletes the whole install folder. Doubled, as jpackage's argument
-                // file takes a single backslash away.
-                installationPath = "Programs\\\\ALO"
+                // In the user's AppData\Local. Not the default, "ALO": there are the logins and the
+                // library, and uninstalling deletes the whole install folder. WiX refuses "Programs\ALO".
+                installationPath = "ALO Downloader"
                 iconFile.set(layout.projectDirectory.file("icons/alo.ico"))
                 // Never change it: Windows finds the installed ALO by it.
                 upgradeUuid = "983a6ad1-2e96-433b-94fd-61a0ab1b523e"

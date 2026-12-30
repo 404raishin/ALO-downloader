@@ -47,6 +47,14 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Look at the network cost interface (temporary)
+        run: |
+          Get-ChildItem 'Registry::HKEY_CLASSES_ROOT\Interface' | Where-Object { $_.PSChildName -like '{DCB0*570F*' } | ForEach-Object { "$($_.PSChildName) $($_.GetValue(''))" }
+          Get-ChildItem 'Registry::HKEY_CLASSES_ROOT\CLSID\{DCB00C01-570F-4A9B-8D69-199FDBA5723B}' | ForEach-Object { "$($_.PSChildName) $($_.GetValue('')) $($_.GetValue('ThreadingModel'))" }
+          $o = [Activator]::CreateInstance([Type]::GetTypeFromCLSID('DCB00C01-570F-4A9B-8D69-199FDBA5723B'))
+          $u = [Runtime.InteropServices.Marshal]::GetIUnknownForObject($o)
+          foreach ($id in 'DCB00000-570F-4A9B-8D69-199FDBA5723B','DCB00008-570F-4A9B-8D69-199FDBA5723B') { $g=[Guid]$id; $p=[IntPtr]::Zero; "$id {0:x8}" -f [Runtime.InteropServices.Marshal]::QueryInterface($u, [ref]$g, [ref]$p) }
+          Get-Service netprofm,DusmSvc,NlaSvc | Format-Table -AutoSize
       # Folder window, DPAPI, Explorer and the rest on a real desktop; pictures are in the log.
       - name: Test
         shell: bash

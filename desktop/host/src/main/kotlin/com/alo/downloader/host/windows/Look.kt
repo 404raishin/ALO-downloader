@@ -3,6 +3,8 @@ package com.alo.downloader.host.windows
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.Advapi32Util
+import com.sun.jna.platform.win32.User32
+import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.platform.win32.WinReg.HKEY_CURRENT_USER
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.win32.StdCallLibrary
@@ -33,6 +35,12 @@ data class Look(val dark: Boolean, val accent: Int?) {
         fun darkTitleBar(window: Long, dark: Boolean) {
             windows("Title bar colour", Unit) {
                 check("DwmSetWindowAttribute", Dwm.INSTANCE.DwmSetWindowAttribute(Pointer(window), USE_DARK_TITLE_BAR, IntByReference(if (dark) 1 else 0), Int.SIZE_BYTES))
+                // Without this the old colour stays until the user clicks another window.
+                val handle = WinDef.HWND(Pointer(window))
+                val active = User32.INSTANCE.GetForegroundWindow() == handle
+                for (state in listOf(!active, active)) {
+                    User32.INSTANCE.SendMessage(handle, WM_NCACTIVATE, WinDef.WPARAM(if (state) 1 else 0), WinDef.LPARAM(0))
+                }
             }
         }
 
@@ -44,6 +52,7 @@ data class Look(val dark: Boolean, val accent: Int?) {
         }
 
         private const val USE_DARK_TITLE_BAR = 20
+        private const val WM_NCACTIVATE = 0x86
     }
 
     @Suppress("FunctionName")

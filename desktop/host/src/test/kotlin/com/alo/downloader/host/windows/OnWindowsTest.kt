@@ -143,16 +143,15 @@ class OnWindowsTest {
     fun `messages, taskbar and window calls work`() = withWindow { window, handle ->
         val image = BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB).apply { createGraphics().apply { color = Color.BLUE; fillRect(0, 0, 32, 32) } }
         Messages.create(image, "ALO", listOf("打开" to {})) { }!!.use { messages ->
-            messages.show("a", "Saved", "视频.mp4")
+            // The build machine has "do not disturb" on; its button has the focus in the notification centre.
+            press(KeyEvent.VK_WINDOWS, KeyEvent.VK_N)
+            press(KeyEvent.VK_SPACE)
+            press(KeyEvent.VK_ESCAPE)
             Look.darkTitleBar(handle, true)
             taskbarProgress(window, 40)
+            messages.show("a", "Saved", "视频.mp4")
             Thread.sleep(2500)
             shot("message")
-            // The build machine has "do not disturb" on: look in the notification centre (Windows+N).
-            Robot().apply { keyPress(KeyEvent.VK_WINDOWS); keyPress(KeyEvent.VK_N); keyRelease(KeyEvent.VK_N); keyRelease(KeyEvent.VK_WINDOWS) }
-            Thread.sleep(2500)
-            shot("message-centre")
-            Robot().apply { keyPress(KeyEvent.VK_ESCAPE); keyRelease(KeyEvent.VK_ESCAPE) }
             taskbarProgress(window, null)
         }
         SwingUtilities.invokeAndWait { window.extendedState = JFrame.ICONIFIED }
@@ -160,6 +159,11 @@ class OnWindowsTest {
         bringToFront(handle)
         Thread.sleep(1000)
         assertFalse(window.extendedState and JFrame.ICONIFIED != 0)
+    }
+
+    private fun press(vararg keys: Int) {
+        Robot().run { keys.forEach(::keyPress); keys.reversed().forEach(::keyRelease) }
+        Thread.sleep(1500)
     }
 
     private fun withWindow(test: (JFrame, Long) -> Unit) {
