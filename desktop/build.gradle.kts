@@ -53,6 +53,8 @@ kotlin {
 
 sourceSets.main {
     resources.srcDir(generateAlo.map { it.outputDir.dir("resources") })
+    // The page script both versions run on Instagram and Threads.
+    resources.srcDir(rootProject.file("app/src/main/assets"))
 }
 
 dependencies {

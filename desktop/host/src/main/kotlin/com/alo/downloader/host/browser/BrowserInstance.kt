@@ -54,9 +54,10 @@ class BrowserInstance private constructor(
     private suspend fun prepare() {
         cdp.listen(null, ::onTargetEvent)
         cdp.send("Target.setDiscoverTargets", buildJsonObject { put("discover", true) })
+        val userAgent = cdp.send("Browser.getVersion").text("userAgent").orEmpty()
+        File(profile, USER_AGENT_FILE).writeText(userAgent.replace(HEADLESS, ""))
         if (!hidden) return
         cdp.send("Browser.setDownloadBehavior", buildJsonObject { put("behavior", "deny") })
-        val userAgent = cdp.send("Browser.getVersion").text("userAgent").orEmpty()
         // Without a window the browser calls itself "HeadlessChrome". The same login used from the
         // login window would look like a second device, so hidden pages give the usual name.
         if (HEADLESS in userAgent) identity = Identity(userAgent.replace(HEADLESS, ""), readClientHints())
@@ -169,6 +170,11 @@ class BrowserInstance private constructor(
 
         /** Which process uses the profile: "pid start-time". */
         private const val PROCESS_FILE = "alo-process.txt"
+
+        private const val USER_AGENT_FILE = "alo-user-agent.txt"
+
+        /** What the browser last started on [profile] calls itself towards sites, or null. */
+        fun userAgent(profile: File): String? = runCatching { File(profile, USER_AGENT_FILE).readText() }.getOrNull()?.ifBlank { null }
 
         private const val CLIENT_HINTS_JS =
             "navigator.userAgentData ? navigator.userAgentData.getHighEntropyValues(['architecture','bitness','model','platformVersion','uaFullVersion','fullVersionList','wow64','formFactors']) : null"

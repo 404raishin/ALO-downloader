@@ -71,7 +71,7 @@ class InstagramEngine @Inject constructor(
             Log.i(TAG, "${job.taskId}: listed address failed, opening the post: ${error.message}")
         }
         if (!InstagramLinks.isPost(job.url)) return failure(FailureReason.NO_MEDIA, "ALO's browser could not list this page")
-        if (!BrowserProcess.supported) return failure(FailureReason.ENGINE_UNAVAILABLE, "ALO's browser needs Android 9 or newer")
+        if (!BrowserProcess.supported) return failure(FailureReason.ENGINE_UNAVAILABLE, BrowserProcess.MISSING)
         listener.onProgress(EngineProgress(line = "[ALO] Opening the post in ALO's browser"))
         // Picked files got here without a turn (see DownloadExecutor).
         val ownTurn = picked.isNotEmpty()
