@@ -75,6 +75,7 @@ jobs:
           mv desktop/build/portable-zip/ALO-portable.zip msi/portable.zip
           ls -l msi
       - name: Try them
+        timeout-minutes: 12
         run: |
           pip install --quiet pillow
           python tools/test-installer.py msi/1.msi msi/2.msi msi/portable.zip

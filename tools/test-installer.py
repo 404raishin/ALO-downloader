@@ -10,11 +10,9 @@ import io
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
-import uuid
 import zipfile
 from pathlib import Path
 
@@ -197,18 +195,14 @@ for folder in ("My apps (new) & more", "我的 软件 é"):
     expect(f"the portable ALO starts in '{folder}': {seen}", seen)
     time.sleep(2)
 
-# Without administrator rights: a new, ordinary user.
-public = Path(os.environ["PUBLIC"])
-shutil.copy(NEW, public / "alo.msi")
-# Over 14 characters "net user" asks a question.
-secret = "Aa1-" + uuid.uuid4().hex[:10]
-subprocess.run(["net", "user", "alotest", secret, "/add"], capture_output=True)
-code = powershell(f"""
-$who = New-Object PSCredential 'alotest', (ConvertTo-SecureString '{secret}' -AsPlainText -Force)
-(Start-Process msiexec -ArgumentList '/i {public}\\alo.msi /qn /norestart' -WorkingDirectory '{public}' `
-  -Credential $who -LoadUserProfile -Wait -PassThru).ExitCode""")
-there = Path("C:/Users/alotest/AppData/Local/ALO Downloader/ALO.exe")
-expect(f"an ordinary user can install it (exit code {code})", code == "0" and there.exists())
+# Without administrator rights, as on most PCs.
+log = Path("msi-plain.log").resolve()
+subprocess.run(["runas", "/trustlevel:0x20000", f'msiexec /i "{NEW}" /qn /norestart /l*v "{log}"'], capture_output=True, timeout=60)
+wait("the installation without administrator rights", lambda: installed() == ["0.1.2"] and (APP / "ALO.exe").exists(), 90)
+lines = log.read_text("utf-16", "replace").splitlines() if log.exists() else ["no log"]
+print("\n".join("   " + l[:200] for l in lines if re.search("Privileged|elevated|status:|MainEngineThread is", l)))
+if failures:
+    print("\n".join(lines[-40:]))
 
 if failures:
     sys.exit("FAILED: " + "; ".join(failures))
