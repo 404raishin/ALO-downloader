@@ -53,11 +53,14 @@ class SingleInstance private constructor(private val lock: RandomAccessFile, pri
             val secret = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
             address.writeText("${server.localPort}\n$secret\n${ProcessHandle.current().pid()}")
             thread(name = "single-instance", isDaemon = true) {
-                while (!server.isClosed) {
-                    try {
-                        server.accept().use { answer(it, secret, onStart) }
-                    } catch (e: Exception) {
-                        if (!server.isClosed) AppLog.write('W', "SingleInstance", "A second start failed: $e")
+                // Used here, or the garbage collector would close it and a second ALO could start.
+                lock.use {
+                    while (!server.isClosed) {
+                        try {
+                            server.accept().use { answer(it, secret, onStart) }
+                        } catch (e: Exception) {
+                            if (!server.isClosed) AppLog.write('W', "SingleInstance", "A second start failed: $e")
+                        }
                     }
                 }
             }

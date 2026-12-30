@@ -29,6 +29,15 @@ class SingleInstanceTest {
     }
 
     @Test
+    fun `stays the only one when nobody keeps the result`() {
+        val got = LinkedBlockingQueue<List<String>>()
+        SingleInstance.claim(folder.root, emptyList()) { got += it }
+        repeat(5) { System.gc(); Thread.sleep(100) }
+        assertEquals("handed over", start("x"))
+        assertEquals(listOf("x"), got.poll(5, TimeUnit.SECONDS))
+    }
+
+    @Test
     fun `nobody without the secret gets through`() {
         val got = LinkedBlockingQueue<List<String>>()
         SingleInstance.claim(folder.root, emptyList()) { got += it }!!.use {

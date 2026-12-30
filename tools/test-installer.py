@@ -119,14 +119,17 @@ menu = list((Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Program
 desktop = Path(powershell("[Environment]::GetFolderPath('Desktop')")) / "ALO.lnk"
 expect(f"start menu {menu} and desktop shortcut", len(menu) == 1 and desktop.exists())
 size = sum(f.stat().st_size for f in APP.rglob("*") if f.is_file())
+sizes = sorted(((f.stat().st_size >> 20, f.name) for f in APP.rglob("*") if f.is_file()), reverse=True)
+print("INFO biggest files (MB):", sizes[:14])
 print(f"INFO msi {os.path.getsize(OLD) >> 20} MB, installed {size >> 20} MB")
 
 first = start_alo()
 shot("installed")
 print("INFO processes", processes())
 KEPT.write_text("logins")
-second = subprocess.run([str(APP / "ALO.exe"), "https://example.com/video"], timeout=60)
-expect("a second start hands over and ends", second.returncode == 0 and [p for p, _ in windows("ALO")] == [first])
+second = subprocess.Popen([str(APP / "ALO.exe"), "https://example.com/video"])
+wait("the end of a second start", lambda: second.poll() is not None)
+expect("a second start hands over", second.returncode == 0 and [p for p, _ in windows("ALO")] == [first])
 
 expect("updates while ALO runs", msiexec("update", "/i", NEW) == 0)
 expect(f"only the new version is left: {installed()}", installed() == ["0.1.2"])

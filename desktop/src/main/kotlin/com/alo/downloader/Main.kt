@@ -7,6 +7,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import com.alo.downloader.host.windows.Folders
@@ -28,7 +29,7 @@ fun main(arguments: Array<String>) {
         exitProcess(0)
     }
     application {
-        Window(onCloseRequest = ::exitApplication, title = "ALO") {
+        Window(onCloseRequest = ::exitApplication, title = "ALO", icon = painterResource(R.drawable.alo_logo)) {
             MaterialTheme { Surface { Box(Modifier.fillMaxSize(), Alignment.Center) { Text("ALO ${BuildConfig.VERSION_NAME}") } } }
         }
     }
