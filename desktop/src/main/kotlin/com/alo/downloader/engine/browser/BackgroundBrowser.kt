@@ -9,7 +9,6 @@ import com.alo.downloader.host.browser.HiddenBrowser
 import com.alo.downloader.host.browser.PageOptions
 import com.alo.downloader.platform.AppDirs
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,7 +21,7 @@ class BackgroundBrowser(
 ) {
     @Inject
     constructor(dirs: AppDirs, cookies: BrowserCookies, settings: SettingsRepository) : this(
-        HiddenBrowser(File(dirs.data, "browser/hidden"), find = BrowserProcess::executable),
+        HiddenBrowser(BrowserProcess.hiddenProfile(dirs), find = BrowserProcess::executable),
         cookies::collect,
         { settings.current().activeProxy },
     )

@@ -29,9 +29,6 @@ object BrowserProcess {
     /** True when the background browser can run in its own process on this device. */
     val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
 
-    /** Why pages cannot be opened when it is not [supported]. */
-    const val MISSING = "ALO's browser needs Android 9 or newer"
-
     /** True when this code runs in the background browser process. */
     fun isCurrent(): Boolean = currentProcessName()?.endsWith(":$NAME") == true
 

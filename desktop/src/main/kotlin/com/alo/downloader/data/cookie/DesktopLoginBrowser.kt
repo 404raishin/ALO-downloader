@@ -37,8 +37,8 @@ class DesktopLoginBrowser(
 ) : LoginBrowser {
     @Inject
     constructor(dirs: AppDirs, settings: SettingsRepository) : this(
-        File(dirs.data, "browser/login"),
-        File(dirs.data, "browser/hidden"),
+        BrowserProcess.loginProfile(dirs),
+        BrowserProcess.hiddenProfile(dirs),
         executable = BrowserProcess::executable,
         proxy = { settings.current().activeProxy },
     )
@@ -47,7 +47,9 @@ class DesktopLoginBrowser(
 
     /** One browser at a time can use the profile. */
     private val lock = Mutex()
-    private var window: LoginWindow? = null
+    @Volatile private var window: LoginWindow? = null
+
+    val current: LoginWindow? get() = window
 
     @Volatile private var held: List<CookieEntry> = emptyList()
 

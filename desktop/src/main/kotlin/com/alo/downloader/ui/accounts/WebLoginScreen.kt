@@ -68,7 +68,6 @@ fun WebLoginScreen(
     // A login the site refused is still in the browser when this opens; it only counts once it changes.
     var loginAtOpen by remember { mutableStateOf<Set<String>?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var triedOtherWay by remember { mutableStateOf(false) }
     val warningShown by viewModel.instagramWarningShown.collectAsStateWithLifecycle()
     var showWarningDialog by remember { mutableStateOf(true) }
 
@@ -106,26 +105,74 @@ fun WebLoginScreen(
         }
     }
 
+    LoginWindowPage(
+        platform = platform,
+        label = label,
+        state = state,
+        address = address.takeIf { siteMode },
+        detected = detected,
+        saving = saving,
+        onClose = onDone,
+        onSave = save,
+        onAddressChange = { address = it },
+        onGo = login::go,
+        onReload = login::reload,
+        onShow = login::show,
+        onOpenAgain = { login.open(homeUrl) },
+        // The site's home page shows the login form when signed out.
+        otherWay = if (siteMode) homeUrl else platform.domains.firstOrNull()?.let { "https://www.$it/" } ?: homeUrl,
+    )
+
+    if (platform == Platform.INSTAGRAM && !warningShown && showWarningDialog) {
+        val understood = { showWarningDialog = false; viewModel.markInstagramWarningShown() }
+        AlertDialog(
+            onDismissRequest = understood,
+            title = { Text(stringResource(R.string.instagram_warning_title)) },
+            text = { Text(stringResource(R.string.instagram_warning)) },
+            confirmButton = { TextButton(onClick = understood) { Text(stringResource(R.string.understood)) } },
+        )
+    }
+}
+
+/** [address] is null when the platform is fixed. */
+@Composable
+internal fun LoginWindowPage(
+    platform: Platform,
+    label: String,
+    state: LoginWindowState,
+    address: String?,
+    detected: Boolean,
+    saving: Boolean,
+    onClose: () -> Unit,
+    onSave: () -> Unit,
+    onAddressChange: (String) -> Unit,
+    onGo: (String) -> Unit,
+    onReload: () -> Unit,
+    onShow: () -> Unit,
+    onOpenAgain: () -> Unit,
+    otherWay: String,
+) {
+    var triedOtherWay by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.action_login_platform, label)) },
                 navigationIcon = {
-                    IconButton(onClick = onDone) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
+                    IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
                 },
                 actions = {
-                    IconButton(onClick = login::reload, enabled = state.phase == Phase.OPEN) { Icon(Icons.Outlined.Refresh, stringResource(R.string.reload)) }
-                    TextButton(onClick = save, enabled = !saving && (state.phase == Phase.OPEN || state.phase == Phase.CLOSED)) { Text(stringResource(R.string.save)) }
+                    IconButton(onClick = onReload, enabled = state.phase == Phase.OPEN) { Icon(Icons.Outlined.Refresh, stringResource(R.string.reload)) }
+                    TextButton(onClick = onSave, enabled = !saving && (state.phase == Phase.OPEN || state.phase == Phase.CLOSED)) { Text(stringResource(R.string.save)) }
                 },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            if (siteMode) {
+            if (address != null) {
                 AddressBar(
                     address = address,
-                    onAddressChange = { address = it },
-                    onGo = { SiteAddress.normalize(address)?.let(login::go) },
+                    onAddressChange = onAddressChange,
+                    onGo = { SiteAddress.normalize(address)?.let(onGo) },
                 )
             }
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -137,16 +184,15 @@ fun WebLoginScreen(
                 LoginProblemCard(
                     text = loginProblemText(kind, detail, label),
                     showImportHint = triedOtherWay,
-                    onReload = login::reload,
+                    onReload = onReload,
                     onOtherWay = {
                         triedOtherWay = true
-                        // The site's home page shows the login form when signed out.
-                        login.go(if (siteMode) homeUrl else platform.domains.firstOrNull()?.let { "https://www.$it/" } ?: homeUrl)
+                        onGo(otherWay)
                     },
                 )
             }
             if (detected) {
-                Button(onClick = save, enabled = !saving, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Button(onClick = onSave, enabled = !saving, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                     Text(stringResource(R.string.login_detected_save))
                 }
             }
@@ -167,20 +213,10 @@ fun WebLoginScreen(
                 )
                 when (state.phase) {
                     Phase.STARTING -> Unit
-                    Phase.OPEN -> FilledTonalButton(onClick = login::show) { Text(stringResource(R.string.login_window_show)) }
-                    else -> FilledTonalButton(onClick = { login.open(homeUrl) }, enabled = !saving) { Text(stringResource(R.string.login_window_again)) }
+                    Phase.OPEN -> FilledTonalButton(onClick = onShow) { Text(stringResource(R.string.login_window_show)) }
+                    else -> FilledTonalButton(onClick = onOpenAgain, enabled = !saving) { Text(stringResource(R.string.login_window_again)) }
                 }
             }
         }
-    }
-
-    if (platform == Platform.INSTAGRAM && !warningShown && showWarningDialog) {
-        val understood = { showWarningDialog = false; viewModel.markInstagramWarningShown() }
-        AlertDialog(
-            onDismissRequest = understood,
-            title = { Text(stringResource(R.string.instagram_warning_title)) },
-            text = { Text(stringResource(R.string.instagram_warning)) },
-            confirmButton = { TextButton(onClick = understood) { Text(stringResource(R.string.understood)) } },
-        )
     }
 }

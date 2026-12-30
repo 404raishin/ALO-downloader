@@ -12,4 +12,5 @@
     <string name="login_window_failed">The login window did not open: %1$s</string>
     <string name="login_note_youtube">Google may refuse to sign you in here. If it does, log in to YouTube with your own browser, export its cookies and import the file under Accounts.</string>
     <string name="pref_proxy_summary">Used for downloads, engine updates, Telegram, pictures in the picker, and ALO\'s login and hidden browser. The browsers can sign in to an http or https proxy, but not to a socks one: with user:password@ in a socks address they connect directly. Telegram accounts need an http, https or socks5 proxy; with socks4 they connect directly.</string>
+    <string name="engine_text_browser_android">ALO’s browser needs Microsoft Edge or Google Chrome on this computer</string>
 </resources>

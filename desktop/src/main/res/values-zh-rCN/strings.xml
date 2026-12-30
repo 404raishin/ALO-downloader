@@ -11,4 +11,5 @@
     <string name="login_window_failed">登录窗口没有打开：%1$s</string>
     <string name="login_note_youtube">Google 可能会拒绝在这里登录。如果登录不了，请用你自己的浏览器登录 YouTube，导出 cookies，再在“账号”里导入。</string>
     <string name="pref_proxy_summary">用于下载、引擎更新、Telegram、选择界面里的图片，以及 ALO 的登录浏览器和隐藏浏览器。浏览器可以登录 http 或 https 代理，但不能登录 socks 代理：socks 地址里带有“用户名:密码@”时，它们会直接连接。Telegram 账号需要 http、https 或 socks5 代理；使用 socks4 时会直接连接。</string>
+    <string name="engine_text_browser_android">ALO 的浏览器需要这台电脑装有 Microsoft Edge 或 Google Chrome</string>
 </resources>
