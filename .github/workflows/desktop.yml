@@ -3,10 +3,32 @@ on:
   push:
     branches: ["claude/desktop-wip-python"]
 jobs:
-  engines-windows:
+  bench:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - run: python tools/explore.py bench
+        env: { PYTHONUTF8: "1" }
+  engines-windows:
+    name: Engines on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
       - run: python tools/explore.py
+      - run: python tools/desktop-bundle.py
+      - run: dir desktop\bundle\windows-x64\*, desktop\bundle\windows-x64\tools, desktop\bundle\windows-x64\python, desktop\bundle\windows-x64\licenses | Format-Table Length, Name
+      # Most PCs still refuse paths over 260 characters.
+      - run: reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 0 /f
+      - run: ./gradlew --stacktrace --configure-on-demand :desktop:host:test --tests "*python*"
         env:
-          GH_TOKEN: ${{ github.token }}
+          ALO_BUNDLE: ${{ github.workspace }}\desktop\bundle\windows-x64
+          ALO_ENGINES_REQUIRED: "1"
+      - if: always()
+        run: python tools/results.py desktop/host/build/test-results/test 9000
+        env: { PYTHONUTF8: "1" }
