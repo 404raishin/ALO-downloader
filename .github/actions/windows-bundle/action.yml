@@ -1,0 +1,21 @@
+name: Java, Python and ALO's bundle on Windows
+description: Sets up the build and fills desktop/bundle, from the cache when nothing in it has changed.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "17"
+    - uses: gradle/actions/setup-gradle@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+    - uses: actions/cache@v4
+      id: bundle
+      with:
+        path: desktop/bundle/windows-x64
+        key: windows-bundle-${{ hashFiles('tools/desktop-bundle.py', 'desktop/python-requirements.txt', 'desktop/host/src/main/python/**', 'app/src/main/python/**', 'app/build.gradle.kts') }}
+    - if: steps.bundle.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: python tools/desktop-bundle.py

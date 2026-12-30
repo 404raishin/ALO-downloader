@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The real installer on a real Windows: installs ALO, starts it, updates it while it runs, checks
-that its data stays, and uninstalls it. Needs Pillow.
+"""The real installer on a real Windows: installs ALO, downloads with it from a server on this
+computer, updates it while it downloads, checks that its data stays, and uninstalls it. Needs Pillow.
 Usage: test-installer.py old.msi new.msi portable.zip   (versions 0.1.0-beta.1 and 0.1.0-beta.2)
+       test-installer.py release.msi                    (only: install, download, uninstall)
 """
 import base64
 import ctypes
@@ -10,23 +11,136 @@ import io
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from PIL import ImageGrab
 
 sys.stdout.reconfigure(encoding="utf-8")
-OLD, NEW = (str(Path(p).resolve()) for p in sys.argv[1:3])
-PORTABLE = sys.argv[3]
+OLD, NEW = (str(Path(p).resolve()) for p in (sys.argv[1:3] * 2)[:2])
+PORTABLE = sys.argv[3] if len(sys.argv) > 3 else None
 LOCAL = Path(os.environ["LOCALAPPDATA"])
 APP = LOCAL / "ALO Downloader"
 DATA = LOCAL / "ALO"
 KEPT = DATA / "kept-by-test.txt"
+SAVED = Path.home() / "Downloads/ALO"
+CLIP = (Path(__file__).resolve().parent.parent / "testdata/alo-test-clip.mp4").read_bytes()
+SLOW_BYTES = 6_000_000
+BEGAN = time.time()
 user32 = ctypes.windll.user32
 failures = []
+ranges = []
+
+
+class Site(BaseHTTPRequestHandler):
+    """Any .mp4 is the test clip; one called slow… takes 12 seconds."""
+
+    def do_GET(self):
+        slow = "/slow" in self.path
+        # An empty MP4 box makes the clip bigger and still playable.
+        rest = SLOW_BYTES - len(CLIP)
+        body = CLIP + rest.to_bytes(4, "big") + b"free" + bytes(rest - 8) if slow else CLIP
+        begin = re.match(r"bytes=(\d+)-", self.headers.get("Range", ""))
+        first = int(begin[1]) if begin else 0
+        ranges.append((self.path, first))
+        self.send_response(206 if begin else 200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        if begin:
+            self.send_header("Content-Range", f"bytes {first}-{len(body) - 1}/{len(body)}")
+        self.send_header("Content-Length", str(len(body) - first))
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        try:
+            step = SLOW_BYTES // 120 if slow else len(body)
+            for at in range(first, len(body), step):
+                self.wfile.write(body[at:at + step])
+                if slow:
+                    time.sleep(0.1)
+        except OSError:
+            pass  # ALO was killed.
+
+    do_HEAD = do_GET
+
+    def log_message(self, *_):
+        pass
+
+
+site = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+threading.Thread(target=site.serve_forever, daemon=True).start()
+
+
+def link(name):
+    return f"http://127.0.0.1:{site.server_port}/{name}.mp4"
+
+
+def tasks():
+    """ALO's own list of downloads: link to state."""
+    try:
+        with sqlite3.connect(f"file:{(DATA / 'alo.db').as_posix()}?mode=ro", uri=True) as db:
+            return dict(db.execute("SELECT url, status FROM tasks"))
+    except sqlite3.Error as error:
+        return {"error": str(error)}
+
+
+def saved(name):
+    return [f for f in SAVED.rglob("*") if f.is_file() and f.name.startswith(name)]
+
+
+def give(name):
+    """What another program does that opens ALO with a link."""
+    subprocess.run([str(APP / "ALO.exe"), link(name)], timeout=60)
+
+
+def downloaded(name, seconds=90):
+    done = wait(f"the download of {name}", lambda: tasks().get(link(name)) in ("COMPLETED", "FAILED"), seconds)
+    size = SLOW_BYTES if name.startswith("slow") else len(CLIP)
+    files = [(f.name, f.stat().st_size) for f in saved(name)]
+    expect(f"{name} is saved in Downloads: {files}, {tasks()}", done and len(files) == 1 and files[0][1] > min(size, len(CLIP)) * 0.8)
+
+
+def running(name):
+    wait(f"{name} running", lambda: any(path == f"/{name}.mp4" for path, _ in ranges) and tasks().get(link(name)) == "RUNNING")
+    time.sleep(4)
+
+
+def went_on(name):
+    began = [first for path, first in ranges if path == f"/{name}.mp4"]
+    expect(f"{name} went on where it was: {began}", began and began[-1] > 0)
+
+
+def helpers():
+    """Python, ffmpeg and ALO's own Edge."""
+    text = powershell("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*\\ALO\\browser\\*' -or $_.ExecutablePath -like '%s\\*' } | "
+                      "ForEach-Object { \"$($_.ProcessId) $($_.Name)\" }" % APP)
+    return text.splitlines()
+
+
+def close_window():
+    WM_CLOSE = 0x10
+    user32.PostMessageW(user32.FindWindowW(None, "ALO"), WM_CLOSE, 0, 0)
+
+
+def written_elsewhere():
+    """New files of this user outside ALO's own folders and Downloads that ALO can have made."""
+    places = [Path(os.environ["TEMP"]), LOCAL / "Temp", Path(os.environ["APPDATA"]), Path.home()]
+    names = re.compile(r"jna|skiko|sqlite|coil|tdjni|tdl|libs-|hsperf|yt-dlp|gallery-dl|aria2|imageio|\balo\b", re.I)
+    found = set()
+    for place in places:
+        for file in (place.iterdir() if place == Path.home() else place.rglob("*")):
+            try:
+                if names.search(file.name) and max(file.stat().st_mtime, file.stat().st_ctime) > BEGAN:
+                    found.add(str(file))
+            except OSError:
+                pass
+    return sorted(f for f in found if "Start Menu" not in f and "msi" not in f.lower())
 
 
 def shot(name):
@@ -101,8 +215,12 @@ def installed():
                       "ForEach-Object { if ($_.GetValue('DisplayName') -eq 'ALO') { $_.GetValue('DisplayVersion') } } }").splitlines()
 
 
-def start_alo():
+def start_alo(name="start"):
+    began = time.time()
     subprocess.Popen([str(APP / "ALO.exe")])
+    while time.time() - began < 60 and not windows("ALO"):
+        time.sleep(0.05)
+    print(f"INFO {name}: window after {time.time() - began:.1f} s")
     pid, _ = (wait("ALO's window", lambda: windows("ALO")) or [(0, "")])[0]
     time.sleep(5)
     expect("the window belongs to the installed ALO", pid in processes())
@@ -121,22 +239,66 @@ sizes = sorted(((f.stat().st_size >> 20, f.name) for f in APP.rglob("*") if f.is
 print("INFO biggest files (MB):", sizes[:14])
 print(f"INFO msi {os.path.getsize(OLD) >> 20} MB, installed {size >> 20} MB")
 
-first = start_alo()
+first = start_alo("first start")
 shot("installed")
 print("INFO processes", processes())
 KEPT.write_text("logins")
-second = subprocess.Popen([str(APP / "ALO.exe"), "https://example.com/video"])
+began = time.time()
+second = subprocess.Popen([str(APP / "ALO.exe"), link("first")])
 wait("the end of a second start", lambda: second.poll() is not None)
 expect("a second start hands over", second.returncode == 0 and [p for p, _ in windows("ALO")] == [first])
+downloaded("first")
+print(f"INFO link to saved file: {time.time() - began:.1f} s")
+shot("downloaded")
 
-expect("updates while ALO runs", msiexec("update", "/i", NEW) == 0)
+give("slow-hidden")
+running("slow-hidden")
+close_window()
+wait("the window to go", lambda: not windows("ALO"), 10)
+expect("closing the window keeps the download", first in processes())
+downloaded("slow-hidden")
+subprocess.run([str(APP / "ALO.exe")], timeout=60)
+wait("the window again", lambda: windows("ALO"), 20)
+expect("starting ALO brings the same one back", [p for p, _ in windows("ALO")] == [first])
+
+give("slow-crash")
+running("slow-crash")
+subprocess.run(["taskkill", "/f", "/im", "ALO.exe"], capture_output=True)
+wait("the end of everything ALO started", lambda: not helpers(), 20)
+print("INFO after the crash", tasks())
+start_alo("start after a crash")
+downloaded("slow-crash")
+went_on("slow-crash")
+
+close_window()
+wait("ALO to end when its window is closed", lambda: not processes(), 30)
+expect(f"nothing of it is left running: {helpers()}", not helpers())
+log = (DATA / "logs/alo.log").read_text("utf-8", "replace")
+bad = [line for line in log.splitlines() if re.match(r"\S+ \S+ E ", line)]
+expect(f"no errors in the log: {bad[:5]}", not bad)
+print("\n".join("  log " + line[:220] for line in log.splitlines()[-40:]))
+outside = written_elsewhere()
+expect(f"nothing is written elsewhere: {outside[:20]}", not outside)
+start_alo("later start")
+
+if not PORTABLE:
+    expect("uninstalls", msiexec("uninstall", "/x", OLD) == 0)
+    sys.exit("FAILED: " + "; ".join(failures) if failures else 0)
+
+give("slow-update")
+running("slow-update")
+known = set(tasks())
+expect("updates while ALO downloads", msiexec("update", "/i", NEW) == 0)
 expect(f"only the new version is left: {installed()}", installed() == ["0.1.2"])
 print("INFO after the update", processes())
 time.sleep(3)
 expect("the old ALO was closed", not windows("ALO"))
 expect("the data is still there", KEPT.read_text() == "logins")
-start_alo()
+start_alo("start after the update")
 shot("updated")
+downloaded("slow-update")
+went_on("slow-update")
+expect(f"the library is still there: {tasks()}", set(tasks()) == known and set(tasks().values()) == {"COMPLETED"})
 
 # The update as ALO itself does it: ends, installs, opens again.
 subprocess.run(["taskkill", "/f", "/im", "ALO.exe"], capture_output=True)
@@ -152,6 +314,7 @@ time.sleep(5)
 shot("updated-by-itself")
 expect("the data is still there after its own update", KEPT.read_text() == "logins")
 
+expect(f"the library survived ALO's own update: {tasks()}", set(tasks()) == known)
 expect("uninstalls while ALO runs", msiexec("uninstall", "/x", NEW) == 0)
 wait("the end of ALO's processes", lambda: not processes(), 20)
 left = [str(p) for p in APP.rglob("*")] if APP.exists() else []

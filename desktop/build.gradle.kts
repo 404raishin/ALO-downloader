@@ -115,12 +115,27 @@ dependencies {
     testImplementation(compose.desktop.uiTestJUnit4)
 }
 
+// Everything the engines need besides ALO itself, from tools/desktop-bundle.py.
+val bundle = layout.projectDirectory.dir("bundle")
+
 // MSI only counts three numbers, and an update must be higher than what it replaces.
 val msiVersion: String = versionParts.let { (major, minor, patch, beta) -> "$major.$minor.${patch * 1000 + beta}" }
+
+/** The parts of Java ALO ships, half of all. The tests run with the same ones and no others. */
+val runtimeModules = arrayOf(
+    "java.base", "java.desktop", "java.instrument", "java.logging", "java.management", "java.naming", "java.net.http", "java.prefs",
+    "java.scripting", "java.security.jgss", "java.sql", "java.xml", "jdk.accessibility", "jdk.unsupported",
+    // Connections: elliptic curves, Windows' certificates, a proxy with a Windows login.
+    "jdk.crypto.ec", "jdk.crypto.cryptoki", "jdk.crypto.mscapi", "jdk.security.auth", "jdk.security.jgss",
+    // Texts and dates in other languages than English.
+    "jdk.charsets", "jdk.localedata", "jdk.zipfs",
+)
 
 compose.desktop {
     application {
         mainClass = "com.alo.downloader.MainKt"
+        // Java's notes for its own tools, written into Windows' Temp folder at every start.
+        jvmArgs("-XX:-UsePerfData")
         nativeDistributions {
             // Only so that Compose fetches WiX; the task below makes the installer.
             targetFormats(TargetFormat.Msi)
@@ -129,8 +144,8 @@ compose.desktop {
             // Windows shows it above ALO's messages and in the task manager.
             description = "ALO"
             vendor = "ALO"
-            includeAllModules = true
-            appResourcesRootDir.set(layout.projectDirectory.dir("bundle"))
+            modules(*runtimeModules)
+            appResourcesRootDir.set(bundle)
             windows { iconFile.set(layout.projectDirectory.file("icons/alo.ico")) }
         }
     }
@@ -145,6 +160,10 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
     val script = layout.projectDirectory.file("installer/utf8.ps1").asFile
     val exe = layout.buildDirectory.file("compose/binaries/main/app/ALO/ALO.exe").get().asFile
     inputs.file(script)
+    doFirst {
+        val missing = listOf("python/python.exe", "tools/ffmpeg.exe", "bridge/alo_host.py").filterNot { bundle.file("windows-x64/$it").asFile.exists() }
+        check(releaseTag == null || missing.isEmpty()) { "A release needs Python and the tools: run tools/desktop-bundle.py first ($missing)" }
+    }
     doLast {
         if (!exe.exists()) return@doLast
         val process = ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script.path, "-Exe", exe.path)
@@ -201,7 +220,13 @@ val portableZip by tasks.registering(Zip::class) {
 }
 
 tasks.test {
-    testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    // The made-up websites of the tests need one part more.
+    jvmArgs("--limit-modules", (runtimeModules + "jdk.httpserver").joinToString(","))
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = providers.gradleProperty("alo.showOutput").isPresent
+    }
 }
 
 abstract class KeepOneSystem : TransformAction<TransformParameters.None> {

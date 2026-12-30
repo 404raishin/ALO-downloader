@@ -12,6 +12,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.di.DaggerDesktopComponent
 import com.alo.downloader.di.DesktopComponent
 import com.alo.downloader.engine.browser.BrowserProcess
@@ -43,6 +44,9 @@ import kotlin.system.exitProcess
 fun main(arguments: Array<String>) {
     // Java ignores Windows' proxy settings unless told.
     System.setProperty("java.net.useSystemProxies", "true")
+    // Before anything unpacks its Windows library: copies would pile up in Windows' own folder.
+    val temp = System.getenv("LOCALAPPDATA")?.let { File(it, "ALO/cache/tmp") }?.takeIf { it.isDirectory || it.mkdirs() }
+    temp?.let { System.setProperty("java.io.tmpdir", it.path) }
     val data = Folders.appData()
     val dirs = AppDirs(data, File(data, "cache"))
     // Replayed, because the first link comes before the window.
@@ -51,6 +55,8 @@ fun main(arguments: Array<String>) {
         AppWindow.show()
         startLink(later)?.let(links::tryEmit)
     } ?: exitProcess(0)
+    // What this ALO has open stays.
+    temp?.listFiles()?.forEach { it.deleteRecursively() }
     AppLog.open(File(data, "logs/alo.log"))
     Thread.setDefaultUncaughtExceptionHandler { t, e -> AppLog.write('E', "Main", "Uncaught in ${t.name}", e) }
     AppLanguage.open(data)
@@ -96,8 +102,9 @@ private fun runWindow(app: DesktopComponent, links: MutableSharedFlow<String>) {
         Window(
             onCloseRequest = {
                 background.launch {
-                    // Closing the window must not stop a download the user is waiting for.
-                    if (app.taskDao().pendingCount() == 0) AppWindow.quit()
+                    // Closing the window must not stop a download the user is waiting for, now or at its start time.
+                    val waiting = app.taskDao().withStatus(listOf(DownloadStatus.SCHEDULED))
+                    if (waiting.isEmpty() && app.taskDao().pendingCount() == 0) AppWindow.quit()
                     visible = false
                     AppWindow.message("still-running", app.ui().get(R.string.still_running_title), app.ui().get(R.string.still_running))
                 }
