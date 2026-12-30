@@ -10,6 +10,8 @@ import com.alo.downloader.core.model.DownloadOptions
 import com.alo.downloader.core.model.VideoContainer
 import com.alo.downloader.core.picker.MediaListings
 import com.sun.jna.Platform
+import com.sun.jna.platform.win32.User32
+import com.sun.jna.ptr.IntByReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -214,7 +216,8 @@ class EnginesTest {
     fun `nothing goes on after ALO was killed`() {
         assumeTrue(required || tools.aria2c != null)
         val url = site.add("slow.mp4", Random(6).nextBytes(8_000_000), bytesPerSecond = 200_000)
-        val java = File(System.getProperty("java.home"), "bin/java").path
+        // javaw has no console, like the installed ALO.
+        val java = File(System.getProperty("java.home"), if (Platform.isWindows()) "bin/javaw" else "bin/java").path
         val classes = File(plainTemp, "classpath").apply { writeText("-cp \"" + System.getProperty("java.class.path").replace("\\", "\\\\") + "\"") }
         val alo = ProcessBuilder(java, "-Dfile.encoding=UTF-8", "@$classes", DownloadMain::class.java.name, plainTemp.path, url).inheritIO().start()
         var started = emptyList<ProcessHandle>()
@@ -223,8 +226,34 @@ class EnginesTest {
             started = alo.descendants().toList()
             started.any { "aria2c" in it.info().command().orElse("") }
         }
+        if (Platform.isWindows()) {
+            println("processes: " + started.map { it.info().command().orElse("?").substringAfterLast('\\') })
+            assertEquals("windows on the screen", emptyList<String>(), windowsOf(started.map { it.pid().toInt() }.toSet()))
+        }
         alo.destroyForcibly()
         waitFor("${started.size} processes to end", 5_000) { started.none { it.isAlive } }
+    }
+
+    private fun windowsOf(processes: Set<Int>): List<String> {
+        val found = mutableListOf<String>()
+        User32.INSTANCE.EnumWindows({ window, _ ->
+            val owner = IntByReference().also { User32.INSTANCE.GetWindowThreadProcessId(window, it) }.value
+            if (owner in processes && User32.INSTANCE.IsWindowVisible(window)) found += "$owner " + CharArray(200).also { User32.INSTANCE.GetClassName(window, it, 200) }.concatToString()
+            true
+        }, null)
+        return found
+    }
+
+    /** That [windowsOf] would see a console: the same check on a program that is meant to have one. */
+    @Test
+    fun `a console window would be noticed`() {
+        assumeTrue(Platform.isWindows())
+        val cmd = ProcessBuilder("cmd", "/c", "start", "/wait", "cmd", "/k", "title alo").start()
+        try {
+            waitFor("its window") { windowsOf(cmd.descendants().map { it.pid().toInt() }.toList().toSet()).isNotEmpty() }
+        } finally {
+            cmd.descendants().forEach { it.destroyForcibly() }
+        }
     }
 
     private fun descendants(): List<ProcessHandle> = ProcessHandle.current().descendants().toList()

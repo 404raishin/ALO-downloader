@@ -6,12 +6,15 @@ One JSON object per line. ALO sends ``{"op": name, "args": {...}}``, reads any n
 End of input means ALO is gone, so the process ends too.
 """
 
+import gc
 import importlib.metadata
 import json
 import os
 import queue
 import sys
 import threading
+
+import certifi
 
 # The programs the engines start inherit 0, 1 and 2: they must not read or write the protocol.
 _requests = os.fdopen(os.dup(0), "rb")
@@ -128,9 +131,25 @@ def _read(ops):
     os._exit(0)
 
 
+def _close_update_files():
+    """Lets go of an in-app update's zip after an op: Windows does not delete open files."""
+    importlib.metadata.MetadataPathFinder.invalidate_caches()
+    gc.collect()
+
+
+def _shorten_certificate_path():
+    """libcurl opens the file by its name in the PC's old code page, which may lack letters of
+    the Windows user's name; seen from here the path has none of those."""
+    path = certifi.where()
+    if not path.isascii():
+        path = os.path.relpath(path)
+        certifi.where = lambda: path
+
+
 def main():
     global _current
     sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))] + sys.argv[1:]
+    _shorten_certificate_path()
     ops = queue.Queue()
     threading.Thread(target=_read, args=(ops,), daemon=True).start()
     while True:
@@ -144,8 +163,7 @@ def main():
             answer = {"error": "%s: %s" % (type(exc).__name__, exc)}
         with _lock:
             _current = None
-        # It keeps an in-app update's zip open, and Windows does not delete open files.
-        importlib.metadata.MetadataPathFinder.invalidate_caches()
+        _close_update_files()
         sys.stdout.flush()
         sys.stderr.flush()
         _send(**answer)

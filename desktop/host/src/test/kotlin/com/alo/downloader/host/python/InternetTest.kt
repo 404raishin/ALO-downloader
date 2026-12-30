@@ -75,7 +75,7 @@ class InternetTest {
             "https://vimeo.com/76979871",
             "https://www.tiktok.com/@leenabhushan/video/6748451240264420610",
             "https://www.reddit.com/r/videos/comments/6rrwyj/that_small_heart_attack/",
-            "https://upload.wikimedia.org/wikipedia/commons/c/c0/Big_Buck_Bunny_4K.webm",
+            "https://archive.org/details/BigBuckBunny_124",
         )
         links.forEachIndexed { i, link ->
             val limited = plain.copy(customArgs = listOf("--max-filesize", "30M", "-S", "+size"))
