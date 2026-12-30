@@ -11,17 +11,8 @@ import com.alo.downloader.data.db.DownloadedFileEntity
 import com.alo.downloader.ui.common.shareableUri
 import com.alo.downloader.ui.common.viewFileIntent
 
-class AndroidStrings(private val context: Context) : AppStrings {
-    // With arguments Android formats the text, and then a lone % in it throws.
-    override fun get(id: Int, vararg args: Any): String =
-        if (args.isEmpty()) context.getString(id) else context.getString(id, *args)
-
-    override fun plural(id: Int, count: Int, vararg args: Any): String =
-        context.resources.getQuantityString(id, count, *args)
-}
-
 /** [context] is the activity: before Android 13 only activities follow the language chosen in ALO. */
-class AndroidUiPlatform(private val context: Context) : UiPlatform, AppStrings by AndroidStrings(context) {
+class AndroidUiPlatform(private val context: Context) : UiPlatform, AppStrings by AndroidAppStrings(context) {
     private val clipboard get() = context.getSystemService(ClipboardManager::class.java)
 
     override fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
