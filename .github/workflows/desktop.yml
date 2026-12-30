@@ -12,6 +12,7 @@ on:
       - "app/src/main/assets/**"
       - "gradle/**"
       - "*.gradle.kts"
+      - "tools/test-installer.py"
       - ".github/workflows/desktop.yml"
   pull_request:
   workflow_dispatch:
