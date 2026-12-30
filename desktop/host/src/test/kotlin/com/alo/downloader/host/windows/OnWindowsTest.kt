@@ -143,16 +143,12 @@ class OnWindowsTest {
     @Test
     fun `messages, taskbar and window calls work`() = withWindow { window, handle ->
         val image = BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB).apply { createGraphics().apply { color = Color.BLUE; fillRect(0, 0, 32, 32) } }
-        Messages.create(image, "ALO", listOf("打开" to {})) { }!!.use { messages ->
+        val clicked = mutableListOf<String?>()
+        Messages.create(image, "ALO", listOf("打开" to {})) { clicked += it }!!.use { messages ->
             // The build machine has "do not disturb" on; its button is in the notification centre's corner.
             press(KeyEvent.VK_WINDOWS, KeyEvent.VK_N)
             val screen = Toolkit.getDefaultToolkit().screenSize
-            Robot().run {
-                mouseMove(screen.width - 41, screen.height - 380)
-                mousePress(InputEvent.BUTTON1_DOWN_MASK)
-                mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
-            }
-            Thread.sleep(1500)
+            click(screen.width - 41, screen.height - 380)
             shot("do-not-disturb")
             press(KeyEvent.VK_ESCAPE)
             Look.darkTitleBar(handle, true)
@@ -160,6 +156,8 @@ class OnWindowsTest {
             messages.show("a", "Saved", "视频.mp4")
             Thread.sleep(2500)
             shot("message")
+            click(screen.width - 200, screen.height - 100)
+            assertEquals(listOf<String?>("a"), clicked)
             taskbarProgress(window, null)
         }
         SwingUtilities.invokeAndWait { window.extendedState = JFrame.ICONIFIED }
@@ -171,6 +169,15 @@ class OnWindowsTest {
 
     private fun press(vararg keys: Int) {
         Robot().run { keys.forEach(::keyPress); keys.reversed().forEach(::keyRelease) }
+        Thread.sleep(1500)
+    }
+
+    private fun click(x: Int, y: Int) {
+        Robot().run {
+            mouseMove(x, y)
+            mousePress(InputEvent.BUTTON1_DOWN_MASK)
+            mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
+        }
         Thread.sleep(1500)
     }
 

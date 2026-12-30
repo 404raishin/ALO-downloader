@@ -99,7 +99,8 @@ compose.desktop {
             packageName = "ALO"
             // MSI only counts three numbers, and an update must be higher than what it replaces.
             packageVersion = versionParts.let { (major, minor, patch, beta) -> "$major.$minor.${patch * 1000 + beta}" }
-            description = "ALO Downloader"
+            // Windows shows it above ALO's messages and in the task manager.
+            description = "ALO"
             vendor = "ALO"
             // No licenseFile: it would only add a page to click through. The text is in the jar.
             includeAllModules = true
