@@ -21,11 +21,11 @@ dependencies {
     api(project(":core"))
     api(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.okhttp)
     implementation(libs.jna)
     implementation(libs.jna.platform)
 
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
 }

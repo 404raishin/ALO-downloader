@@ -9,28 +9,23 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import okhttp3.Dispatcher
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
-import java.net.Proxy
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 internal val NO_PARAMS = JsonObject(emptyMap())
 
 /**
- * One connection to a browser's DevTools port. Pages are sessions on it ("flat" mode).
+ * The connection to a browser's DevTools. Pages are sessions on it ("flat" mode).
  * Listeners run on the connection's own thread, in the order the browser sent the events, and
  * must not wait for anything: they answer with [post] or [ask].
  */
-internal class CdpConnection private constructor() : WebSocketListener() {
-    private lateinit var socket: WebSocket
-    private val opened = CompletableDeferred<Unit>()
+internal class CdpConnection(pipes: BrowserPipes) {
+    /** For a thread of its own, because writing waits while the browser is busy. */
+    private val outgoing = LinkedBlockingQueue<ByteArray>()
     private val nextId = AtomicInteger()
     private val waiting = ConcurrentHashMap<Int, (JsonObject?) -> Unit>()
     private val listeners = ConcurrentHashMap<String, (String, JsonObject) -> Unit>()
@@ -38,6 +33,49 @@ internal class CdpConnection private constructor() : WebSocketListener() {
 
     /** Completes when the browser went away or [close] was called. */
     val closed: Job get() = end
+
+    init {
+        // Another process that Windows let inherit the pipe would keep it open.
+        pipes.process.onExit().thenRun(::finish)
+        thread(name = "browser-read", isDaemon = true) {
+            try {
+                pipes.fromBrowser.use { input ->
+                    val message = ByteArrayOutputStream()
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        var start = 0
+                        for (i in 0 until count) if (buffer[i] == END) {
+                            message.write(buffer, start, i - start)
+                            onMessage(message.toString(Charsets.UTF_8))
+                            message.reset()
+                            start = i + 1
+                        }
+                        message.write(buffer, start, count - start)
+                    }
+                }
+            } catch (e: IOException) {
+                // The process was ended.
+            } finally {
+                close()
+            }
+        }
+        thread(name = "browser-write", isDaemon = true) {
+            try {
+                pipes.toBrowser.use { output ->
+                    while (true) {
+                        val message = outgoing.take()
+                        if (message === LAST) break
+                        output.write(message)
+                        output.flush()
+                    }
+                }
+            } catch (e: IOException) {
+                finish()
+            }
+        }
+    }
 
     /** Runs a command and waits for its result; [session] null means the browser itself. */
     suspend fun send(method: String, params: JsonObject = NO_PARAMS, session: String? = null, timeoutMs: Long = COMMAND_TIMEOUT_MS): JsonObject {
@@ -74,36 +112,31 @@ internal class CdpConnection private constructor() : WebSocketListener() {
         listeners.remove(session)
     }
 
+    /** The browser ends by itself then, if it has not been asked to before. */
     fun close() {
-        socket.cancel()
         finish()
+        outgoing += LAST
     }
 
     private fun transmit(id: Int, method: String, params: JsonObject, session: String?) {
-        socket.send(
-            buildJsonObject {
-                put("id", id)
-                put("method", method)
-                put("params", params)
-                if (session != null) put("sessionId", session)
-            }.toString(),
-        )
+        val message = buildJsonObject {
+            put("id", id)
+            put("method", method)
+            put("params", params)
+            if (session != null) put("sessionId", session)
+        }
+        outgoing += message.toString().toByteArray() + END
     }
 
     private fun gone() = BrowserException("the browser went away")
 
     private fun finish() {
         if (!end.complete(Unit)) return
-        opened.completeExceptionally(gone())
         waiting.keys.toList().forEach { waiting.remove(it)?.invoke(null) }
         listeners.clear()
     }
 
-    override fun onOpen(webSocket: WebSocket, response: Response) {
-        opened.complete(Unit)
-    }
-
-    override fun onMessage(webSocket: WebSocket, text: String) {
+    private fun onMessage(text: String) {
         val message = Json.parseToJsonElement(text) as JsonObject
         val id = message["id"]?.jsonPrimitive?.intOrNull
         if (id != null) {
@@ -115,36 +148,9 @@ internal class CdpConnection private constructor() : WebSocketListener() {
         listeners[session]?.invoke(method, message["params"] as? JsonObject ?: NO_PARAMS)
     }
 
-    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-        webSocket.cancel()
-        finish()
-    }
-
-    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = finish()
-
     companion object {
         const val COMMAND_TIMEOUT_MS = 10_000L
-        private const val OPEN_TIMEOUT_MS = 5_000L
-
-        // Daemon threads, so an open connection never keeps ALO from ending.
-        private val client = OkHttpClient.Builder()
-            .proxy(Proxy.NO_PROXY)
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.MILLISECONDS)
-            .dispatcher(Dispatcher(Executors.newCachedThreadPool { work -> Thread(work, "alo-browser").apply { isDaemon = true } }).apply { maxRequests = 1_000; maxRequestsPerHost = 1_000 })
-            .build()
-
-        /** [path] is the secret part of the address the browser wrote into its profile folder. */
-        suspend fun open(port: Int, path: String): CdpConnection {
-            val connection = CdpConnection()
-            connection.socket = client.newWebSocket(Request.Builder().url("ws://127.0.0.1:$port$path").build(), connection)
-            try {
-                withTimeoutOrNull(OPEN_TIMEOUT_MS) { connection.opened.await() } ?: throw connection.gone()
-            } catch (e: Exception) {
-                connection.close()
-                throw e
-            }
-            return connection
-        }
+        private const val END: Byte = 0
+        private val LAST = ByteArray(0)
     }
 }

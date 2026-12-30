@@ -207,6 +207,15 @@ class HiddenBrowserTest {
     }
 
     @Test
+    fun noOtherProgramCanReachTheBrowser() = withBrowser { hidden ->
+        hidden.use(emptyList()) { use ->
+            val command = ProcessHandle.of(use.browser.pid).get().info().arguments().orElse(emptyArray())
+            assertFalse(command.any { "debugging-port" in it }, "${command.toList()}")
+            assertFalse(File(computer.profile, "DevToolsActivePort").exists())
+        }
+    }
+
+    @Test
     fun aCrashedPageLeavesTheOthersAlone() = withBrowser { hidden ->
         hidden.use(emptyList()) { use ->
             val other = use.browser.newPage(small).loaded("https://b.example/", "<title>b</title>")
@@ -227,12 +236,9 @@ class HiddenBrowserTest {
         assertTrue(other.alive)
         hidden.stop()
 
-        // Also when ALO died before it could write down the process.
-        val unknown = BrowserInstance.start(computer.executable, computer.profile, hidden = true, args)
-        File(computer.profile, "alo-process.txt").delete()
-        BrowserInstance.closeStale(computer.profile)
-        until("closed") { !ProcessHandle.of(unknown.pid).map { it.isAlive }.orElse(false) }
-        other.stop()
+        // Windows closes a crashed ALO's pipes.
+        other.cdp.close()
+        until("ended by itself") { !ProcessHandle.of(other.pid).map { it.isAlive }.orElse(false) }
     }
 
     @Test

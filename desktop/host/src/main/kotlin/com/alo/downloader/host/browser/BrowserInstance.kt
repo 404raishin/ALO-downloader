@@ -21,17 +21,13 @@ import java.util.concurrent.TimeUnit
 /** A page the browser has open, as the browser lists it. */
 data class OpenPage(val targetId: String, val url: String, val title: String)
 
-/**
- * A running browser that belongs to ALO, with a profile folder of its own. Its DevTools port is
- * random, on this computer only, and needs the secret address in the profile folder.
- */
+/** A running browser that belongs to ALO, with a profile folder of its own. */
 class BrowserInstance private constructor(
     private val process: Process,
     private val profile: File,
     internal val cdp: CdpConnection,
     private val hidden: Boolean,
 ) {
-    private val shutdown = Thread { process.destroyForcibly() }
     private var identity: Identity? = null
 
     private val _pages = MutableStateFlow<Map<String, OpenPage>>(emptyMap())
@@ -42,10 +38,6 @@ class BrowserInstance private constructor(
     val alive: Boolean get() = process.isAlive && !cdp.closed.isCompleted
 
     val pid: Long get() = process.pid()
-
-    init {
-        Runtime.getRuntime().addShutdownHook(shutdown)
-    }
 
     private suspend fun prepare() {
         cdp.listen(null, ::onTargetEvent)
@@ -155,7 +147,6 @@ class BrowserInstance private constructor(
         cdp.close()
         if (!process.waitFor(5, TimeUnit.SECONDS)) process.destroyForcibly().waitFor(5, TimeUnit.SECONDS)
         children.forEach { it.destroyForcibly() }
-        runCatching { Runtime.getRuntime().removeShutdownHook(shutdown) }
         File(profile, PROCESS_FILE).delete()
         Unit
     }
@@ -165,7 +156,6 @@ class BrowserInstance private constructor(
     companion object {
         private const val TAG = "Browser"
         private const val HEADLESS = "Headless"
-        private const val PORT_FILE = "DevToolsActivePort"
         private const val START_TIMEOUT_MS = 30_000L
 
         /** Which process uses the profile: "pid start-time". */
@@ -186,75 +176,43 @@ class BrowserInstance private constructor(
         suspend fun start(executable: File, profile: File, hidden: Boolean, args: List<String>): BrowserInstance = withContext(Dispatchers.IO) {
             closeStale(profile)
             profile.mkdirs()
-            val portFile = File(profile, PORT_FILE)
-            portFile.delete()
-            val process = ProcessBuilder(listOf(executable.path, "--user-data-dir=${profile.absolutePath}") + COMMON_ARGS + args)
-                .redirectErrorStream(true)
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .start()
-            var cdp: CdpConnection? = null
+            val pipes = BrowserPipes.start(listOf(executable.path, "--user-data-dir=${profile.absolutePath}") + COMMON_ARGS + args)
+            val process = pipes.process
+            val cdp = CdpConnection(pipes)
             try {
                 File(profile, PROCESS_FILE).writeText("${process.pid()} ${startTime(process.toHandle())}")
-                val (port, path) = awaitPort(process, portFile)
-                val connection = CdpConnection.open(port, path).also { cdp = it }
-                BrowserInstance(process, profile, connection, hidden).apply { prepare() }
+                cdp.send("Browser.getVersion", timeoutMs = START_TIMEOUT_MS)
+                BrowserInstance(process, profile, cdp, hidden).apply { prepare() }
             } catch (e: Exception) {
-                cdp?.close()
+                cdp.close()
                 process.descendants().forEach { it.destroyForcibly() }
                 process.destroyForcibly()
                 throw e
             }
         }
 
-        private suspend fun awaitPort(process: Process, file: File): Pair<Int, String> {
-            withTimeoutOrNull(START_TIMEOUT_MS) {
-                while (process.isAlive) {
-                    readPort(file)?.let { return@withTimeoutOrNull it }
-                    delay(50)
-                }
-                null
-            }?.let { return it }
-            throw BrowserException(if (process.isAlive) "the browser did not open its port" else "the browser ended at once (code ${process.exitValue()})")
-        }
-
-        private fun readPort(file: File): Pair<Int, String>? {
-            val lines = runCatching { file.readText() }.getOrNull()?.lines()?.map { it.trim() } ?: return null
-            val port = lines.firstOrNull()?.toIntOrNull() ?: return null
-            return lines.getOrNull(1)?.takeIf { it.startsWith("/devtools/") }?.let { port to it }
-        }
-
-        /** Closes a browser that still runs on [profile], but nothing else: never a window of the user's own browser. */
+        /**
+         * Closes a browser that a crashed ALO left on [profile], but nothing else: never a window
+         * of the user's own browser. It ends by itself when ALO does, but may take a moment or hang.
+         */
         suspend fun closeStale(profile: File): Unit = withContext(Dispatchers.IO) {
             val record = File(profile, PROCESS_FILE)
-            val (pid, started) = runCatching { record.readText().trim().split(' ').map { it.toLong() } }.getOrNull()?.takeIf { it.size == 2 } ?: listOf(-1L, -1L)
+            val (pid, started) = runCatching { record.readText().trim().split(' ').map { it.toLong() } }.getOrNull()?.takeIf { it.size == 2 } ?: return@withContext
             // Windows uses process numbers again; number and start time together are unique.
-            val old = ProcessHandle.of(pid.coerceAtLeast(1)).orElse(null)?.takeIf { it.pid() == pid && it.isAlive && startTime(it) == started }
-            val port = readPort(File(profile, PORT_FILE))
-            if (old == null && port == null) return@withContext
-            val children = old?.descendants()?.toList().orEmpty()
-            // The secret path in the profile only fits the browser that wrote it.
-            port?.let { (number, path) ->
-                runCatching {
-                    val cdp = CdpConnection.open(number, path)
-                    runCatching { cdp.send("Browser.close", timeoutMs = 3_000) }
-                    withTimeoutOrNull(3_000) { cdp.closed.join() }
-                    cdp.close()
-                    AppLog.write('I', TAG, "closed a browser left from an earlier run")
-                }
-            }
+            val old = ProcessHandle.of(pid).orElse(null)?.takeIf { it.isAlive && startTime(it) == started }
             if (old != null) {
+                val children = old.descendants().toList()
                 runCatching { old.onExit().get(3, TimeUnit.SECONDS) }
                 (children + old).forEach { it.destroyForcibly() }
                 runCatching { old.onExit().get(5, TimeUnit.SECONDS) }
+                AppLog.write('I', TAG, "a browser from an earlier run has ended")
             }
             record.delete()
-            File(profile, PORT_FILE).delete()
         }
 
         private fun startTime(process: ProcessHandle): Long = process.info().startInstant().map { it.toEpochMilli() }.orElse(-1)
 
         private val COMMON_ARGS = listOf(
-            "--remote-debugging-port=0",
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-extensions",
