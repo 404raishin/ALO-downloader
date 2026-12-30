@@ -1,24 +1,23 @@
 package com.alo.downloader.engine.instagram
 
-import android.content.Context
 import com.alo.downloader.core.instagram.InstagramLinks
 import com.alo.downloader.core.instagram.InstagramPage
 import com.alo.downloader.core.instagram.InstagramPageRaw
 import com.alo.downloader.core.instagram.InstagramPageResult
+import com.alo.downloader.core.model.FailureReason
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Opens one Instagram or Threads post in a [SocialPage] and reads its media from the page. Runs in
- * the background browser's process.
+ * Opens one Instagram or Threads post in a [SocialPage] and reads its media from the page.
  *
  * It only reads: when the site shows its login page or one of its checks, it stops.
  */
-class InstagramPageWork(private val context: Context) {
+class InstagramPageWork(private val newPage: (String) -> SocialPage) {
     suspend fun run(url: String, html: String?, timeoutMs: Long): InstagramPageRaw = withContext(Dispatchers.Main) {
-        val page = SocialPage(context, url)
+        val page = newPage(url)
         var script: String? = null
         try {
             page.open(html, onScreen = false)
@@ -40,15 +39,24 @@ class InstagramPageWork(private val context: Context) {
         }
     }
 
-    private companion object {
-        const val TICK_MS = 500L
+    companion object {
+        fun result(raw: InstagramPageRaw): InstagramPageResult {
+            val result = InstagramPage.read(raw)
+            val finalUrl = raw.finalUrl.orEmpty()
+            if (result is InstagramPageResult.Failed && result.reason == FailureReason.NO_MEDIA && InstagramLinks.page(finalUrl) != null) {
+                return InstagramPageResult.Failed(FailureReason.NO_MEDIA, "This link leads to a profile. Paste its address to pick from it: ${finalUrl.substringBefore('?')}")
+            }
+            return result
+        }
+
+        private const val TICK_MS = 500L
 
         /**
          * Returns `{href, item, status, message}`. The page's own data normally holds the post, so
          * nothing extra is requested. Only when it is still missing after a few seconds the page asks
          * Instagram's web API once for this post, as Instagram's own page does.
          */
-        val SCRIPT = """
+        private val SCRIPT = """
             (function(){
               var S = window.__alo || (window.__alo = {since: Date.now()});
               var waited = Date.now() - S.since;

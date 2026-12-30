@@ -1,6 +1,5 @@
 package com.alo.downloader.engine.instagram
 
-import android.content.Context
 import android.util.Log
 import com.alo.downloader.core.instagram.InstagramLinks
 import com.alo.downloader.core.instagram.InstagramList
@@ -17,11 +16,11 @@ import kotlin.random.Random
 /**
  * Reads the posts of a profile, story or highlight from its page, scrolling on slowly while more
  * are wanted. The page stays open between [load]s, so going on asks the site for nothing twice.
- * Runs in the background browser's process; stops at any login page or check.
+ * Stops at any login page or check.
  */
-class InstagramListWork(context: Context, url: String, private val html: String?) {
+class InstagramListWork(url: String, private val html: String?, newPage: (String) -> SocialPage) {
     private val target = requireNotNull(InstagramLinks.page(url)) { "not a profile" }
-    private val page = SocialPage(context, url)
+    private val page = newPage(url)
     private var opened = false
     private var stopped = false
 

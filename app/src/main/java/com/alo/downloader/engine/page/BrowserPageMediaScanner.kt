@@ -9,6 +9,7 @@ import com.alo.downloader.engine.browser.BackgroundBrowserClient
 import com.alo.downloader.engine.browser.BackgroundBrowserException
 import com.alo.downloader.engine.browser.BackgroundBrowserProtocol as P
 import com.alo.downloader.engine.browser.BrowserProcess
+import com.alo.downloader.engine.browser.WebViewPage
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -16,28 +17,6 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-
-/**
- * Opens a page in ALO's background browser and lists the images and videos on it: the last
- * fallback for websites yt-dlp and gallery-dl do not support (see `core.picker.PageMedia`).
- *
- * This is the only entry point the rest of the app uses, so the browser behind it can move
- * (for example into a separate process that copies the user's ALO logins) without touching the
- * picker or the download code.
- */
-interface PageMediaScanner {
-    /**
-     * Loads [pageUrl] with the user's ALO logins, scrolls it and starts its videos (muted), then
-     * reports what it found within about [timeoutMs]. When [html] is given it is shown as the page
-     * instead of loading [pageUrl] (tests). Never throws for page errors; an empty scan means
-     * nothing was found.
-     */
-    suspend fun scan(pageUrl: String, html: String? = null, timeoutMs: Long = DEFAULT_TIMEOUT_MS): PageScan
-
-    companion object {
-        const val DEFAULT_TIMEOUT_MS = 25_000L
-    }
-}
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -59,7 +38,7 @@ class BrowserPageMediaScanner @Inject constructor(
 ) : PageMediaScanner {
     override suspend fun scan(pageUrl: String, html: String?, timeoutMs: Long): PageScan {
         if (!BrowserProcess.supported) {
-            val raw = PageScanWork(context).run(pageUrl, html, timeoutMs)
+            val raw = PageScanWork { WebViewPage(context, it) }.run(pageUrl, html, timeoutMs)
             return PageMedia.parseScript(pageUrl, raw.script, raw.network)
         }
         val args = Bundle().apply {

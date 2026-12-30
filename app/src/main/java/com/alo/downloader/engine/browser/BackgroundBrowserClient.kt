@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.util.Log
+import com.alo.downloader.core.cookie.NetscapeCookies
 import com.alo.downloader.data.settings.SettingsRepository
 import com.alo.downloader.engine.browser.BackgroundBrowserProtocol as P
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -59,7 +60,7 @@ class BackgroundBrowserClient @Inject constructor(
     ): Bundle {
         val request = Bundle(args).apply {
             putString(P.KEY_OP, op)
-            putString(P.KEY_COOKIES, runCatching { cookies.collect(cookiePageUrl) }.getOrNull())
+            putString(P.KEY_COOKIES, runCatching { NetscapeCookies.serialize(cookies.collect(cookiePageUrl)) }.getOrNull())
             putString(P.KEY_PROXY, settings.current().activeProxy)
         }
         return try {

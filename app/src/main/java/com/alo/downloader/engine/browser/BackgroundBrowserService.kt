@@ -2,6 +2,7 @@ package com.alo.downloader.engine.browser
 
 import com.alo.downloader.engine.instagram.InstagramListWork
 import com.alo.downloader.engine.instagram.InstagramPageWork
+import com.alo.downloader.engine.instagram.SocialPage
 import com.alo.downloader.engine.page.PageScanRaw
 import com.alo.downloader.engine.page.PageScanWork
 import android.app.Service
@@ -67,7 +68,7 @@ class BackgroundBrowserService : Service() {
             WebViewProxy.set(request.getString(P.KEY_PROXY))
             // An open page has newer cookies than the saved ones; do not turn those back.
             if (lists.isEmpty()) {
-                BrowserCookies.load(request.getString(P.KEY_COOKIES), clearFirst = running == 1)
+                WebViewCookies.load(request.getString(P.KEY_COOKIES), clearFirst = running == 1)
             }
             Message.obtain(null, P.MSG_RESULT).apply { data = perform(op, request, replyTo) }
         } catch (e: CancellationException) {
@@ -85,7 +86,7 @@ class BackgroundBrowserService : Service() {
 
     private suspend fun perform(op: String, request: Bundle, replyTo: Messenger): Bundle = when (op) {
         P.OP_SNIFF -> {
-            val result = PageSniffer(this).sniff(
+            val result = PageSniffer { WebViewPage(this, it) }.sniff(
                 pageUrl = requireNotNull(request.getString(P.KEY_PAGE_URL)) { "no page address" },
                 html = request.getString(P.KEY_HTML),
                 timeoutMs = request.getLong(P.KEY_TIMEOUT_MS, 25_000),
@@ -106,7 +107,7 @@ class BackgroundBrowserService : Service() {
                 putString(P.KEY_SCAN_JSON, raw.script)
                 putStringArrayList(P.KEY_NETWORK, ArrayList(raw.network))
             }
-            val raw = PageScanWork(this).run(
+            val raw = PageScanWork { WebViewPage(this, it) }.run(
                 pageUrl = requireNotNull(request.getString(P.KEY_PAGE_URL)) { "no page address" },
                 html = request.getString(P.KEY_HTML),
                 timeoutMs = request.getLong(P.KEY_TIMEOUT_MS, 25_000),
@@ -116,7 +117,7 @@ class BackgroundBrowserService : Service() {
             bundle(raw)
         }
         P.OP_INSTAGRAM -> {
-            val raw = InstagramPageWork(this).run(
+            val raw = InstagramPageWork { SocialPage(this, it) }.run(
                 url = requireNotNull(request.getString(P.KEY_PAGE_URL)) { "no page address" },
                 html = request.getString(P.KEY_HTML),
                 timeoutMs = request.getLong(P.KEY_TIMEOUT_MS, 30_000),
@@ -135,7 +136,7 @@ class BackgroundBrowserService : Service() {
             val url = requireNotNull(request.getString(P.KEY_PAGE_URL)) { "no page address" }
             // One at a time: an older page left open is of no use to anyone.
             lists.keys.filter { it != session }.forEach { lists.remove(it)?.close() }
-            val end = lists.getOrPut(session) { InstagramListWork(this, url, request.getString(P.KEY_HTML)) }.load(
+            val end = lists.getOrPut(session) { InstagramListWork(url, request.getString(P.KEY_HTML)) { SocialPage(this, it) } }.load(
                 max = request.getInt(P.KEY_MAX, 50),
                 known = request.getStringArrayList(P.KEY_KNOWN).orEmpty(),
                 timeoutMs = request.getLong(P.KEY_TIMEOUT_MS, 120_000),
