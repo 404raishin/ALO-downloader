@@ -36,12 +36,23 @@ jobs:
       - name: Compile
         run: ./gradlew --stacktrace :desktop:compileKotlin :desktop:host:test
 
+  # The installed Edge and Chrome, which only a real Windows computer has.
   browser-windows:
     name: Browser on Windows
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Probe
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Edge
         shell: bash
-        run: node tools/browser-probe.mjs "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" "C:/Program Files/Google/Chrome/Application/chrome.exe"
+        run: ./gradlew --stacktrace :desktop:host:test --tests '*host.browser*' -i | grep -vE '^(Skipping|Caching|Build cache|Resolve|file or dir)'
+      - name: Chrome
+        shell: bash
+        env:
+          ALO_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
+        run: ./gradlew --stacktrace :desktop:host:test --rerun --tests '*host.browser*' -i | grep -vE '^(Skipping|Caching|Build cache|Resolve|file or dir)'
