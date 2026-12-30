@@ -64,11 +64,11 @@ jobs:
       - name: Test
         run: ./gradlew --stacktrace :core:test :desktop:host:test :desktop:test
       - name: Build the installer and the zip
-        run: ./gradlew --stacktrace :desktop:packageMsi :desktop:portableZip
+        run: ./gradlew --stacktrace :desktop:installer :desktop:portableZip
       - name: Name the files
         run: |
           mkdir dist
-          mv desktop/build/compose/binaries/main/msi/*.msi "dist/ALO-$ALO_WINDOWS_TAG-x64.msi"
+          mv desktop/build/installer/*.msi "dist/ALO-$ALO_WINDOWS_TAG-x64.msi"
           mv desktop/build/portable-zip/ALO-portable.zip "dist/ALO-$ALO_WINDOWS_TAG-x64-portable.zip"
           cd dist && sha256sum --text * > SHA256SUMS.txt && cat SHA256SUMS.txt && ls -l
       - uses: actions/upload-artifact@v4

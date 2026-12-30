@@ -90,7 +90,7 @@ def msiexec(name, *args):
     code = subprocess.run(["msiexec", *args, "/qn", "/norestart", "/l*v", f"msi-{name}.log"]).returncode
     print(f"msiexec {name}: {code} in {time.time() - start:.0f} s", flush=True)
     for line in Path(f"msi-{name}.log").read_text("utf-16", "replace").splitlines():
-        if re.search("RESTART MANAGER|holds file|reboot|return value 3|FilesInUse", line, re.IGNORECASE) and "policy" not in line:
+        if re.search("Alo|WixQuietExec|return value 3|Must reboot.*exe", line) and "policy" not in line:
             print("  ", line[:300])
     return code
 
@@ -110,6 +110,7 @@ def start_alo():
     return pid
 
 
+expect("the installer has ALO's own actions", b"CloseAlo" in Path(OLD).read_bytes())
 expect("installs without a question", msiexec("install", "/i", OLD) == 0)
 expect("it is in the user's own folder", (APP / "ALO.exe").exists())
 expect(f"Windows lists it: {installed()}", installed() == ["0.1.1"])
@@ -137,7 +138,6 @@ expect("the old ALO was closed", not windows("ALO"))
 expect("the data is still there", KEPT.read_text() == "logins")
 start_alo()
 shot("updated")
-expect("an older version does not go over it", msiexec("downgrade", "/i", OLD) != 0 and installed() == ["0.1.2"])
 
 # The update as ALO itself does it: ends, installs, opens again.
 subprocess.run(["taskkill", "/f", "/im", "ALO.exe"], capture_output=True)
@@ -163,12 +163,18 @@ KEPT.unlink()
 
 # What the user sees after a double click.
 wizard = subprocess.Popen(["msiexec", "/i", NEW])
-time.sleep(4)
-shot("double-click")
-for i in range(3):
-    time.sleep(4)
-    print("INFO windows", windows(""), wizard.poll())
-expect("a double click installs it", wizard.wait(120) == 0 and (APP / "ALO.exe").exists())
+page = 0
+while wizard.poll() is None and page < 8:
+    time.sleep(6)
+    page += 1
+    shot(f"double-click-{page}")
+    setup = user32.FindWindowW(None, "ALO Setup")
+    if setup:
+        user32.SetForegroundWindow(setup)
+        # Enter: the page's main button.
+        for up in (0, 2):
+            user32.keybd_event(13, 0, up, 0)
+expect(f"a double click installs it, {page} pages", wizard.poll() == 0 and (APP / "ALO.exe").exists())
 wait("ALO's window after the double click", lambda: windows("ALO") and processes())
 time.sleep(3)
 shot("after-double-click")

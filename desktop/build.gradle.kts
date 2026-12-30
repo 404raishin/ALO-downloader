@@ -3,9 +3,12 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import javax.xml.parsers.DocumentBuilderFactory
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
-import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -59,7 +62,19 @@ sourceSets.main {
     resources.srcDir(generateAlo.map { it.outputDir.dir("resources") })
 }
 
+// TDLib's jar has its library for six systems, 80 MB that would only make ALO's download bigger.
+val oneSystem: Attribute<Boolean> = Attribute.of("alo.oneSystem", Boolean::class.javaObjectType)
+configurations.runtimeClasspath { attributes.attribute(oneSystem, true) }
+
 dependencies {
+    attributesSchema { attribute(oneSystem) }
+    artifactTypes.maybeCreate("jar").attributes.attribute(oneSystem, false)
+    registerTransform(KeepOneSystem::class) {
+        val type = ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE
+        from.attribute(oneSystem, false).attribute(type, "jar")
+        to.attribute(oneSystem, true).attribute(type, "jar")
+    }
+
     implementation(project(":core"))
     implementation(project(":desktop:host"))
 
@@ -95,55 +110,64 @@ dependencies {
     testImplementation(compose.desktop.uiTestJUnit4)
 }
 
+// MSI only counts three numbers, and an update must be higher than what it replaces.
+val msiVersion: String = versionParts.let { (major, minor, patch, beta) -> "$major.$minor.${patch * 1000 + beta}" }
+
 compose.desktop {
     application {
         mainClass = "com.alo.downloader.MainKt"
         nativeDistributions {
+            // Only so that Compose fetches WiX; the task below makes the installer.
             targetFormats(TargetFormat.Msi)
             packageName = "ALO"
-            // MSI only counts three numbers, and an update must be higher than what it replaces.
-            packageVersion = versionParts.let { (major, minor, patch, beta) -> "$major.$minor.${patch * 1000 + beta}" }
+            packageVersion = msiVersion
             // Windows shows it above ALO's messages and in the task manager.
             description = "ALO"
             vendor = "ALO"
-            // No licenseFile: it would only add a page to click through. The text is in the jar.
             includeAllModules = true
             appResourcesRootDir.set(layout.projectDirectory.dir("bundle"))
-            windows {
-                menu = true
-                menuGroup = "ALO"
-                shortcut = true
-                perUserInstall = true
-                // In the user's AppData\Local. Not the default, "ALO": there are the logins and the
-                // library, and uninstalling deletes the whole install folder. WiX refuses "Programs\ALO".
-                installationPath = "ALO Downloader"
-                iconFile.set(layout.projectDirectory.file("icons/alo.ico"))
-                // Never change it: Windows finds the installed ALO by it.
-                upgradeUuid = "983a6ad1-2e96-433b-94fd-61a0ab1b523e"
-            }
+            windows { iconFile.set(layout.projectDirectory.file("icons/alo.ico")) }
         }
     }
 }
 
 tasks.processResources {
+    // Not as a page of the installer: one more click for everybody.
     from(rootProject.file("LICENSE")) { into("META-INF") }
     from("icons/alo.ico") { into("alo") }
 }
 
-// jpackage cannot be told what an installer does besides copying files, but it takes another main.wxs
-// from its resource folder: its own one, out of this JDK, with ALO's actions in it.
-tasks.withType<AbstractJPackageTask>().matching { it.name == "packageMsi" }.configureEach {
-    val actions = layout.projectDirectory.file("installer/actions.wxi").asFile
-    val resources = layout.buildDirectory.dir("compose/tmp/resources")
-    inputs.file(actions)
-    // The plugin empties the folder when the task starts and asks for these arguments after that.
-    freeArgs.addAll(provider {
+// Not Compose's packageMsi: that one cannot add what ALO's installer does besides copying files.
+// jpackage takes another main.wxs, here its own one out of this JDK with installer/actions.wxi in it.
+val installer by tasks.registering(Exec::class) {
+    val actions = layout.projectDirectory.dir("installer").asFile
+    val resources = layout.buildDirectory.dir("installer-resources").get().asFile
+    val target = layout.buildDirectory.dir("installer").get().asFile
+    val app = layout.buildDirectory.dir("compose/binaries/main/app/ALO")
+    dependsOn("createDistributable", rootProject.tasks.matching { it.name == "unzipWix" })
+    inputs.dir(actions)
+    inputs.dir(app)
+    outputs.dir(target)
+    environment("PATH", rootProject.layout.buildDirectory.dir("wix311").get().asFile.path + File.pathSeparator + System.getenv("PATH"))
+    commandLine(
+        File(System.getProperty("java.home"), "bin/jpackage").path,
+        "--type", "msi", "--app-image", app.get().asFile.path, "--dest", target.path, "--resource-dir", resources.path,
+        "--name", "ALO", "--app-version", msiVersion, "--vendor", "ALO", "--description", "ALO",
+        // In the user's AppData\Local. Not the default, "ALO": there are the logins and the library,
+        // and uninstalling deletes the whole install folder. WiX refuses "Programs\ALO".
+        "--win-per-user-install", "--install-dir", "ALO Downloader",
+        "--win-menu", "--win-menu-group", "ALO", "--win-shortcut",
+        // Never change it: Windows finds the installed ALO by it.
+        "--win-upgrade-uuid", "983a6ad1-2e96-433b-94fd-61a0ab1b523e",
+    )
+    doFirst {
         val original = Files.readString(Path.of(URI("jrt:/jdk.jpackage/jdk/jpackage/internal/resources/main.wxs")))
         check("</Product>" in original) { "jpackage's main.wxs has changed" }
-        resources.get().asFile.apply { mkdirs() }.resolve("main.wxs")
-            .writeText(original.replace("</Product>", actions.readText() + "</Product>"))
-        emptyList<String>()
-    })
+        val own = File(actions, "actions.wxi").readText().replace("@here@", actions.path)
+        resources.mkdirs()
+        File(resources, "main.wxs").writeText(original.replace("</Product>", "$own</Product>"))
+        target.deleteRecursively()
+    }
 }
 
 // The same app without an installer. The marker tells ALO that Windows' installer cannot update it.
@@ -162,6 +186,25 @@ val portableZip by tasks.registering(Zip::class) {
 
 tasks.test {
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
+
+abstract class KeepOneSystem : TransformAction<TransformParameters.None> {
+    @get:InputArtifact abstract val jar: Provider<FileSystemLocation>
+
+    override fun transform(outputs: TransformOutputs) {
+        val source = jar.get().asFile
+        if (!source.name.startsWith("tdl-coroutines")) return outputs.file(source).let { }
+        val system = if (System.getProperty("os.name").startsWith("Windows")) "windows-x64" else "linux-x64"
+        ZipFile(source).use { zip ->
+            ZipOutputStream(outputs.file(source.name).outputStream().buffered()).use { out ->
+                for (entry in zip.entries()) {
+                    if (entry.name.startsWith("libs/") && !entry.name.startsWith("libs/$system")) continue
+                    out.putNextEntry(ZipEntry(entry.name))
+                    zip.getInputStream(entry).use { it.copyTo(out) }
+                }
+            }
+        }
+    }
 }
 
 /**

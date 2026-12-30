@@ -68,9 +68,8 @@ jobs:
         run: |
           mkdir msi
           for beta in 1 2; do
-            ALO_WINDOWS_TAG=windows-v0.1.0-beta.$beta ./gradlew --stacktrace :desktop:packageMsi ||
-              { tail -n 40 desktop/build/compose/logs/packageMsi/*; exit 1; }
-            mv desktop/build/compose/binaries/main/msi/*.msi msi/$beta.msi
+            ALO_WINDOWS_TAG=windows-v0.1.0-beta.$beta ./gradlew --stacktrace :desktop:installer
+            mv desktop/build/installer/*.msi msi/$beta.msi
           done
           ALO_WINDOWS_TAG=windows-v0.1.0-beta.2 ./gradlew --stacktrace :desktop:portableZip
           mv desktop/build/portable-zip/ALO-portable.zip msi/portable.zip
