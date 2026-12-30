@@ -280,10 +280,15 @@ log = (DATA / "logs/alo.log").read_text("utf-8", "replace")
 bad = [line for line in log.splitlines() if re.match(r"\S+ \S+ E ", line)]
 expect(f"no errors in the log: {bad[:5]}", not bad)
 print("\n".join("  log " + line[:220] for line in log.splitlines()[-40:]))
+once = written_elsewhere()
 start_alo("later start")
-outside = written_elsewhere()
-# The ALO that runs has its SQLite there.
-expect(f"nothing is left elsewhere: {outside[:20]}", not OLD_LIBRARY.exists() and len(outside) <= 1)
+close_window()
+wait("ALO to end again", lambda: not processes(), 30)
+twice = written_elsewhere()
+# JNA and SQLite cannot delete the library they run from; the next start does.
+known = [f for f in twice if re.search(r"\\jna-|androidx_sqliteJni", f)]
+expect(f"only unpacked libraries are elsewhere, and not more each time: {once} {twice}", known == twice and len(twice) <= len(once) and not OLD_LIBRARY.exists())
+start_alo("another start")
 
 if not PORTABLE:
     expect("uninstalls", msiexec("uninstall", "/x", OLD) == 0)

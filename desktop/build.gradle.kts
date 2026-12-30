@@ -180,6 +180,8 @@ val installer by tasks.registering(Exec::class) {
     val resources = layout.buildDirectory.dir("installer-resources").get().asFile
     val target = layout.buildDirectory.dir("installer").get().asFile
     val app = layout.buildDirectory.dir("compose/binaries/main/app/ALO")
+    val quick = providers.gradleProperty("alo.quickInstaller").isPresent
+    inputs.property("quick", quick)
     dependsOn("createDistributable", rootProject.tasks.matching { it.name == "unzipWix" })
     inputs.file(actions)
     inputs.dir(app)
@@ -202,8 +204,8 @@ val installer by tasks.registering(Exec::class) {
         resources.mkdirs()
         val media = Regex("""<Media [^>]*(?=/>)""")
         check(media.containsMatchIn(original)) { "jpackage's main.wxs has changed" }
-        // A quarter smaller than WiX' usual packing.
-        val small = media.replace(original) { it.value + " CompressionLevel=\"high\" " }
+        // An eighth smaller than WiX' usual packing, for a minute and a half more.
+        val small = if (quick) original else media.replace(original) { it.value + " CompressionLevel=\"high\" " }
         File(resources, "main.wxs").writeText(small.replace("</Product>", actions.readText() + "</Product>"))
         target.deleteRecursively()
     }
