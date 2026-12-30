@@ -2,4 +2,5 @@
 <!-- Texts that differ from the phone version. Same names as in app/src/main/res/values. -->
 <resources>
     <string name="queue_empty_body">Paste a link above, or drop one on this window.</string>
+    <string name="engine_text_browser_android">ALO’s browser needs Microsoft Edge or Google Chrome on this computer</string>
 </resources>

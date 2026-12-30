@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="queue_empty_body">在上面粘贴链接，或把链接拖到这个窗口。</string>
+    <string name="engine_text_browser_android">ALO 的浏览器需要这台电脑装有 Microsoft Edge 或 Google Chrome</string>
 </resources>
