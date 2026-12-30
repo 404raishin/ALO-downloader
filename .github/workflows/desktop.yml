@@ -71,6 +71,7 @@ jobs:
         env:
           ALO_ENGINES_REQUIRED: "1"
       - name: Test over the internet
+        if: "!cancelled()"
         run: ./gradlew --configure-on-demand :desktop:host:test --tests "*.python.InternetTest"
         env:
           ALO_LIVE: "1"
