@@ -35,3 +35,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Compile
         run: ./gradlew --stacktrace :desktop:compileKotlin :desktop:host:test
+
+  browser-windows:
+    name: Browser on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe
+        shell: bash
+        run: node tools/browser-probe.mjs "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" "C:/Program Files/Google/Chrome/Application/chrome.exe"
