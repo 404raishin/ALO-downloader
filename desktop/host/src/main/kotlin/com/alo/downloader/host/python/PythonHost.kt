@@ -1,6 +1,5 @@
 package com.alo.downloader.host.python
 
-import com.alo.downloader.host.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -23,7 +22,12 @@ class PythonHost(val tools: PythonTools, cacheDir: File) : AutoCloseable {
     private val idle = ArrayDeque<Idle>()
     private val running: MutableSet<PythonWorker> = ConcurrentHashMap.newKeySet()
     private var closed = false
-    private val temp = File(cacheDir, "tmp").apply { mkdirs() }
+
+    /** Emptied at every start: a cancelled run leaves its files, cookies among them. */
+    private val temp = File(cacheDir, "tmp").apply {
+        deleteRecursively()
+        mkdirs()
+    }
     private val reaper: Timer = timer("python-idle", daemon = true, period = IDLE_MS / 4, initialDelay = IDLE_MS) { closeIdle(IDLE_MS) }
 
     private val environment: Map<String, String?> = buildMap {
@@ -112,7 +116,7 @@ class PythonHost(val tools: PythonTools, cacheDir: File) : AutoCloseable {
         synchronized(idle) { closed = true }
         closeIdle()
         running.forEach { it.close() }
-        if (!temp.deleteRecursively()) AppLog.write('D', "Python", "Temporary files left in $temp")
+        temp.deleteRecursively()
     }
 
     private companion object { const val IDLE_MS = 5 * 60_000L }
