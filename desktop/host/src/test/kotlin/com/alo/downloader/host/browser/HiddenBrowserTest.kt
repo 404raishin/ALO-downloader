@@ -214,6 +214,8 @@ class HiddenBrowserTest {
     @Test
     fun aStartCancelledInItsLastMomentLeavesNoBrowser() = runBlocking {
         val hidden = computer.hidden()
+        // Windows adds a console host to the test's own process.
+        val before = ProcessHandle.current().descendants().toList().toSet()
         var dispatches = 0
         // The second dispatch brings the started browser back.
         val dispatcher = object : CoroutineDispatcher() {
@@ -224,7 +226,7 @@ class HiddenBrowserTest {
         }
         launch(dispatcher) { hidden.use(emptyList()) { } }.join()
         assertEquals(2, dispatches)
-        until("ended") { ProcessHandle.current().descendants().count() == 0L }
+        until("ended") { (ProcessHandle.current().descendants().toList() - before).isEmpty() }
     }
 
     @Test
