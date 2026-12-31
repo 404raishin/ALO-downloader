@@ -38,6 +38,17 @@ import com.alo.downloader.platform.AppDirs
 import com.alo.downloader.ui.accounts.LoginWindowViewModel
 import com.alo.downloader.ui.settings.AppLanguage
 import com.alo.downloader.update.AppUpdater
+import java.awt.Color
+import java.awt.EventQueue
+import java.awt.GradientPaint
+import java.awt.image.BufferedImage
+import java.io.File
+import java.util.Collections
+import java.util.concurrent.ConcurrentLinkedQueue
+import javax.imageio.ImageIO
+import javax.inject.Provider
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,13 +56,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
-import java.awt.Color
-import java.awt.GradientPaint
-import java.awt.image.BufferedImage
-import java.io.File
-import java.util.Collections
-import javax.imageio.ImageIO
-import javax.inject.Provider
 
 /** The real app on an empty folder, without its window. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -103,8 +107,7 @@ class AppUnderTest(val folder: File) {
         route = null
         made.clear()
         val window = Window()
-        // The test's own thread is the user interface's thread then; the screens check that.
-        Dispatchers.setMain(Dispatchers.Unconfined)
+        Dispatchers.setMain(uiThread)
         runSkikoComposeUiTest(Size(width * scale, height * scale), Density(scale)) {
             setContent {
                 CompositionLocalProvider(LocalLifecycleOwner provides window, LocalViewModelStoreOwner provides window) {
@@ -200,9 +203,20 @@ class AppUnderTest(val folder: File) {
     }
 }
 
+/** What comes from other threads waits for [settle]: as in the real app, only one thread changes what a screen shows. */
+private val uiThread = object : CoroutineDispatcher() {
+    private val waiting = ConcurrentLinkedQueue<Runnable>()
+    private val test = Thread.currentThread()
+
+    override fun isDispatchNeeded(context: CoroutineContext) = Thread.currentThread() !== test && !EventQueue.isDispatchThread()
+    override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
+    fun runWaiting() { while (true) (waiting.poll() ?: return).run() }
+}
+
 /** Gives the database, the settings file and the picture loader time to answer. */
 @OptIn(ExperimentalTestApi::class)
 fun SkikoComposeUiTest.settle(rounds: Int = 6) = repeat(rounds) {
+    runOnUiThread { uiThread.runWaiting() }
     waitForIdle()
     Thread.sleep(40)
     mainClock.advanceTimeBy(200)

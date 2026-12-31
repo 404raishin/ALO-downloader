@@ -156,6 +156,7 @@ class BrowserInstance private constructor(
     companion object {
         private const val TAG = "Browser"
         private const val HEADLESS = "Headless"
+        private const val STARTS = 4
         private const val START_TIMEOUT_MS = 30_000L
         private const val MAX_CACHE_BYTES = 200L * 1024 * 1024
 
@@ -175,6 +176,19 @@ class BrowserInstance private constructor(
          * same profile is closed first: two cannot share one.
          */
         suspend fun start(executable: File, profile: File, hidden: Boolean, args: List<String>): BrowserInstance {
+            repeat(STARTS - 1) {
+                try {
+                    return startOnce(executable, profile, hidden, args)
+                } catch (e: BrowserException) {
+                    // A window closed a moment ago can still hold the profile; the new browser then ends at once.
+                    AppLog.write('I', TAG, "the browser did not start, trying again: ${e.message}")
+                    delay(1_000)
+                }
+            }
+            return startOnce(executable, profile, hidden, args)
+        }
+
+        private suspend fun startOnce(executable: File, profile: File, hidden: Boolean, args: List<String>): BrowserInstance {
             var process: Process? = null
             try {
                 return withContext(Dispatchers.IO) {
