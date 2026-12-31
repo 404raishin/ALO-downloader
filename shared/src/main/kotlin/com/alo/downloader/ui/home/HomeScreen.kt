@@ -1,5 +1,12 @@
 package com.alo.downloader.ui.home
 
+import com.alo.downloader.ui.common.topBarInsets
+import com.alo.downloader.ui.common.WithScrollbar
+import com.alo.downloader.ui.common.LocalSideMargin
+import com.alo.downloader.ui.common.LocalScreenParts
+import com.alo.downloader.ui.common.IconAction
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +35,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -83,6 +89,8 @@ fun HomeScreen(
     val audioOnly = audioOverride ?: settings.audioOnly
     val showUpdate by updates.onHome.collectAsStateWithLifecycle()
     val clipboardLink by viewModel.clipboardLink.collectAsStateWithLifecycle()
+    val parts = LocalScreenParts.current
+    val list = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var configureText by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -102,6 +110,8 @@ fun HomeScreen(
         if (settings.configureBeforeDownload) viewModel.downloadOrConfigure(toastQueued) { configure(input) }
         else viewModel.downloadInput(toastQueued)
     }
+
+    if (configureText == null) parts.OnPaste { platform.clipboardText()?.let(viewModel::setInput) }
 
     val actions = TaskActions(
         onPause = { viewModel.pause(it) },
@@ -127,12 +137,14 @@ fun HomeScreen(
         topBar = {
             LargeTopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
+                windowInsets = topBarInsets(),
                 scrollBehavior = scrollBehavior,
             )
         },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+        WithScrollbar(list, Modifier.fillMaxSize().padding(padding)) { LazyColumn(
+            state = list,
+            contentPadding = PaddingValues(horizontal = LocalSideMargin.current),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -146,6 +158,7 @@ fun HomeScreen(
                     onConfigure = { configure(input) },
                 )
             }
+            if (parts.inWindow) item { parts.SaveFolder() }
             if (showUpdate) item { AppUpdateCard(dismissable = true, viewModel = updates) }
             clipboardLink?.let { link ->
                 item {
@@ -181,7 +194,7 @@ fun HomeScreen(
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }
-        }
+        } }
     }
 
     configureText?.let { text ->
@@ -212,7 +225,7 @@ private fun ClipboardCard(link: String, onDownload: () -> Unit, onConfigure: () 
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.dismiss)) }
+                IconAction(Icons.Rounded.Close, stringResource(R.string.dismiss), onDismiss)
             }
             Text(
                 link,
@@ -240,6 +253,7 @@ private fun InputCard(
     onDownload: () -> Unit,
     onConfigure: () -> Unit,
 ) {
+    val parts = LocalScreenParts.current
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = MaterialTheme.shapes.extraLarge,
@@ -249,14 +263,14 @@ private fun InputCard(
             OutlinedTextField(
                 value = text,
                 onValueChange = onTextChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().then(parts.onEnter { if (text.isNotBlank()) onDownload() }).then(parts.tabLeaves()),
                 placeholder = { Text(stringResource(R.string.input_hint)) },
                 leadingIcon = { Icon(Icons.Outlined.Link, null) },
                 trailingIcon = {
                     if (text.isEmpty()) {
-                        IconButton(onClick = onPaste) { Icon(Icons.Outlined.ContentPaste, stringResource(R.string.paste)) }
+                        IconAction(Icons.Outlined.ContentPaste, stringResource(R.string.paste), onPaste)
                     } else {
-                        IconButton(onClick = { onTextChange("") }) { Icon(Icons.Rounded.Close, stringResource(R.string.clear)) }
+                        IconAction(Icons.Rounded.Close, stringResource(R.string.clear), { onTextChange("") })
                     }
                 },
                 shape = MaterialTheme.shapes.medium,
@@ -273,8 +287,10 @@ private fun InputCard(
                     leadingIcon = { Icon(Icons.Outlined.MusicNote, null, Modifier.size(18.dp)) },
                 )
                 Spacer(Modifier.weight(1f))
-                FilledTonalIconButton(onClick = onConfigure, enabled = text.isNotBlank()) {
-                    Icon(Icons.Outlined.Tune, stringResource(R.string.configure_download))
+                parts.Tooltip(stringResource(R.string.configure_download)) {
+                    FilledTonalIconButton(onClick = onConfigure, enabled = text.isNotBlank()) {
+                        Icon(Icons.Outlined.Tune, stringResource(R.string.configure_download))
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = onDownload, enabled = text.isNotBlank()) {

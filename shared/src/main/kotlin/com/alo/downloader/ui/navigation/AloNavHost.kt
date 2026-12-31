@@ -1,5 +1,8 @@
 package com.alo.downloader.ui.navigation
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -102,6 +105,12 @@ fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit, sideBa
     val ui = LocalUiPlatform.current
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination
+    // The one of the three that the screen in front was opened from.
+    var section by rememberSaveable { mutableStateOf(Routes.HOME) }
+    LaunchedEffect(current?.route) {
+        val route = current?.route ?: return@LaunchedEffect
+        topLevel.find { route == it.route || route.startsWith(it.route + "/") }?.let { section = it.route }
+    }
     val showBar = topLevel.any { tl -> current?.route == tl.route }
 
     LaunchedEffect(pendingRoute) {
@@ -119,10 +128,11 @@ fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit, sideBa
             NavigationRail {
                 Spacer(Modifier.height(12.dp))
                 topLevel.forEach { item ->
-                    val selected = current?.hierarchy?.any { it.route == item.route } == true
+                    val selected = section == item.route
                     NavigationRailItem(
                         selected = selected,
-                        onClick = { nav.navigateTopLevel(item.route) },
+                        // Again on the lit one: back to its first page.
+                        onClick = { if (!selected || !nav.popBackStack(item.route, inclusive = false)) nav.navigateTopLevel(item.route) },
                         icon = { Icon(if (selected) item.selectedIcon else item.icon, null) },
                         label = { Text(stringResource(item.label)) },
                     )

@@ -17,9 +17,9 @@
     <string name="app_update_error_damaged">The downloaded file is damaged. Click Update to try again.</string>
     <string name="app_update_waiting_wifi">Waiting for an unmetered network</string>
     <string name="login_window_starting">Opening the login window…</string>
-    <string name="login_window_open">Log in in the window ALO opened. It is the Microsoft Edge or Google Chrome of this computer with a profile only ALO uses. Leave it open until ALO says you are logged in, or tap Save when you are done.</string>
+    <string name="login_window_open">Log in in the window ALO opened. It is the Microsoft Edge or Google Chrome of this computer with a profile only ALO uses. Leave it open until ALO says you are logged in, or click Save when you are done.</string>
     <string name="login_window_show">Show the login window</string>
-    <string name="login_window_closed">The login window is closed. Tap Save to keep the login, or open the window again.</string>
+    <string name="login_window_closed">The login window is closed. Click Save to keep the login, or open the window again.</string>
     <string name="login_window_again">Open again</string>
     <string name="login_window_missing">ALO opens login pages in Microsoft Edge or Google Chrome, but found neither on this computer. Install one of them, or import cookies.txt under Accounts.</string>
     <string name="login_window_failed">The login window did not open: %1$s</string>
@@ -53,4 +53,25 @@
     <string name="player_full_screen_off">Leave full screen</string>
     <string name="player_no_sound_device">No sound device</string>
     <string name="player_cannot">ALO cannot play this file</string>
+    <string name="login_detected_save">Logged in. Click to save and close</string>
+    <string name="templates_empty_body">Click + to add one, e.g. -f \"bv*[height&lt;=720]+ba\" --embed-chapters</string>
+    <string name="engines_intro">Sites change often. Update the engines here to fix broken downloads without reinstalling ALO. Click an engine to update it.</string>
+    <string name="telegram_failed">Telegram could not start: %1$s. Check the API ID and API hash from my.telegram.org, or click \"Remove API credentials and session\" and enter them again.</string>
+    <string name="telegram_resend_failed">Telegram did not send another code (%1$s). Wait a while and try again, or click \"Change number\" and enter your number again.</string>
+    <string name="login_problem_rate_limited">%1$s says there have been too many requests from this network. Wait a while, or use another network, then click Reload.</string>
+    <string name="login_problem_blocked">%1$s refused to show its login page here (error %2$d). Click Try another way.</string>
+    <string name="login_problem_blank">The login page came up empty. Click Try another way.</string>
+    <string name="login_problem_google">Google doesn\'t allow \"Sign in with Google\" here. Log in to %1$s with your username or email and password instead. If your %1$s account only uses Google, set a password first: on %1$s\'s login page click \"Forgot password?\" and enter your Gmail address. You can also log in with your own browser, export cookies.txt and import it under Accounts.</string>
+    <string name="site_login_nothing">No cookies found for %1$s. Log in first, then click Save.</string>
+    <string name="paused_by_site">Paused so %1$s is not asked again. Fix the problem on the failed download first, then click Resume.</string>
+    <string name="hint_site_blocked">This site only answers real browsers. ALO already tried again posing as one, and the site still refused. It isn\'t about logging in.</string>
+    <string name="pref_dynamic_color_summary">Use the accent colour of Windows</string>
+    <string name="settings_download_summary">Download folder, formats, subtitles, SponsorBlock</string>
+    <string name="about_distribution_summary">Only GitHub Releases. ALO is not in the Microsoft Store.</string>
+    <string name="about_credits_summary">yt-dlp, gallery-dl, FFmpeg, aria2, QuickJS, Python, TDLib, Compose Multiplatform</string>
+    <string name="diagnostics_intro">If downloads do not work, copy this report and include it in your bug report. It contains your Windows version and the links that failed.</string>
+    <string name="change">Change</string>
+    <string name="open_folder">Open folder</string>
+    <string name="save_folder_gone">Not found: %1$s</string>
+    <string name="cut">Cut</string>
 </resources>

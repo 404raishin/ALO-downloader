@@ -57,6 +57,25 @@ jobs:
         shell: bash
         run: ALO_TEST_OTHER_DRIVE=D:/ ./gradlew --stacktrace -Palo.showOutput :desktop:host:test --tests "com.alo.downloader.host.windows.*" :desktop:test --tests "com.alo.downloader.Windows*"
 
+  # Every screen of the real app, pressed and photographed; tools/shots.py takes the pictures out of the log.
+  screens-windows:
+    name: Screens
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test
+        shell: bash
+        env:
+          # The other sizes and scales too with "."
+          ALO_SHOTS: "-(wide|phone)$"
+        run: ./gradlew --stacktrace -Palo.showOutput :desktop:test --tests "com.alo.downloader.ui.*"
+
   installer-windows:
     name: Install, update, uninstall
     runs-on: windows-latest

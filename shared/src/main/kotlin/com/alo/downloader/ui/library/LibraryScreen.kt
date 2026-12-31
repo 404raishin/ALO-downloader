@@ -1,5 +1,12 @@
 package com.alo.downloader.ui.library
 
+import com.alo.downloader.ui.common.topBarInsets
+import com.alo.downloader.ui.common.WithScrollbar
+import com.alo.downloader.ui.common.LocalSideMargin
+import com.alo.downloader.ui.common.LocalScreenParts
+import com.alo.downloader.ui.common.IconAction
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +45,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -88,6 +94,9 @@ fun LibraryScreen(
     var deleting by remember { mutableStateOf<String?>(null) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
+    val list = rememberLazyListState()
+    val margin = LocalSideMargin.current
+
     val actions = TaskActions(
         onRetry = { viewModel.redownload(it) },
         onDelete = { deleting = it },
@@ -105,19 +114,15 @@ fun LibraryScreen(
         topBar = {
             LargeTopAppBar(
                 title = { Text(stringResource(R.string.nav_library)) },
+                windowInsets = topBarInsets(),
                 actions = {
-                    IconButton(onClick = { grid = !grid }) {
-                        Icon(
-                            if (grid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
-                            stringResource(if (grid) R.string.view_list else R.string.view_grid),
-                        )
-                    }
-                    IconButton(onClick = { searchOpen = !searching; if (searching) viewModel.query.value = "" }) {
-                        Icon(Icons.Outlined.Search, stringResource(R.string.search))
-                    }
-                    IconButton(onClick = { confirmClear = true }) {
-                        Icon(Icons.Outlined.DeleteSweep, stringResource(R.string.clear_history))
-                    }
+                    IconAction(
+                        if (grid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
+                        stringResource(if (grid) R.string.view_list else R.string.view_grid),
+                        { grid = !grid },
+                    )
+                    IconAction(Icons.Outlined.Search, stringResource(R.string.search), { searchOpen = !searching; if (searching) viewModel.query.value = "" })
+                    IconAction(Icons.Outlined.DeleteSweep, stringResource(R.string.clear_history), { confirmClear = true })
                 },
                 scrollBehavior = scrollBehavior,
             )
@@ -125,7 +130,7 @@ fun LibraryScreen(
     ) { padding ->
         if (grid) {
             Column(Modifier.fillMaxSize().padding(padding)) {
-                LibraryFilters(viewModel, searching, query, filter, platform, platforms)
+                LibraryFilters(viewModel, searching, query, filter, platform, platforms, Modifier.padding(horizontal = margin))
                 val files = items.flatMap { item -> item.files.filter { it.matches(filter) } }
                 if (files.isEmpty()) {
                     EmptyState(Icons.Outlined.VideoLibrary, stringResource(R.string.library_empty_title), stringResource(R.string.library_empty_body))
@@ -135,8 +140,9 @@ fun LibraryScreen(
             }
             return@Scaffold
         }
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
+        WithScrollbar(list, Modifier.fillMaxSize().padding(padding)) { LazyColumn(
+            state = list,
+            contentPadding = PaddingValues(horizontal = margin),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { LibraryFilters(viewModel, searching, query, filter, platform, platforms) }
@@ -150,7 +156,7 @@ fun LibraryScreen(
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }
-        }
+        } }
     }
 
     if (confirmClear) {
@@ -193,8 +199,10 @@ private fun LibraryFilters(
     filter: MediaFilter,
     platform: Platform?,
     platforms: List<Platform>,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val chips = rememberLazyListState()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (searching) {
             OutlinedTextField(
                 value = query,
@@ -203,13 +211,15 @@ private fun LibraryFilters(
                 placeholder = { Text(stringResource(R.string.search_history)) },
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
                 trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { viewModel.query.value = "" }) { Icon(Icons.Rounded.Close, null) }
+                    if (query.isNotEmpty()) IconAction(Icons.Rounded.Close, stringResource(R.string.clear), { viewModel.query.value = "" })
                 },
                 singleLine = true,
                 shape = MaterialTheme.shapes.extraLarge,
             )
         }
         LazyRow(
+            modifier = LocalScreenParts.current.wheelMoves(chips),
+            state = chips,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(horizontal = 16.dp),
         ) {
@@ -236,9 +246,11 @@ private fun DownloadedFileEntity.matches(filter: MediaFilter) = when (filter) {
 
 @Composable
 private fun MediaGrid(files: List<DownloadedFileEntity>, onOpen: (DownloadedFileEntity) -> Unit) {
-    LazyVerticalGrid(
+    val state = rememberLazyGridState()
+    WithScrollbar(state) { LazyVerticalGrid(
+        state = state,
         columns = GridCells.Adaptive(112.dp),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp + LocalSideMargin.current, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxSize(),
@@ -266,7 +278,7 @@ private fun MediaGrid(files: List<DownloadedFileEntity>, onOpen: (DownloadedFile
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

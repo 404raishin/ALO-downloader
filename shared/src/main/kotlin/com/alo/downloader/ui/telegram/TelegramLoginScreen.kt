@@ -1,5 +1,6 @@
 package com.alo.downloader.ui.telegram
 
+import com.alo.downloader.ui.common.LocalScreenParts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -169,7 +170,7 @@ private fun InputStep(
         singleLine = true,
         visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(LocalScreenParts.current.onEnter { if (!busy && value.isNotBlank()) onSubmit(value) }),
     )
     Button(onClick = { onSubmit(value) }, enabled = !busy && value.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.telegram_continue))

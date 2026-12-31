@@ -1,5 +1,10 @@
 package com.alo.downloader.ui.configure
 
+import com.alo.downloader.ui.common.WithScrollbar
+import com.alo.downloader.ui.common.LocalScreenParts
+import com.alo.downloader.ui.common.IconAction
+import androidx.compose.material3.TimeInput
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -95,14 +100,15 @@ fun ConfigureSheet(
     var showTimePicker by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = close, sheetState = sheetState) {
-        Column(
+        val scroll = rememberScrollState()
+        WithScrollbar(scroll) { Column(
             Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 24.dp)
                 .navigationBarsPadding(),
         ) {
-            Header(state)
+            Header(state, onClose = close)
             Spacer(Modifier.height(16.dp))
 
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -237,7 +243,7 @@ fun ConfigureSheet(
                 }
             }
             Spacer(Modifier.height(24.dp))
-        }
+        } }
     }
 
     if (showTimePicker) {
@@ -250,7 +256,7 @@ fun ConfigureSheet(
 }
 
 @Composable
-private fun Header(state: ConfigureState) {
+private fun Header(state: ConfigureState, onClose: () -> Unit) {
     val info = state.info
     val platform = state.urls.firstOrNull()?.let { PlatformResolver.resolve(it) } ?: com.alo.downloader.core.model.Platform.GENERIC
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -273,6 +279,7 @@ private fun Header(state: ConfigureState) {
                 Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (LocalScreenParts.current.inWindow) IconAction(Icons.Outlined.Close, stringResource(R.string.close), onClose)
     }
 }
 
@@ -314,12 +321,13 @@ private fun FormatPicker(title: String, formats: List<MediaFormat>, selected: Me
         Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
     }
     if (expanded) {
-        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        WithScrollbar(scroll) { Column(Modifier.heightIn(max = 320.dp).verticalScroll(scroll).padding(end = LocalScreenParts.current.scrollbarWidth)) {
             FormatRow(stringResource(R.string.format_automatic), null, selected == null) { onSelect(null) }
             formats.forEach { f ->
                 FormatRow(f.label(), f.sizeBytes?.let(FileNames::humanSize), selected?.id == f.id) { onSelect(f) }
             }
-        }
+        } }
         HorizontalDivider()
     }
 }
@@ -348,7 +356,8 @@ private fun PlaylistPicker(state: ConfigureState, viewModel: ConfigureViewModel)
             Text(stringResource(if (all) R.string.select_none else R.string.select_all))
         }
     }
-    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+    val scroll = rememberScrollState()
+    WithScrollbar(scroll) { Column(Modifier.heightIn(max = 360.dp).verticalScroll(scroll).padding(end = LocalScreenParts.current.scrollbarWidth)) {
         entries.forEach { e ->
             Row(
                 Modifier.fillMaxWidth().clickable { viewModel.togglePlaylistItem(e.index) }.padding(vertical = 2.dp),
@@ -361,7 +370,7 @@ private fun PlaylistPicker(state: ConfigureState, viewModel: ConfigureViewModel)
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -371,7 +380,7 @@ private fun ScheduleDialog(onDismiss: () -> Unit, onClear: () -> Unit, onConfirm
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.schedule_title)) },
-        text = { TimePicker(state = picker) },
+        text = { if (LocalScreenParts.current.inWindow) TimeInput(picker) else TimePicker(state = picker) },
         confirmButton = {
             TextButton(onClick = {
                 val at = Calendar.getInstance().apply {
