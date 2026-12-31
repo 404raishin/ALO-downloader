@@ -1,0 +1,111 @@
+name: Desktop release
+
+# Publishes ALO for Windows as windows-vX.Y.Z or windows-vX.Y.Z-beta.N. GitHub shows the "Run
+# workflow" button only for workflows on the default branch; until then a push of
+# desktop/release-tag.txt (one line, the tag) to claude/desktop-release does the same.
+# A change to this file on any other branch is a rehearsal: everything but the publishing.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of the release, e.g. windows-v0.1.0-beta.1"
+        type: string
+        required: true
+  push:
+    branches: ["**"]
+    paths:
+      - desktop/release-tag.txt
+      - .github/workflows/desktop-release.yml
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      publish: ${{ steps.tag.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TYPED: ${{ inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || { [ "$GITHUB_REF" = refs/heads/claude/desktop-release ] && [ -f desktop/release-tag.txt ]; }; then
+            publish=true
+            tag=${TYPED:-$(head -n 1 desktop/release-tag.txt | tr -d '\r')}
+          else
+            publish=false
+            tag=windows-v255.0.0-beta.1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          python3 tools/check_windows_release.py "$tag" < releases.json
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Tests
+    needs: check
+    uses: ./.github/workflows/desktop.yml
+
+  build:
+    name: Build and try
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      ALO_WINDOWS_TAG: ${{ needs.check.outputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-bundle
+      - name: Build the installer and the zip
+        run: ./gradlew --stacktrace :desktop:installer :desktop:portableZip
+      - name: Name the files
+        run: |
+          mkdir dist
+          mv desktop/build/installer/*.msi "dist/ALO-$ALO_WINDOWS_TAG-x64.msi"
+          mv desktop/build/portable-zip/ALO-portable.zip "dist/ALO-$ALO_WINDOWS_TAG-x64-portable.zip"
+          cd dist && sha256sum --text * > SHA256SUMS.txt && cat SHA256SUMS.txt && ls -l
+      # Before the test, so nothing the test installs can touch the files.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+      - name: Install it, download with it, uninstall it
+        run: |
+          pip install --quiet --require-hashes --only-binary :all: -r tools/test-requirements.txt
+          python tools/test-installer.py "dist/ALO-$ALO_WINDOWS_TAG-x64.msi"
+
+  release:
+    name: Publish
+    needs: [check, test, build]
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      # Never "latest": that is the phone's.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "ALO for Windows ${TAG#windows-v}" --generate-notes --prerelease --latest=false

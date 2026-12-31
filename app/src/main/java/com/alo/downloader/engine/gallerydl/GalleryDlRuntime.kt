@@ -28,18 +28,31 @@ class GalleryDlRuntime @Inject constructor(@ApplicationContext private val conte
         }.getOrNull()
     }
 
-    fun bridge(): PyObject? = module
+    /** Starts Python when needed; false says [initError]. */
+    fun isAvailable(): Boolean = module != null
+
+    /** Runs gallery-dl and returns its exit code. Blocks, also while another run goes on. */
+    fun run(args: List<String>, callback: GalleryDlCallback): Int =
+        bridge().callAttr("run", args.toTypedArray(), callback, wheelDir.absolutePath).toInt()
+
+    /** Prints what [args] would download; [BUSY] when another run takes longer than [waitSeconds]. */
+    fun list(args: List<String>, callback: GalleryDlCallback, waitSeconds: Double): Int =
+        EmbeddedPython.module(context, "alo_gallerydl_list")
+            .callAttr("list_items", args.toTypedArray(), callback, wheelDir.absolutePath, waitSeconds).toInt()
+
+    /** Interrupts the run that reported [thread]; does nothing when it has ended. */
+    fun cancel(thread: Long) {
+        runCatching { bridge().callAttr("cancel", thread) }
+    }
+
+    private fun bridge(): PyObject = module ?: error(initError ?: "gallery-dl is not available")
 
     fun version(): String? = runCatching { module?.callAttr("version", wheelDir.absolutePath)?.toString() }.getOrNull()
 
-    private companion object { const val TAG = "GalleryDlRuntime" }
-}
+    companion object {
+        private const val TAG = "GalleryDlRuntime"
 
-/** Called from Python; method names must match alo_gallerydl.py. */
-interface GalleryDlCallback {
-    fun onThread(id: Long)
-    fun onLine(stream: String, line: String)
-
-    /** Asked while waiting for another run and before starting; true means do not start. */
-    fun isCanceled(): Boolean
+        /** As in alo_gallerydl.py. */
+        const val BUSY = -2
+    }
 }

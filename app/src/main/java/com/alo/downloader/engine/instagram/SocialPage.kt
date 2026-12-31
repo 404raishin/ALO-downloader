@@ -63,7 +63,7 @@ class SocialPage(private val context: Context, private val url: String) {
     }
 
     /** [onScreen]: the page only loads more while it is really drawn. [html] replaces the page (tests). */
-    fun open(html: String?, onScreen: Boolean) {
+    suspend fun open(html: String?, onScreen: Boolean) {
         if (onScreen) {
             screen = runCatching { VirtualScreen(context, webView) }
                 .onFailure { Log.w(TAG, "no virtual screen, the page may not load more posts", it) }.getOrNull()
@@ -82,7 +82,7 @@ class SocialPage(private val context: Context, private val url: String) {
         return withTimeoutOrNull(EVAL_TIMEOUT_MS) { result.await() }
     }
 
-    fun raw(script: String?) = InstagramPageRaw(
+    suspend fun raw(script: String?) = InstagramPageRaw(
         script = script,
         pageStatus = pageStatus,
         sessionAlive = fixture || !hadLogin || hasSession(),

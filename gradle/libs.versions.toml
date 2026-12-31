@@ -28,6 +28,14 @@ coil = "3.2.0"
 youtubedlAndroid = "0.18.1"
 tdlCoroutines = "10.0.0"
 
+# Desktop. Compose Multiplatform 1.8.2 is the same Compose and Material 3 as composeBom above.
+composeMultiplatform = "1.8.2"
+jbLifecycle = "2.9.1"
+jbNavigation = "2.9.0-beta03"
+sqliteBundled = "2.5.2"
+dagger = "2.57.2"
+jna = "5.17.0"
+
 junit = "4.13.2"
 androidxTestRunner = "1.6.2"
 androidxTestCore = "1.6.1"
@@ -80,6 +88,23 @@ youtubedl-ffmpeg = { module = "io.github.junkfood02.youtubedl-android:ffmpeg", v
 youtubedl-aria2c = { module = "io.github.junkfood02.youtubedl-android:aria2c", version.ref = "youtubedlAndroid" }
 tdl-coroutines = { module = "dev.g000sha256:tdl-coroutines-android", version.ref = "tdlCoroutines" }
 
+cmp-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
+cmp-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMultiplatform" }
+cmp-material-icons = { module = "org.jetbrains.compose.material:material-icons-extended", version = "1.7.3" }
+jb-lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "jbLifecycle" }
+jb-lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "jbLifecycle" }
+jb-navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "jbNavigation" }
+androidx-annotation = { module = "androidx.annotation:annotation", version = "1.9.1" }
+androidx-datastore-preferences-core = { module = "androidx.datastore:datastore-preferences-core", version.ref = "datastore" }
+androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqliteBundled" }
+dagger = { module = "com.google.dagger:dagger", version.ref = "dagger" }
+dagger-compiler = { module = "com.google.dagger:dagger-compiler", version.ref = "dagger" }
+material-kolor = { module = "com.materialkolor:material-kolor", version = "2.1.1" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
+tdl-coroutines-jvm = { module = "dev.g000sha256:tdl-coroutines", version.ref = "tdlCoroutines" }
+kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
+
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
@@ -97,3 +122,4 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 chaquopy = { id = "com.chaquo.python", version.ref = "chaquopy" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }

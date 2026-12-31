@@ -1,0 +1,3 @@
+# Filled by tools/desktop-bundle.py; the installer takes what is in here.
+*
+!.gitignore

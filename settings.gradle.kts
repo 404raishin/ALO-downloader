@@ -24,3 +24,5 @@ rootProject.name = "ALO-Downloader"
 
 include(":core")
 include(":app")
+include(":desktop:host")
+include(":desktop")

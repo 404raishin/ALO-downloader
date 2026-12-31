@@ -56,4 +56,33 @@ class AppReleasesTest {
         assertThrows(IllegalArgumentException::class.java) { AppReleases.newest("""{"message":"rate limit"}""", "0.1.0", "arm64-v8a") }
         assertThrows(IllegalArgumentException::class.java) { AppReleases.newest("<html>", "0.1.0", "arm64-v8a") }
     }
+
+    private fun windowsRelease(version: String) = """
+        {"tag_name":"windows-v$version","draft":false,"prerelease":true,"assets":[
+          {"name":"ALO-windows-v$version-x64.msi","size":7,"browser_download_url":"https://example.com/$version.msi"},
+          {"name":"ALO-windows-v$version-x64-portable.zip","size":8,"browser_download_url":"https://example.com/$version.zip"},
+          {"name":"ALO-windows-v$version-arm64-v8a-release.apk","size":9,"browser_download_url":"https://example.com/$version.apk"},
+          {"name":"SHA256SUMS.txt","size":1,"browser_download_url":"https://example.com/$version.txt"}
+        ]}"""
+
+    @Test
+    fun `the phone never takes a Windows release, and finds its own among them`() {
+        assertNull(newest("0.1.0-beta.22", windowsRelease("0.2.0"), windowsRelease("0.2.0-beta.1")))
+        val windows = List(10) { windowsRelease("0.3.0-beta.${20 - it}") }
+        assertEquals("v0.1.0-beta.23", newest("0.1.0-beta.22", *windows.toTypedArray(), release("v0.1.0-beta.23"), release("v0.1.0-beta.22"))!!.tag)
+    }
+
+    @Test
+    fun `Windows never takes a phone release`() {
+        fun newest(installed: String, portable: Boolean, vararg releases: String) =
+            AppReleases.newestWindows(releases.joinToString(",", "[", "]"), installed, portable)
+        val list = arrayOf(release("v0.9.0-beta.1"), release("v0.9.0"), windowsRelease("0.1.0-beta.3"), windowsRelease("0.1.0-beta.12"))
+        val found = newest("0.1.0-beta.2", false, *list)!!
+        assertEquals("0.1.0-beta.12", found.version)
+        assertEquals("windows-v0.1.0-beta.12", found.tag)
+        assertEquals("ALO-windows-v0.1.0-beta.12-x64.msi", found.fileName)
+        assertEquals("ALO-windows-v0.1.0-beta.12-x64-portable.zip", newest("0.1.0-beta.2", true, *list)!!.fileName)
+        assertNull(newest("0.1.0-beta.12", false, *list))
+        assertNull(newest("0.1.0", false, *list))
+    }
 }

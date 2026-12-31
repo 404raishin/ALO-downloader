@@ -1,0 +1,223 @@
+name: Desktop
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "desktop/**"
+      - "shared/**"
+      - "core/**"
+      - "app/src/main/res/**"
+      - "app/src/main/python/**"
+      - "app/src/main/assets/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "tools/test-installer.py"
+      - "tools/desktop-bundle.py"
+      - ".github/actions/windows-bundle/**"
+      - ".github/workflows/desktop.yml"
+  pull_request:
+  workflow_dispatch:
+  # desktop-release.yml runs the same tests before it publishes.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-tests-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  # Quick answer to "does it compile", before the slower Windows machine.
+  compile:
+    name: Compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile
+        run: ./gradlew --stacktrace :desktop:compileKotlin :desktop:host:test
+
+  system-windows:
+    name: Windows' own functions
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      # Folder window, DPAPI, Explorer and the rest on a real desktop; pictures are in the log.
+      - name: Test
+        shell: bash
+        run: ALO_TEST_OTHER_DRIVE=D:/ ./gradlew --stacktrace -Palo.showOutput :desktop:host:test --tests "com.alo.downloader.host.windows.*" :desktop:test --tests "com.alo.downloader.Windows*" --tests "com.alo.downloader.di.*"
+
+  # Every screen of the real app, pressed and photographed; tools/shots.py takes the pictures out of the log.
+  screens-windows:
+    name: Screens
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test
+        shell: bash
+        env:
+          # The other sizes and scales too with "."
+          ALO_SHOTS: "-(wide|phone)$"
+        run: ./gradlew --stacktrace -Palo.showOutput :desktop:test --tests "com.alo.downloader.ui.*"
+
+  installer-windows:
+    name: Install, update, uninstall
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-bundle
+      - name: Build two versions
+        shell: bash
+        run: |
+          mkdir msi
+          for beta in 1 2; do
+            ALO_WINDOWS_TAG=windows-v0.1.0-beta.$beta ./gradlew --stacktrace -Palo.quickInstaller :desktop:installer
+            mv desktop/build/installer/*.msi msi/$beta.msi
+          done
+          ALO_WINDOWS_TAG=windows-v0.1.0-beta.2 ./gradlew --stacktrace :desktop:portableZip
+          mv desktop/build/portable-zip/ALO-portable.zip msi/portable.zip
+          ls -l msi
+      - name: Try them
+        timeout-minutes: 20
+        run: |
+          pip install --quiet --require-hashes --only-binary :all: -r tools/test-requirements.txt
+          python tools/test-installer.py msi/1.msi msi/2.msi msi/portable.zip
+
+  # The installed Edge and Chrome, which only a real Windows computer has.
+  browser-windows:
+    name: Browser on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Edge
+        shell: bash
+        run: ./gradlew --stacktrace :desktop:host:test --tests '*host.browser*' :desktop:test --tests '*downloader.browser*' -i | grep -vE '^(Skipping|Caching|Build cache|Resolve|file or dir)'
+      - name: Chrome
+        shell: bash
+        env:
+          ALO_BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
+        run: ./gradlew --stacktrace :desktop:host:test --rerun --tests '*host.browser*' :desktop:test --rerun --tests '*downloader.browser*' -i | grep -vE '^(Skipping|Caching|Build cache|Resolve|file or dir)'
+
+  # The whole app without its window, from the link to the saved file. Its websites are made up:
+  # the tests point names like instagram.com at this computer.
+  e2e-windows:
+    name: Everything together on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-bundle
+      - name: Free the ports of the made-up websites
+        run: |
+          Get-NetTCPConnection -State Listen -LocalPort 80, 443 -ErrorAction SilentlyContinue | Format-Table LocalAddress, LocalPort, OwningProcess
+          Stop-Service W3SVC -Force -ErrorAction SilentlyContinue
+          net stop http /y
+          exit 0
+      # Not in Git's bash: what it starts may write to folders the user may not.
+      - name: Test
+        run: .\gradlew --stacktrace "-Palo.showOutput" :desktop:test --tests "*.e2e.*"
+        env:
+          ALO_E2E: "1"
+          ALO_TEST_OTHER_DRIVE: "D:"
+          ALO_BUNDLE: ${{ github.workspace }}\desktop\bundle\windows-x64
+
+  # yt-dlp, gallery-dl and their tools as they are installed on a PC, with real downloads.
+  engines-windows:
+    name: Engines on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-bundle
+      - name: Move the bundle
+        run: |
+          # The folder of a Windows user called 陈, which an English Windows cannot spell in its old code page.
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\陈 😀" | Out-Null
+          Copy-Item -Recurse desktop\bundle\windows-x64 "$env:RUNNER_TEMP\陈 😀\ALO"
+          "ALO_BUNDLE=$env:RUNNER_TEMP\陈 😀\ALO" >> $env:GITHUB_ENV
+      # Most PCs still refuse paths over 260 characters; GitHub's do not.
+      - run: reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 0 /f
+      - name: Test the engines, here and over the internet
+        run: ./gradlew --configure-on-demand :desktop:host:test --tests "*.python.*"
+        env:
+          ALO_ENGINES_REQUIRED: "1"
+          ALO_LIVE: "1"
+      - name: Test the app's engine classes
+        if: "!cancelled()"
+        run: ./gradlew :desktop:test --tests "*.DownloadEnginesTest"
+        env:
+          ALO_ENGINES_REQUIRED: "1"
+      - name: Results
+        if: always()
+        shell: python
+        run: |
+          import glob, xml.etree.ElementTree as tree
+          for file in glob.glob("desktop/**/build/test-results/test/*Engines*.xml", recursive=True) + glob.glob("desktop/host/build/test-results/test/*InternetTest.xml"):
+              suite = tree.parse(file).getroot()
+              for case in suite.iter("testcase"):
+                  failure = case.find("failure")
+                  state = "FAILED" if failure is not None else "skipped" if case.find("skipped") is not None else "ok"
+                  print(state, case.get("time"), case.get("name"))
+                  if failure is not None:
+                      print(failure.text[:3000])
+              print(suite.findtext("system-out")[-20000:])
+
+  # ALO's own player and thumbnails with the ffmpeg that is installed; pictures are in the log.
+  media-windows:
+    name: Player on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+      ALO_MEDIA_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/windows-bundle
+      - run: "\"ALO_BUNDLE=$pwd\\desktop\\bundle\\windows-x64\" >> $env:GITHUB_ENV"
+      - name: Test decoding
+        run: ./gradlew --configure-on-demand :desktop:host:test --tests "*.media.*"
+      - name: Test the window
+        if: "!cancelled()"
+        run: ./gradlew :desktop:test --tests "*.media.*"
+      - name: Results
+        if: always()
+        shell: python
+        run: |
+          import glob, xml.etree.ElementTree as tree
+          for file in glob.glob("desktop/**/build/test-results/test/*.media.*.xml", recursive=True):
+              suite = tree.parse(file).getroot()
+              for case in suite.iter("testcase"):
+                  failure = case.find("failure")
+                  state = "FAILED" if failure is not None else "skipped" if case.find("skipped") is not None else "ok"
+                  print(state, case.get("time"), case.get("name"))
+                  if failure is not None:
+                      print(failure.text[:3000])
+              print(suite.findtext("system-out"))

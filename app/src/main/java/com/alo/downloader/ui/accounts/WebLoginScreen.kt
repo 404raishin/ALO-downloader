@@ -48,18 +48,7 @@ import com.alo.downloader.R
 import com.alo.downloader.core.login.LoginPageRules
 import com.alo.downloader.core.login.LoginProblem
 import com.alo.downloader.core.login.SiteAddress
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import com.alo.downloader.core.model.Platform
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 
 /**
  * Built-in browser for logging in to a platform. Once the platform's session cookie shows
@@ -187,15 +176,7 @@ fun WebLoginScreen(
             if (platform == Platform.YOUTUBE) LoginNote(stringResource(R.string.login_note_youtube), Modifier.padding(12.dp))
             problem?.let { (kind, detail) ->
                 LoginProblemCard(
-                    text = when (kind) {
-                        LoginProblem.RATE_LIMITED -> stringResource(R.string.login_problem_rate_limited, label)
-                        LoginProblem.BLOCKED -> stringResource(R.string.login_problem_blocked, label, detail.toIntOrNull() ?: 0)
-                        LoginProblem.SERVER_ERROR -> stringResource(R.string.login_problem_server, label, detail.toIntOrNull() ?: 0)
-                        LoginProblem.HTTP_ERROR -> stringResource(R.string.login_problem_http, label, detail.toIntOrNull() ?: 0)
-                        LoginProblem.NETWORK -> stringResource(R.string.login_problem_network, detail)
-                        LoginProblem.BLANK -> stringResource(R.string.login_problem_blank)
-                        LoginProblem.GOOGLE_SIGN_IN -> stringResource(R.string.login_problem_google, label)
-                    },
+                    text = loginProblemText(kind, detail, label),
                     showImportHint = triedOtherWay,
                     onReload = { problem = null; problemUrl = null; webView?.reload() },
                     onOtherWay = tryOtherWay,
@@ -336,47 +317,6 @@ fun WebLoginScreen(
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun AddressBar(address: String, onAddressChange: (String) -> Unit, onGo: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        OutlinedTextField(
-            value = address,
-            onValueChange = onAddressChange,
-            modifier = Modifier.weight(1f),
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodySmall,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { onGo() }),
-        )
-        TextButton(onClick = onGo) { Text(stringResource(R.string.site_open)) }
-    }
-}
-
-@Composable
-private fun LoginProblemCard(text: String, showImportHint: Boolean, onReload: () -> Unit, onOtherWay: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(text, color = MaterialTheme.colorScheme.onErrorContainer)
-            if (showImportHint) {
-                Text(
-                    stringResource(R.string.login_problem_import_hint),
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            Row(Modifier.padding(top = 8.dp)) {
-                TextButton(onClick = onReload) { Text(stringResource(R.string.reload)) }
-                Spacer(Modifier.width(8.dp))
-                TextButton(onClick = onOtherWay) { Text(stringResource(R.string.login_try_other_way)) }
-            }
-        }
     }
 }
 
