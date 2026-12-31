@@ -5,6 +5,21 @@ person or an AI picking up the code can see what was changed without reading eve
 
 ## Unreleased
 
+### ALO for Windows
+
+- Why: the owner wants ALO on the computer, with the phone's look and functions, and to choose the save folder in Explorer.
+- What: a Windows app with the same Material 3 screens, queue, engines, Instagram rules and updates. The save folder is on the home screen and opens Windows' own folder window. Logins happen in an Edge or Chrome window with a profile only ALO has; ALO is not connected to that window and saves the login once it is closed. Videos, songs and pictures open inside ALO. Mouse, keyboard, drag and drop, right-click menus, tray icon.
+- Not there: home screen widget and quick tile; a scheduled download starts only while ALO runs; messages have no buttons.
+- Files: `desktop/`, `desktop/README.md`, `tools/desktop-bundle.py`, `tools/test-installer.py`, `.github/workflows/desktop.yml`, `desktop-release.yml`. The screens and the queue moved unchanged from `app/` to `shared/src/main/kotlin`; Android's parts behind them (`NetworkState`, `QueueRunner`, `UiPlatform`, `AppStrings`, ...) stay in `app/`.
+- Tests: on GitHub's Windows computer every screen is opened, pressed and photographed; downloads, queue, restart, logins and updates run against made-up websites; the installer installs, updates and uninstalls.
+
+### Changes on the phone from the same work
+
+- The Home tab always leads to Home. After opening pages below Settings it could bring those back instead.
+- The format sheet no longer looks up Threads links first: that was a request outside `InstagramPace`, and no engine lists formats for them.
+- The update check reads 100 releases instead of 20, so Windows releases cannot hide the phone's.
+
+
 ### ALO updates itself
 
 - Why: the owner is tired of reinstalling, which also deleted the saved logins.

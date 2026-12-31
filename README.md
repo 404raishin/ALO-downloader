@@ -134,6 +134,14 @@ APKs as a workflow artifact on the [Actions](https://github.com/404raishin/ALO-d
 
 ---
 
+### On Windows
+
+1. Download `ALO-windows-v…-x64.msi` from the [releases](https://github.com/404raishin/ALO-downloader/releases) and open it. It installs for your user only, without administrator rights.
+2. The file is not signed, so Windows warns about an unknown publisher: More info → Run anyway.
+3. Or unpack the `-portable.zip` and start `ALO.exe`; that copy shows new versions but does not install them.
+
+It needs Windows 10 or 11 (64-bit) and, for logins and Instagram, Edge or Chrome. How it is built: [desktop/README.md](desktop/README.md).
+
 ## Building
 
 Requirements: JDK 17, Android SDK with platform 36, and **Python 3.15 on `PATH`** (Chaquopy
