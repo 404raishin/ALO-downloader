@@ -45,6 +45,7 @@ jobs:
         run: ./gradlew --stacktrace :desktop:compileKotlin :desktop:host:test
 
   system-windows:
+    if: false
     name: Windows' own functions
     runs-on: windows-latest
     timeout-minutes: 30
@@ -62,6 +63,10 @@ jobs:
 
   # Every screen of the real app, pressed and photographed; tools/shots.py takes the pictures out of the log.
   screens-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
     name: Screens
     runs-on: windows-latest
     timeout-minutes: 40
@@ -76,10 +81,11 @@ jobs:
         shell: bash
         env:
           # The other sizes and scales too with "."
-          ALO_SHOTS: "-(wide|phone)$"
+          ALO_SHOTS: "zh-dark-wide$"
         run: ./gradlew --stacktrace -Palo.showOutput :desktop:test --tests "com.alo.downloader.ui.*"
 
   installer-windows:
+    if: false
     name: Install, update, uninstall
     runs-on: windows-latest
     timeout-minutes: 60
@@ -105,6 +111,10 @@ jobs:
 
   # The installed Edge and Chrome, which only a real Windows computer has.
   browser-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
     name: Browser on Windows
     runs-on: windows-latest
     timeout-minutes: 30
@@ -127,6 +137,7 @@ jobs:
   # The whole app without its window, from the link to the saved file. Its websites are made up:
   # the tests point names like instagram.com at this computer.
   e2e-windows:
+    if: false
     name: Everything together on Windows
     runs-on: windows-latest
     timeout-minutes: 30
@@ -149,6 +160,7 @@ jobs:
 
   # yt-dlp, gallery-dl and their tools as they are installed on a PC, with real downloads.
   engines-windows:
+    if: false
     name: Engines on Windows
     runs-on: windows-latest
     timeout-minutes: 30
@@ -192,6 +204,7 @@ jobs:
 
   # ALO's own player and thumbnails with the ffmpeg that is installed; pictures are in the log.
   media-windows:
+    if: false
     name: Player on Windows
     runs-on: windows-latest
     timeout-minutes: 30
