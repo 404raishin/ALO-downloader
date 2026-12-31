@@ -470,6 +470,7 @@ class ScreensTest {
             fun card(title: String) = hasText(title, substring = true)
             fun status(id: String) = tasks().find { it.id == id }?.status
 
+            until("the queue") { text(R.string.action_cancel) in shown() }
             val canceled = tasks().count { it.status == DownloadStatus.CANCELED }
             onAllNodes(hasText(text(R.string.action_cancel)) and hasClickAction()).onLast().performClick()
             until("canceled") { tasks().count { it.status == DownloadStatus.CANCELED } == canceled + 1 }
