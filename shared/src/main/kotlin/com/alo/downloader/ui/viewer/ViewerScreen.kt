@@ -1,11 +1,6 @@
 package com.alo.downloader.ui.viewer
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -24,25 +19,15 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import coil3.compose.AsyncImage
 import com.alo.downloader.R
 import com.alo.downloader.data.db.DownloadedFileEntity
 import com.alo.downloader.data.db.FileDao
@@ -82,95 +67,47 @@ fun ViewerScreen(fileId: Long, onBack: () -> Unit, viewModel: ViewerViewModel = 
     val platform = LocalUiPlatform.current
     val current = files.getOrNull(pager.currentPage)
 
-    Scaffold(
-        containerColor = Color.Black,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        current?.displayName.orEmpty() + if (files.size > 1) "  ${pager.currentPage + 1}/${files.size}" else "",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
-                },
-                actions = {
-                    current?.let { f ->
-                        IconButton(onClick = { platform.shareFile(f) }) { Icon(Icons.Outlined.Share, stringResource(R.string.share)) }
-                        IconButton(onClick = { platform.openFile(f) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_with)) }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Black.copy(alpha = 0.6f),
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White,
-                    actionIconContentColor = Color.White,
-                ),
-            )
-        },
-    ) { padding ->
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().padding(padding)) { page ->
-            val file = files[page]
-            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                when {
-                    file.mimeType.startsWith("image/") -> ZoomableImage(file.uri, active = pager.currentPage == page)
-                    file.mimeType.startsWith("video/") || file.mimeType.startsWith("audio/") ->
-                        MediaPlayer(file, playing = pager.currentPage == page, Modifier.fillMaxSize())
-                    else -> Text(file.displayName, color = Color.White)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ZoomableImage(uri: String, active: Boolean) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(active) {
-        if (!active) {
-            scale = 1f
-            offset = Offset.Zero
-        }
-    }
-    AsyncImage(
-        model = uri,
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        // One finger on an unzoomed photo is left to the pager, to swipe to the next one.
-                        if (scale > 1f || event.changes.count { it.pressed } >= 2) {
-                            scale = (scale * event.calculateZoom()).coerceIn(1f, 6f)
-                            val maxX = size.width * (scale - 1f) / 2f
-                            val maxY = size.height * (scale - 1f) / 2f
-                            val moved = offset + event.calculatePan()
-                            offset = Offset(moved.x.coerceIn(-maxX, maxX), moved.y.coerceIn(-maxY, maxY))
-                            event.changes.forEach { if (it.positionChanged()) it.consume() }
-                        }
-                    } while (event.changes.any { it.pressed })
-                }
-            }
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onDoubleTap = {
-                        scale = if (scale > 1f) 1f else 2.5f
-                        offset = Offset.Zero
+    ViewerFrame(pager, onBack) { topBar ->
+        Scaffold(
+            containerColor = Color.Black,
+            topBar = {
+                if (topBar) TopAppBar(
+                    title = {
+                        Text(
+                            current?.displayName.orEmpty() + if (files.size > 1) "  ${pager.currentPage + 1}/${files.size}" else "",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
+                    },
+                    actions = {
+                        current?.let { f ->
+                            IconButton(onClick = { platform.shareFile(f) }) { Icon(Icons.Outlined.Share, stringResource(R.string.share)) }
+                            IconButton(onClick = { platform.openFile(f) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_with)) }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Black.copy(alpha = 0.6f),
+                        titleContentColor = Color.White,
+                        navigationIconContentColor = Color.White,
+                        actionIconContentColor = Color.White,
+                    ),
                 )
-            }
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationX = offset.x
-                translationY = offset.y
             },
-    )
+        ) { padding ->
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().padding(padding)) { page ->
+                val file = files[page]
+                Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                    when {
+                        file.mimeType.startsWith("image/") -> ZoomableImage(file.uri, active = pager.currentPage == page)
+                        file.mimeType.startsWith("video/") || file.mimeType.startsWith("audio/") ->
+                            MediaPlayer(file, playing = pager.currentPage == page, Modifier.fillMaxSize())
+                        else -> Text(file.displayName, color = Color.White)
+                    }
+                }
+            }
+        }
+    }
 }

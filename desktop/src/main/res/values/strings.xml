@@ -44,4 +44,13 @@
     <string name="pref_auto_update_last">Weekly · last check %1$s</string>
     <string name="stage_solving_challenges_hint">The first YouTube download can take a little longer. Later ones reuse the result.</string>
     <string name="drop_here">Drop links here</string>
+    <string name="viewer_previous">Previous</string>
+    <string name="viewer_next">Next</string>
+    <string name="player_play">Play</string>
+    <string name="player_mute">Mute</string>
+    <string name="player_unmute">Sound on</string>
+    <string name="player_full_screen">Full screen</string>
+    <string name="player_full_screen_off">Leave full screen</string>
+    <string name="player_no_sound_device">No sound device</string>
+    <string name="player_cannot">ALO cannot play this file</string>
 </resources>

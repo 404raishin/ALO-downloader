@@ -156,3 +156,49 @@ jobs:
                   if failure is not None:
                       print(failure.text[:3000])
               print(suite.findtext("system-out")[-20000:])
+
+  # ALO's own player and thumbnails with the ffmpeg that is installed; pictures are in the log.
+  media-windows:
+    name: Player on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+      ALO_MEDIA_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: desktop/build/bundle-downloads
+          key: desktop-bundle-${{ hashFiles('tools/desktop-bundle.py') }}
+      - name: Fill the bundle
+        run: |
+          python tools/desktop-bundle.py
+          "ALO_BUNDLE=$pwd\desktop\bundle\windows-x64" >> $env:GITHUB_ENV
+      - name: Test decoding
+        run: ./gradlew --configure-on-demand :desktop:host:test --tests "*.media.*"
+      - name: Test the window
+        if: "!cancelled()"
+        run: ./gradlew :desktop:test --tests "*.media.*"
+      - name: Results
+        if: always()
+        shell: python
+        run: |
+          import glob, xml.etree.ElementTree as tree
+          for file in glob.glob("desktop/**/build/test-results/test/*.media.*.xml", recursive=True):
+              suite = tree.parse(file).getroot()
+              for case in suite.iter("testcase"):
+                  failure = case.find("failure")
+                  state = "FAILED" if failure is not None else "skipped" if case.find("skipped") is not None else "ok"
+                  print(state, case.get("time"), case.get("name"))
+                  if failure is not None:
+                      print(failure.text[:3000])
+              print(suite.findtext("system-out"))
