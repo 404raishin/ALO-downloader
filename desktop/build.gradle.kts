@@ -256,8 +256,8 @@ val portableZip by tasks.registering(Zip::class) {
 }
 
 tasks.test {
-    // The made-up websites of the tests need one part more.
-    jvmArgs("--limit-modules", (runtimeModules + "jdk.httpserver").joinToString(","))
+    // The made-up websites and the player's CPU measurement need two parts more.
+    jvmArgs("--limit-modules", (runtimeModules + "jdk.httpserver" + "jdk.management").joinToString(","))
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
