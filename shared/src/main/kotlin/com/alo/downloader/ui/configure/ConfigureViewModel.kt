@@ -89,8 +89,8 @@ class ConfigureViewModel @Inject constructor(
             val s = settingsRepository.current()
             val template = downloadManager.activeTemplate()
             val first = urls.firstOrNull()
-            // Every lookup is one more request with the user's login, which helps Instagram flag it.
-            val lookUp = first != null && PlatformResolver.resolve(first) != Platform.INSTAGRAM
+            // Every lookup is one more request with the user's login, which helps Instagram and Threads flag it.
+            val lookUp = first != null && PlatformResolver.resolve(first) !in setOf(Platform.INSTAGRAM, Platform.THREADS)
             _state.value = ConfigureState(
                 urls = urls,
                 loading = lookUp,

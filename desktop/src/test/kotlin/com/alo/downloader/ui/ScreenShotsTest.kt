@@ -174,7 +174,7 @@ class ScreenShotsTest {
         shot("network-all", Routes.NETWORK, height = 1700)
         shot("accounts-all", Routes.ACCOUNTS, height = 1900)
         shot("accounts-site", Routes.ACCOUNTS) { onNodeWithText(test.text(R.string.site_login)).performScrollTo().performClick() }
-        shot("login", "login/instagram") { login(LoginWindowState(LoginWindowState.Phase.OPEN, "https://www.instagram.com/", loading = false)) }
+        shot("login", "login/instagram") { login(LoginWindowState(LoginWindowState.Phase.OPEN, loading = false, plain = true)) }
         shot("login-problem", "login/x") {
             login(LoginWindowState(LoginWindowState.Phase.OPEN, "https://x.com/", loading = false, problem = LoginProblem.RATE_LIMITED to "429"))
         }

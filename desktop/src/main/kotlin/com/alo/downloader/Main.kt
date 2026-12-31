@@ -15,7 +15,6 @@ import androidx.compose.ui.window.rememberWindowState
 import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.di.DaggerDesktopComponent
 import com.alo.downloader.di.DesktopComponent
-import com.alo.downloader.engine.browser.BrowserProcess
 import com.alo.downloader.host.AppLog
 import com.alo.downloader.host.windows.Folders
 import com.alo.downloader.host.windows.Look
@@ -37,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.awt.Dimension
 import java.io.File
+import java.io.IOException
 import javax.imageio.ImageIO
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
@@ -48,12 +48,19 @@ fun main(arguments: Array<String>) {
     val dirs = AppDirs(data, File(data, "cache"))
     // Replayed, because the first link comes before the window.
     val links = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 16)
-    SingleInstance.claim(data, arguments.toList()) { later ->
-        AppWindow.show()
-        startLink(later)?.let(links::tryEmit)
-    } ?: exitProcess(0)
+    val log = File(data, "logs/alo.log")
+    try {
+        SingleInstance.claim(data, arguments.toList()) { later ->
+            AppWindow.show()
+            startLink(later)?.let(links::tryEmit)
+        } ?: exitProcess(0)
+    } catch (e: IOException) {
+        AppLog.open(log)
+        AppLog.write('E', "Main", "Could not start", e)
+        exitProcess(1)
+    }
+    AppLog.open(log)
     clearUnpackedLibraries()
-    AppLog.open(File(data, "logs/alo.log"))
     Thread.setDefaultUncaughtExceptionHandler { t, e -> AppLog.write('E', "Main", "Uncaught in ${t.name}", e) }
     AppLanguage.open(data)
     startLink(arguments.toList())?.let(links::tryEmit)
@@ -75,10 +82,7 @@ private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 /** What the phone's AloApp does at start. */
 private fun startWork(app: DesktopComponent) {
     app.pictures().register(background)
-    background.launch {
-        BrowserProcess.closeLeftOvers(app.dirs())
-        app.downloadManager().recoverOnStart()
-    }
+    background.launch { app.downloadManager().recoverOnStart() }
     // Starts Python early, so the first download does not wait for it.
     background.launch { app.ytDlp().ensureReady() }
     app.telegram().warmUp()
@@ -96,7 +100,7 @@ private fun runWindow(app: DesktopComponent, links: MutableSharedFlow<String>) {
     application(exitProcessOnExit = true) {
         val state = rememberWindowState(size = DpSize(1080.dp, 800.dp), position = WindowPosition(Alignment.Center))
         LaunchedEffect(Unit) {
-            AppWindow.quit = { runBlocking { app.hiddenBrowser().stop() }; exitProcess(0) }
+            AppWindow.quit = { runBlocking { app.hiddenBrowser().stop(); app.loginWindow().close() }; exitProcess(0) }
             val ui = app.ui()
             val image = checkNotNull(DesktopComponent::class.java.getResource("/alo/drawable/alo_logo.png")).let(ImageIO::read)
             AppWindow.openTray(image, listOf(ui.get(R.string.tray_open) to AppWindow::show, ui.get(R.string.tray_quit) to { AppWindow.quit() }))

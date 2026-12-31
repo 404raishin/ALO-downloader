@@ -18,6 +18,7 @@
     <string name="app_update_waiting_wifi">Waiting for an unmetered network</string>
     <string name="login_window_starting">Opening the login window…</string>
     <string name="login_window_open">Log in in the window ALO opened. It is the Microsoft Edge or Google Chrome of this computer with a profile only ALO uses. Leave it open until ALO says you are logged in, or click Save when you are done.</string>
+    <string name="login_window_plain">Log in in the window ALO opened. It is the Microsoft Edge or Google Chrome of this computer with a profile only ALO uses. Close that window once you are logged in, and ALO saves the login by itself.</string>
     <string name="login_window_show">Show the login window</string>
     <string name="login_window_closed">The login window is closed. Click Save to keep the login, or open the window again.</string>
     <string name="login_window_again">Open again</string>

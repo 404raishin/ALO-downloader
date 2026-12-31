@@ -44,8 +44,8 @@ import com.alo.downloader.ui.common.WithScrollbar
 import com.alo.downloader.ui.common.topBarInsets
 
 /**
- * Logging in to a platform in a window of the installed browser. Once the platform's session
- * cookie shows up there, the cookies are copied into the encrypted vault and used for downloads.
+ * Logging in to a platform in a window of the installed browser. Once the user
+ * closes it, the platform's cookies are copied into the encrypted vault and used for downloads.
  *
  * With [startUrl] it logs in to any website the user typed instead: it shows an address bar,
  * and Save keeps the cookies of the pages visited on that site.
@@ -73,7 +73,7 @@ fun WebLoginScreen(
     val warningShown by viewModel.instagramWarningShown.collectAsStateWithLifecycle()
     var showWarningDialog by remember { mutableStateOf(true) }
 
-    LaunchedEffect(Unit) { login.open(homeUrl) }
+    LaunchedEffect(Unit) { login.open(homeUrl, watch = siteMode) }
     LaunchedEffect(state.url) { if (siteMode) state.url?.takeIf { it.startsWith("http") }?.let { address = it } }
     LaunchedEffect(state.looks) {
         if (siteMode || state.looks == 0) return@LaunchedEffect
@@ -107,6 +107,11 @@ fun WebLoginScreen(
         }
     }
 
+    var saveOnceClosed by remember { mutableStateOf(false) }
+    LaunchedEffect(state.phase, detected) {
+        if (state.plain && state.phase == Phase.CLOSED && !saving && (detected || saveOnceClosed)) save()
+    }
+
     LoginWindowPage(
         platform = platform,
         label = label,
@@ -115,12 +120,19 @@ fun WebLoginScreen(
         detected = detected,
         saving = saving,
         onClose = onDone,
-        onSave = save,
+        onSave = {
+            if (state.plain && state.phase == Phase.OPEN) {
+                saveOnceClosed = true
+                login.finish()
+            } else {
+                save()
+            }
+        },
         onAddressChange = { address = it },
         onGo = login::go,
         onReload = login::reload,
         onShow = login::show,
-        onOpenAgain = { login.open(homeUrl) },
+        onOpenAgain = { login.open(homeUrl, watch = siteMode) },
         // The site's home page shows the login form when signed out.
         otherWay = if (siteMode) homeUrl else platform.domains.firstOrNull()?.let { "https://www.$it/" } ?: homeUrl,
     )
@@ -162,7 +174,7 @@ internal fun LoginWindowPage(
                 windowInsets = topBarInsets(),
                 navigationIcon = { IconAction(Icons.Outlined.Close, stringResource(R.string.close), onClose) },
                 actions = {
-                    IconAction(Icons.Outlined.Refresh, stringResource(R.string.reload), onReload, enabled = state.phase == Phase.OPEN)
+                    IconAction(Icons.Outlined.Refresh, stringResource(R.string.reload), onReload, enabled = state.phase == Phase.OPEN && !state.plain)
                     TextButton(onClick = onSave, enabled = !saving && (state.phase == Phase.OPEN || state.phase == Phase.CLOSED)) { Text(stringResource(R.string.save)) }
                 },
             )
@@ -206,7 +218,7 @@ internal fun LoginWindowPage(
                 Text(
                     when (state.phase) {
                         Phase.STARTING -> stringResource(R.string.login_window_starting)
-                        Phase.OPEN -> stringResource(R.string.login_window_open)
+                        Phase.OPEN -> stringResource(if (state.plain) R.string.login_window_plain else R.string.login_window_open)
                         Phase.CLOSED -> stringResource(R.string.login_window_closed)
                         Phase.MISSING -> stringResource(R.string.login_window_missing)
                         Phase.FAILED -> stringResource(R.string.login_window_failed, state.error)

@@ -9,6 +9,7 @@ import com.alo.downloader.host.browser.BrowserException
 import com.alo.downloader.host.browser.BrowserInstance
 import com.alo.downloader.host.browser.HiddenBrowser
 import com.alo.downloader.host.browser.LoginWindow
+import com.alo.downloader.host.browser.PlainWindow
 import com.alo.downloader.host.browser.cookies
 import com.alo.downloader.host.browser.removeCookies
 import com.alo.downloader.platform.AppDirs
@@ -49,6 +50,8 @@ class DesktopLoginBrowser(
     private val lock = Mutex()
     @Volatile private var window: LoginWindow? = null
 
+    @Volatile private var plain: PlainWindow? = null
+
     val current: LoginWindow? get() = window
 
     @Volatile private var held: List<CookieEntry> = emptyList()
@@ -62,6 +65,19 @@ class DesktopLoginBrowser(
             held = it.browser.cookies()
         }
     }
+
+    /** Opens [url] in a window ALO has no connection to, in place of an older one. [syncClosed] reads it later. */
+    suspend fun openPlain(url: String): PlainWindow {
+        // What it holds already, to tell a new login from an old one.
+        syncClosed()
+        return lock.withLock {
+            val found = executable() ?: throw BrowserException(HiddenBrowser.NOT_FOUND)
+            PlainWindow.open(found, profile, url, ProxyAddress.parse(proxy()), extraArgs).also { plain = it }
+        }
+    }
+
+    /** A proxy that wants a login: only a watched window can give it. */
+    suspend fun proxyWantsLogin(): Boolean = ProxyAddress.parse(proxy())?.username != null
 
     override suspend fun sync() {
         val open = window?.takeIf { it.open } ?: return
@@ -92,9 +108,9 @@ class DesktopLoginBrowser(
     }
 
     private suspend fun closeNow() {
-        val open = window ?: return
-        window = null
-        open.close()
+        plain?.close()
+        plain = null
+        window?.also { window = null }?.close()
     }
 
     override fun cookies(hosts: Collection<String>): List<CookieEntry> = held.filter { c -> hosts.any { c.fits(it) } }

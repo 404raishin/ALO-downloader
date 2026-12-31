@@ -9,6 +9,7 @@ import com.alo.downloader.data.cookie.DesktopLoginBrowser
 import com.alo.downloader.engine.browser.BrowserProcess
 import com.alo.downloader.host.browser.BrowserException
 import com.alo.downloader.host.browser.LoginWindow
+import com.alo.downloader.host.browser.PlainWindow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,6 +33,8 @@ data class LoginWindowState(
     val hosts: Set<String> = emptySet(),
     /** Goes up each time the window's cookies were read. */
     val looks: Int = 0,
+    /** ALO cannot see into the window; it reads the login after the window closed. */
+    val plain: Boolean = false,
 ) {
     enum class Phase { STARTING, OPEN, CLOSED, MISSING, FAILED }
 }
@@ -43,19 +46,35 @@ class LoginWindowViewModel @Inject constructor(private val browser: DesktopLogin
     val state: StateFlow<LoginWindowState> = _state.asStateFlow()
 
     private var window: LoginWindow? = null
+    private var plain: PlainWindow? = null
     private var following: Job? = null
 
-    fun open(url: String) {
+    /**
+     * [watch] for a website of the user's choice: its login may live in cookies that are gone once
+     * the window closes. A known platform's do not, and some refuse a window a program watches.
+     */
+    fun open(url: String, watch: Boolean) {
         following?.cancel()
         following = viewModelScope.launch {
             _state.update { LoginWindowState(hosts = it.hosts) }
             try {
-                follow(browser.open(), url)
+                if (watch || browser.proxyWantsLogin()) follow(browser.open(), url) else await(browser.openPlain(url))
             } catch (e: IOException) {
                 val phase = if (BrowserProcess.supported) LoginWindowState.Phase.FAILED else LoginWindowState.Phase.MISSING
                 _state.update { it.copy(phase = phase, loading = false, error = e.message.orEmpty()) }
             }
         }
+    }
+
+    private suspend fun await(opened: PlainWindow) {
+        plain = opened
+        _state.update { it.copy(phase = LoginWindowState.Phase.OPEN, loading = false, looks = 1, plain = true) }
+        try {
+            while (opened.open) delay(LOOK_MS)
+        } finally {
+            plain = null
+        }
+        readClosed()
     }
 
     private suspend fun follow(opened: LoginWindow, url: String) {
@@ -78,6 +97,10 @@ class LoginWindowViewModel @Inject constructor(private val browser: DesktopLogin
             hosts.cancel()
             window = null
         }
+        readClosed()
+    }
+
+    private suspend fun readClosed() {
         _state.update { it.copy(loading = true) }
         browser.syncClosed()
         _state.update { it.copy(phase = LoginWindowState.Phase.CLOSED, loading = false, problem = null, looks = it.looks + 1) }
@@ -91,14 +114,20 @@ class LoginWindowViewModel @Inject constructor(private val browser: DesktopLogin
 
     fun go(url: String) {
         val open = window
-        if (open != null) open.page.open(url) else open(url)
+        if (open != null) open.page.open(url) else open(url, watch = true)
     }
 
     fun reload() {
         window?.page?.reload()
     }
 
+    /** Closes a plain window for the user. */
+    fun finish() {
+        viewModelScope.launch { plain?.close() }
+    }
+
     fun show() {
+        plain?.bringToFront()
         viewModelScope.launch {
             try {
                 window?.bringToFront()

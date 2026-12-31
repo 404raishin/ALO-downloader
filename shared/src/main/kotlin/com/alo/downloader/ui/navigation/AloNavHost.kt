@@ -239,6 +239,11 @@ private fun NavHostController.popFrom(entry: NavBackStackEntry) {
 }
 
 private fun NavHostController.navigateTopLevel(route: String) {
+    // Home lies under every other screen. Restoring it could bring back the screens last left instead.
+    if (route == Routes.HOME) {
+        popBackStack(route, inclusive = false, saveState = true)
+        return
+    }
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true

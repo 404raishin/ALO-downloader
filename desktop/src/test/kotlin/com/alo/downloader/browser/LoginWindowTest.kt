@@ -51,7 +51,7 @@ class LoginWindowTest {
         computer.page("/refused", "<title>no</title>", 403)
         val browser = DesktopLoginBrowser(computer.loginProfile, computer.profile, BrowserTestRule.WINDOW_ARGS, { computer.executable }, { null })
         val login = LoginWindowViewModel(browser)
-        withContext(Dispatchers.Main) { login.open("${computer.site}/login") }
+        withContext(Dispatchers.Main) { login.open("${computer.site}/login", watch = true) }
         until("login page loaded: ${login.state.value}", 40_000) { login.state.value.run { phase == Phase.OPEN && url == "${computer.site}/login" && !loading } }
         until("host seen") { "127.0.0.1" in login.state.value.hosts }
         assertEquals("sid=1", browser.cookieHeader("${computer.site}/x"))
@@ -70,7 +70,7 @@ class LoginWindowTest {
     @Test
     fun saysWhenThereIsNoBrowser() = runBlocking {
         val login = login(executable = null)
-        withContext(Dispatchers.Main) { login.open("https://example.com/") }
+        withContext(Dispatchers.Main) { login.open("https://example.com/", watch = false) }
         until("reported") { login.state.value.phase in setOf(Phase.MISSING, Phase.FAILED) }
     }
 

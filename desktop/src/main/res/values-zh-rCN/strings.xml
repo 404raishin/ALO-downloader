@@ -17,6 +17,7 @@
     <string name="app_update_waiting_wifi">正在等待不计流量的网络</string>
     <string name="login_window_starting">正在打开登录窗口…</string>
     <string name="login_window_open">请在 ALO 打开的窗口里登录。它是这台电脑的 Microsoft Edge 或 Google Chrome，使用只属于 ALO 的浏览器资料。请让窗口开着，直到 ALO 显示已登录；也可以在登录完成后点“保存”。</string>
+    <string name="login_window_plain">请在 ALO 打开的窗口里登录。它是这台电脑的 Microsoft Edge 或 Google Chrome，使用只属于 ALO 的浏览器资料。登录好以后关掉那个窗口，ALO 会自动保存登录。</string>
     <string name="login_window_show">显示登录窗口</string>
     <string name="login_window_closed">登录窗口已关闭。点“保存”保留登录，或重新打开窗口。</string>
     <string name="login_window_again">重新打开</string>

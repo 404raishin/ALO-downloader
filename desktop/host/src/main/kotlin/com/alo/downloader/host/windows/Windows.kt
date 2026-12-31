@@ -5,6 +5,7 @@ import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.platform.win32.WinUser
+import com.sun.jna.ptr.IntByReference
 import com.sun.jna.win32.StdCallLibrary
 import java.awt.Taskbar
 import java.awt.Window
@@ -27,6 +28,23 @@ fun bringToFront(window: Long) {
         if (WindowState.INSTANCE.IsIconic(handle)) User32.INSTANCE.ShowWindow(handle, WinUser.SW_RESTORE)
         User32.INSTANCE.SetForegroundWindow(handle)
     }
+}
+
+/** The windows on the screen that the program with this process number shows. */
+fun windowsOf(process: Long): List<Long> = windows("Windows of a program", emptyList()) {
+    val found = mutableListOf<Long>()
+    User32.INSTANCE.EnumWindows({ window, _ ->
+        val owner = IntByReference()
+        User32.INSTANCE.GetWindowThreadProcessId(window, owner)
+        if (owner.value.toLong() == process && User32.INSTANCE.IsWindowVisible(window)) found += Pointer.nativeValue(window.pointer)
+        true
+    }, null)
+    found
+}
+
+/** What the X of the window does. */
+fun askToClose(window: Long) {
+    windows("Close a window", Unit) { User32.INSTANCE.PostMessage(WinDef.HWND(Pointer(window)), WinUser.WM_CLOSE, null, null) }
 }
 
 /** Progress on ALO's button in the taskbar: 0 to 100, null for none. */

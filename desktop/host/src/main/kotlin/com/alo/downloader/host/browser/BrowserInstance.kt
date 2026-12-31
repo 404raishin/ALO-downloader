@@ -178,15 +178,11 @@ class BrowserInstance private constructor(
             var process: Process? = null
             try {
                 return withContext(Dispatchers.IO) {
-                    closeStale(profile)
-                    profile.mkdirs()
-                    // Chromium lets it grow with the disk, to gigabytes, and has no switch for it any more.
-                    val cache = File(profile, "Default/Cache")
-                    if (cache.walk().sumOf { it.length() } > MAX_CACHE_BYTES) cache.deleteRecursively()
-                    val pipes = BrowserPipes.start(listOf(executable.path, "--user-data-dir=${profile.absolutePath}") + COMMON_ARGS + args)
+                    takeOver(profile)
+                    val pipes = BrowserPipes.start(command(executable, profile) + args)
                     val started = pipes.process.also { process = it }
                     val cdp = CdpConnection(pipes)
-                    File(profile, PROCESS_FILE).writeText("${started.pid()} ${startTime(started.toHandle())}")
+                    record(started, profile)
                     cdp.send("Browser.getVersion", timeoutMs = START_TIMEOUT_MS)
                     BrowserInstance(started, profile, cdp, hidden).apply { prepare() }
                 }
@@ -199,6 +195,20 @@ class BrowserInstance private constructor(
                 throw e
             }
         }
+
+        internal fun command(executable: File, profile: File) = listOf(executable.path, "--user-data-dir=${profile.absolutePath}") + COMMON_ARGS
+
+        /** Makes [profile] ready for a new browser. */
+        internal suspend fun takeOver(profile: File) {
+            closeStale(profile)
+            profile.mkdirs()
+            // Chromium lets it grow with the disk, to gigabytes, and has no switch for it any more.
+            val cache = File(profile, "Default/Cache")
+            if (cache.walk().sumOf { it.length() } > MAX_CACHE_BYTES) cache.deleteRecursively()
+        }
+
+        internal fun record(process: Process, profile: File) =
+            File(profile, PROCESS_FILE).writeText("${process.pid()} ${startTime(process.toHandle())}")
 
         /**
          * Closes a browser that a crashed ALO left on [profile], but nothing else: never a window

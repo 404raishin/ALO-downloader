@@ -56,6 +56,7 @@ interface DesktopComponent {
     fun ytDlp(): YtDlpRuntime
     fun updates(): UpdateWork
     fun hiddenBrowser(): BackgroundBrowser
+    fun loginWindow(): DesktopLoginBrowser
     fun pictures(): Pictures
     fun viewModels(): Map<Class<*>, @JvmSuppressWildcards Provider<ViewModel>>
 
