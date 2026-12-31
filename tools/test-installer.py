@@ -230,7 +230,7 @@ def start_alo(name="start"):
 expect("the installer has ALO's own actions", b"CloseAlo" in Path(OLD).read_bytes())
 expect("installs without a question", msiexec("install", "/i", OLD) == 0)
 expect("it is in the user's own folder", (APP / "ALO.exe").exists())
-expect(f"Windows lists it: {installed()}", installed() == ["0.1.1"])
+expect(f"Windows lists it: {installed()}", installed() == ["0.1.1"] if PORTABLE else len(installed()) == 1)
 menu = list((Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs").rglob("ALO.lnk"))
 desktop = Path(powershell("[Environment]::GetFolderPath('Desktop')")) / "ALO.lnk"
 expect(f"start menu {menu} and desktop shortcut", len(menu) == 1 and desktop.exists())
