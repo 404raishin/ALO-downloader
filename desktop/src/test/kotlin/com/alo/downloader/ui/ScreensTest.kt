@@ -133,6 +133,8 @@ class ScreensTest {
                 repeat(2) { time ->
                     item(switch.title).performScrollTo().performClick()
                     until("${text(switch.title)} press ${time + 1}") { switch.value(test.settings) == if (time == 0) !before else before }
+                    // The next press turns round what the screen shows, not what is stored.
+                    settle(3)
                 }
                 pressed("$route: ${text(switch.title)}")
             }
