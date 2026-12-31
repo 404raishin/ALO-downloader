@@ -136,6 +136,21 @@ class HiddenBrowserTest {
     }
 
     @Test
+    fun cookiesNotForHttpsAloneReachHttpPages(): Unit = runBlocking {
+        val rules = "--host-resolver-rules=MAP plain.example 127.0.0.1"
+        val hidden = HiddenBrowser(computer.profile, extraArgs = BrowserTestRule.ARGS + rules) { computer.executable }
+        try {
+            computer.page("/plain", "<p>")
+            hidden.use(listOf(cookie("plain.example", "id", "1").copy(secure = false))) { use ->
+                use.browser.newPage(small).loaded("http://plain.example:${computer.port}/plain")
+            }
+            assertEquals(listOf("id=1"), computer.asked.last { it.first == "/plain" }.second["Cookie"])
+        } finally {
+            hidden.stop()
+        }
+    }
+
+    @Test
     fun loginsArriveCompleteAndReplaceTheOldOnes() = withBrowser { hidden ->
         val login = listOf(
             cookie(".example.com", "sessionid", "a%3Ab\"c", httpOnly = true),

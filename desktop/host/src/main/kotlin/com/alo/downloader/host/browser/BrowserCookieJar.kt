@@ -37,7 +37,10 @@ suspend fun BrowserInstance.clearCookies() {
 /** Adds [cookies]; the ones a browser would refuse are left out. */
 suspend fun BrowserInstance.addCookies(cookies: List<CookieEntry>) {
     val now = System.currentTimeMillis() / 1000
-    val params = NetscapeCookies.merge(emptyList(), cookies).mapNotNull { cookieParams(it, now) }
+    val params = NetscapeCookies.merge(emptyList(), cookies).mapNotNull { cookieParams(it, now) }.flatMap { cookie ->
+        // Chromium sends a cookie only to the scheme it was set from.
+        if (cookie.flag("secure")) listOf(cookie) else listOf(cookie, cookie.fromHttp())
+    }
     if (params.isEmpty()) return
     val all = runCatching { setCookies(params) }
     // One bad cookie makes the browser refuse the whole list.
@@ -47,6 +50,8 @@ suspend fun BrowserInstance.addCookies(cookies: List<CookieEntry>) {
 private suspend fun BrowserInstance.setCookies(params: List<JsonObject>) {
     cdp.send("Storage.setCookies", buildJsonObject { put("cookies", JsonArray(params)) })
 }
+
+private fun JsonObject.fromHttp() = JsonObject(this + ("url" to JsonPrimitive(text("url").orEmpty().replaceFirst("https:", "http:"))))
 
 private fun cookieParams(cookie: CookieEntry, now: Long): JsonObject? {
     val set = CookieHandoff.toSetCookie(cookie, now) ?: return null

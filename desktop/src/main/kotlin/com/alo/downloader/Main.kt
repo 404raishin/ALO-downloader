@@ -12,6 +12,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.alo.downloader.core.model.DownloadStatus
 import com.alo.downloader.di.DaggerDesktopComponent
 import com.alo.downloader.di.DesktopComponent
 import com.alo.downloader.engine.browser.BrowserProcess
@@ -51,6 +52,7 @@ fun main(arguments: Array<String>) {
         AppWindow.show()
         startLink(later)?.let(links::tryEmit)
     } ?: exitProcess(0)
+    clearUnpackedLibraries()
     AppLog.open(File(data, "logs/alo.log"))
     Thread.setDefaultUncaughtExceptionHandler { t, e -> AppLog.write('E', "Main", "Uncaught in ${t.name}", e) }
     AppLanguage.open(data)
@@ -60,6 +62,12 @@ fun main(arguments: Array<String>) {
     val app = DaggerDesktopComponent.factory().create(dirs)
     startWork(app)
     runWindow(app, links)
+}
+
+/** SQLite and TDLib unpack their Windows library at each start and cannot delete it at the end, up to 35 MB. The ones in use stay. */
+private fun clearUnpackedLibraries() {
+    val left = Regex("""androidx_sqliteJni\d+\.tmp|windows-x64\d+""")
+    File(System.getProperty("java.io.tmpdir")).listFiles { file -> left.matches(file.name) }?.forEach { it.deleteRecursively() }
 }
 
 private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -97,8 +105,9 @@ private fun runWindow(app: DesktopComponent, links: MutableSharedFlow<String>) {
         Window(
             onCloseRequest = {
                 background.launch {
-                    // Closing the window must not stop a download the user is waiting for.
-                    if (app.taskDao().pendingCount() == 0) AppWindow.quit()
+                    // Closing the window must not stop a download the user is waiting for, now or at its start time.
+                    val waiting = app.taskDao().withStatus(listOf(DownloadStatus.SCHEDULED))
+                    if (waiting.isEmpty() && app.taskDao().pendingCount() == 0) AppWindow.quit()
                     visible = false
                     AppWindow.message("still-running", app.ui().get(R.string.still_running_title), app.ui().get(R.string.still_running))
                 }

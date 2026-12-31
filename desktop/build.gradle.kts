@@ -115,12 +115,27 @@ dependencies {
     testImplementation(compose.desktop.uiTestJUnit4)
 }
 
+// Everything the engines need besides ALO itself, from tools/desktop-bundle.py.
+val bundle = layout.projectDirectory.dir("bundle")
+
 // MSI only counts three numbers, and an update must be higher than what it replaces.
 val msiVersion: String = versionParts.let { (major, minor, patch, beta) -> "$major.$minor.${patch * 1000 + beta}" }
+
+/** The parts of Java ALO ships, half of all. The tests run with the same ones and no others. */
+val runtimeModules = arrayOf(
+    "java.base", "java.desktop", "java.instrument", "java.logging", "java.management", "java.naming", "java.net.http", "java.prefs",
+    "java.scripting", "java.security.jgss", "java.sql", "java.xml", "jdk.accessibility", "jdk.unsupported",
+    // Connections: elliptic curves, Windows' certificates, a proxy with a Windows login.
+    "jdk.crypto.ec", "jdk.crypto.cryptoki", "jdk.crypto.mscapi", "jdk.security.auth", "jdk.security.jgss",
+    // Texts and dates in other languages than English.
+    "jdk.charsets", "jdk.localedata", "jdk.zipfs",
+)
 
 compose.desktop {
     application {
         mainClass = "com.alo.downloader.MainKt"
+        // Java's notes for its own tools, written into Windows' Temp folder at every start.
+        jvmArgs("-XX:-UsePerfData")
         nativeDistributions {
             // Only so that Compose fetches WiX; the task below makes the installer.
             targetFormats(TargetFormat.Msi)
@@ -129,8 +144,8 @@ compose.desktop {
             // Windows shows it above ALO's messages and in the task manager.
             description = "ALO"
             vendor = "ALO"
-            includeAllModules = true
-            appResourcesRootDir.set(layout.projectDirectory.dir("bundle"))
+            modules(*runtimeModules)
+            appResourcesRootDir.set(bundle)
             windows { iconFile.set(layout.projectDirectory.file("icons/alo.ico")) }
         }
     }
@@ -145,13 +160,47 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
     val script = layout.projectDirectory.file("installer/utf8.ps1").asFile
     val exe = layout.buildDirectory.file("compose/binaries/main/app/ALO/ALO.exe").get().asFile
     inputs.file(script)
+    doFirst {
+        val missing = listOf("python/python.exe", "tools/ffmpeg.exe", "bridge/alo_host.py").filterNot { bundle.file("windows-x64/$it").asFile.exists() }
+        check(releaseTag == null || missing.isEmpty()) { "A release needs Python and the tools: run tools/desktop-bundle.py first ($missing)" }
+    }
+    val jars = layout.buildDirectory.dir("compose/binaries/main/app/ALO/app").get().asFile
     doLast {
         if (!exe.exists()) return@doLast
+        keepUsedIcons(jars)
         val process = ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script.path, "-Exe", exe.path)
             .redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().readText()
         check(process.waitFor() == 0) { output }
     }
+}
+
+/** Material's icon library has 10,000 icons, 36 MB. A class that uses one has the icon's name in it. */
+fun keepUsedIcons(folder: File) {
+    val all = folder.listFiles()!!.filter { it.extension == "jar" }
+    val icons = all.single { it.name.startsWith("material-icons-extended") }
+    val name = Regex("""androidx/compose/material/icons/\w+(?:/\w+)?/\w+Kt""")
+    val used = mutableSetOf<String>()
+    for (jar in all - icons) ZipFile(jar).use { zip ->
+        for (entry in zip.entries()) {
+            if (!entry.name.endsWith(".class")) continue
+            val text = zip.getInputStream(entry).use { it.readBytes() }.toString(Charsets.ISO_8859_1)
+            if ("material/icons/" in text) name.findAll(text).forEach { used += it.value + ".class" }
+        }
+    }
+    val small = File(folder, "icons.tmp")
+    ZipFile(icons).use { zip ->
+        ZipOutputStream(small.outputStream().buffered()).use { out ->
+            for (entry in zip.entries()) {
+                if (entry.name.endsWith("Kt.class") && entry.name !in used) continue
+                out.putNextEntry(ZipEntry(entry.name))
+                zip.getInputStream(entry).use { it.copyTo(out) }
+            }
+        }
+    }
+    logger.lifecycle("Icons: ${used.size} used, ${icons.length() / 1024} KB -> ${small.length() / 1024} KB")
+    icons.delete()
+    check(small.renameTo(icons)) { "cannot replace $icons" }
 }
 
 // Not Compose's packageMsi: that one cannot add what ALO's installer does besides copying files.
@@ -161,6 +210,8 @@ val installer by tasks.registering(Exec::class) {
     val resources = layout.buildDirectory.dir("installer-resources").get().asFile
     val target = layout.buildDirectory.dir("installer").get().asFile
     val app = layout.buildDirectory.dir("compose/binaries/main/app/ALO")
+    val quick = providers.gradleProperty("alo.quickInstaller").isPresent
+    inputs.property("quick", quick)
     dependsOn("createDistributable", rootProject.tasks.matching { it.name == "unzipWix" })
     inputs.file(actions)
     inputs.dir(app)
@@ -181,7 +232,11 @@ val installer by tasks.registering(Exec::class) {
         val original = Files.readString(Path.of(URI("jrt:/jdk.jpackage/jdk/jpackage/internal/resources/main.wxs")))
         check("</Product>" in original) { "jpackage's main.wxs has changed" }
         resources.mkdirs()
-        File(resources, "main.wxs").writeText(original.replace("</Product>", actions.readText() + "</Product>"))
+        val media = Regex("""<Media [^>]*(?=/>)""")
+        check(media.containsMatchIn(original)) { "jpackage's main.wxs has changed" }
+        // An eighth smaller than WiX' usual packing, for a minute and a half more.
+        val small = if (quick) original else media.replace(original) { it.value + " CompressionLevel=\"high\" " }
+        File(resources, "main.wxs").writeText(small.replace("</Product>", actions.readText() + "</Product>"))
         target.deleteRecursively()
     }
 }
@@ -201,7 +256,13 @@ val portableZip by tasks.registering(Zip::class) {
 }
 
 tasks.test {
-    testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    // The made-up websites of the tests need one part more.
+    jvmArgs("--limit-modules", (runtimeModules + "jdk.httpserver").joinToString(","))
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = providers.gradleProperty("alo.showOutput").isPresent
+    }
 }
 
 abstract class KeepOneSystem : TransformAction<TransformParameters.None> {
