@@ -5,6 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
@@ -62,5 +64,21 @@ class FileNamesTest {
         val uri = file.toFileUri()
         assertTrue(uri, uri.startsWith("file:///") && uri.endsWith("/a%20b%20%E4%B8%AD.mpd"))
         assertEquals(file, File(URI(uri)))
+    }
+
+    // On the phone Telegram's cache and the task folder are on different storage.
+    @Test
+    fun `a rename to other storage leaves the target alone`() {
+        val elsewhere = File("/dev/shm")
+        assumeTrue(elsewhere.canWrite())
+        val from = File.createTempFile("alo", null, elsewhere).apply { writeText("new") }
+        val target = tmp.newFile("reserved.bin")
+        try {
+            assumeFalse("one storage", from.renameTo(File(tmp.root, "probe")))
+            assertFalse(from.renameOver(target))
+            assertTrue(target.exists())
+        } finally {
+            from.delete()
+        }
     }
 }
