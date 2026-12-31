@@ -24,7 +24,7 @@ abstract class AloDatabase : RoomDatabase() {
             return Room.databaseBuilder<AloDatabase>(file.absolutePath)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
-                .fallbackToDestructiveMigration(dropAllTables = true)
+                // No destructive fallback: a new version without a migration must fail in a test, not empty the library.
                 .build()
         }
     }

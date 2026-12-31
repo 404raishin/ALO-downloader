@@ -7,6 +7,8 @@ import com.alo.downloader.host.windows.windowsOf
 import com.sun.jna.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -35,6 +37,8 @@ class PlainWindow private constructor(private val process: Process) {
         suspend fun open(executable: File, profile: File, url: String, proxy: ProxyAddress? = null, extraArgs: List<String> = emptyList()): PlainWindow =
             withContext(Dispatchers.IO) {
                 BrowserInstance.takeOver(profile)
+                // Cancelled from here on, nobody would know the window.
+                currentCoroutineContext().ensureActive()
                 val args = listOf("--app=$url", "--window-size=${LoginWindow.WIDTH},${LoginWindow.HEIGHT}") + listOfNotNull(proxy?.browserRule()?.let { "--proxy-server=$it" })
                 val process = ProcessBuilder(BrowserInstance.command(executable, profile) + args + extraArgs)
                     .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()

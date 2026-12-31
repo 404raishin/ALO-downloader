@@ -49,6 +49,11 @@ class LoginWindowViewModel @Inject constructor(private val browser: DesktopLogin
     private var plain: PlainWindow? = null
     private var following: Job? = null
 
+    /** [open], unless a window is followed already. */
+    fun start(url: String, watch: Boolean) {
+        if (following == null) open(url, watch)
+    }
+
     /**
      * [watch] for a website of the user's choice: its login may live in cookies that are gone once
      * the window closes. A known platform's do not, and some refuse a window a program watches.
@@ -72,6 +77,7 @@ class LoginWindowViewModel @Inject constructor(private val browser: DesktopLogin
         try {
             while (opened.open) delay(LOOK_MS)
         } finally {
+            browser.closeLater(opened)
             plain = null
         }
         readClosed()
@@ -80,13 +86,13 @@ class LoginWindowViewModel @Inject constructor(private val browser: DesktopLogin
     private suspend fun follow(opened: LoginWindow, url: String) {
         window = opened
         _state.update { it.copy(phase = LoginWindowState.Phase.OPEN, looks = 1) }
-        opened.page.open(url)
         val hosts = viewModelScope.launch {
             opened.browser.pages.collect { pages ->
                 _state.update { state -> state.copy(hosts = state.hosts + pages.values.mapNotNull { SiteAddress.hostOf(it.url) }.filter { it.isNotEmpty() }) }
             }
         }
         try {
+            opened.page.open(url)
             while (opened.open) {
                 delay(LOOK_MS)
                 browser.sync()
@@ -94,6 +100,7 @@ class LoginWindowViewModel @Inject constructor(private val browser: DesktopLogin
                 _state.update { it.copy(url = page.url, loading = !page.loaded, problem = problem(opened), looks = it.looks + 1) }
             }
         } finally {
+            browser.closeLater(opened)
             hosts.cancel()
             window = null
         }
@@ -136,8 +143,6 @@ class LoginWindowViewModel @Inject constructor(private val browser: DesktopLogin
             }
         }
     }
-
-    override fun onCleared() = browser.closeLater()
 
     private companion object {
         const val LOOK_MS = 1_000L

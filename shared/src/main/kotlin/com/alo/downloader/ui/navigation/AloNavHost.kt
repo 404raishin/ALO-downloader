@@ -124,7 +124,8 @@ fun AloNavHost(pendingRoute: String?, onPendingRouteConsumed: () -> Unit, sideBa
     }
 
     Row {
-        if (sideBar && current?.route != Routes.VIEWER) {
+        // Nor on a login: leaving that screen would lose it half way.
+        if (sideBar && current?.route !in setOf(Routes.VIEWER, Routes.LOGIN, Routes.SITE_LOGIN)) {
             NavigationRail {
                 Spacer(Modifier.height(12.dp))
                 topLevel.forEach { item ->

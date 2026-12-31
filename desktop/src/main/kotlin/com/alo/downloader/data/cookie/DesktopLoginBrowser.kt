@@ -52,6 +52,9 @@ class DesktopLoginBrowser(
 
     @Volatile private var plain: PlainWindow? = null
 
+    /** Whether [held] is what the profile has; only a window changes that. */
+    @Volatile private var read = false
+
     val current: LoginWindow? get() = window
 
     @Volatile private var held: List<CookieEntry> = emptyList()
@@ -80,6 +83,7 @@ class DesktopLoginBrowser(
     suspend fun proxyWantsLogin(): Boolean = ProxyAddress.parse(proxy())?.username != null
 
     override suspend fun sync() {
+        if (!read && window == null && plain == null) syncClosed()
         val open = window?.takeIf { it.open } ?: return
         try {
             held = open.browser.cookies()
@@ -92,7 +96,9 @@ class DesktopLoginBrowser(
     suspend fun syncClosed() = lock.withLock {
         closeNow()
         try {
-            val saved = withoutWindow { it.cookies() } ?: return@withLock
+            val saved = withoutWindow { it.cookies() }
+            read = true
+            if (saved == null) return@withLock
             // Cookies without an end date are gone from the disk, but the site would still take them.
             held = (held.filter { it.expiresAt == 0L } + saved).associateBy { Triple(it.domain, it.path, it.name) }.values.toList()
         } catch (e: BrowserException) {
@@ -100,11 +106,18 @@ class DesktopLoginBrowser(
         }
     }
 
+    val isOpen: Boolean get() = window?.open == true || plain?.open == true
+
+    suspend fun bringToFront() {
+        plain?.bringToFront()
+        window?.bringToFront()
+    }
+
     suspend fun close() = lock.withLock { closeNow() }
 
-    /** For callers that end right now. */
-    fun closeLater() {
-        scope.launch { close() }
+    /** For a caller that ends right now. Not a window that has taken [opened]'s place since. */
+    fun closeLater(opened: Any) {
+        scope.launch { lock.withLock { if (opened === window || opened === plain) closeNow() } }
     }
 
     private suspend fun closeNow() {

@@ -76,15 +76,16 @@ jobs:
           mv desktop/build/installer/*.msi "dist/ALO-$ALO_WINDOWS_TAG-x64.msi"
           mv desktop/build/portable-zip/ALO-portable.zip "dist/ALO-$ALO_WINDOWS_TAG-x64-portable.zip"
           cd dist && sha256sum --text * > SHA256SUMS.txt && cat SHA256SUMS.txt && ls -l
-      - name: Install it, download with it, uninstall it
-        run: |
-          pip install --quiet pillow
-          python tools/test-installer.py "dist/ALO-$ALO_WINDOWS_TAG-x64.msi"
+      # Before the test, so nothing the test installs can touch the files.
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist
           if-no-files-found: error
+      - name: Install it, download with it, uninstall it
+        run: |
+          pip install --quiet --require-hashes --only-binary :all: -r tools/test-requirements.txt
+          python tools/test-installer.py "dist/ALO-$ALO_WINDOWS_TAG-x64.msi"
 
   release:
     name: Publish

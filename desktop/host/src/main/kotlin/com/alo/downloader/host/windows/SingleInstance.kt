@@ -14,17 +14,25 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.SecureRandom
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.concurrent.thread
 
 /** Only one ALO runs per data folder. A second start hands its arguments to the first and ends. */
 class SingleInstance private constructor(private val lock: RandomAccessFile, private val server: ServerSocket) : AutoCloseable {
+    /** For an ALO that is ending: later starts wait until it is gone and then run themselves. */
+    fun stopAnswering() = server.close()
+
     override fun close() {
         server.close()
         lock.close()
+        running -= this
     }
 
     companion object {
         private val FORMAT = ListSerializer(String.serializer())
+
+        /** Or the garbage collector would close the lock and a second ALO could start. */
+        private val running = CopyOnWriteArraySet<SingleInstance>()
         private const val MAX_MESSAGE = 1 shl 20
         private const val DONE = "ok"
 
@@ -53,18 +61,15 @@ class SingleInstance private constructor(private val lock: RandomAccessFile, pri
             val secret = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
             address.writeText("${server.localPort}\n$secret\n${ProcessHandle.current().pid()}")
             thread(name = "single-instance", isDaemon = true) {
-                // Used here, or the garbage collector would close it and a second ALO could start.
-                lock.use {
-                    while (!server.isClosed) {
-                        try {
-                            server.accept().use { answer(it, secret, onStart) }
-                        } catch (e: Exception) {
-                            if (!server.isClosed) AppLog.write('W', "SingleInstance", "A second start failed: $e")
-                        }
+                while (!server.isClosed) {
+                    try {
+                        server.accept().use { answer(it, secret, onStart) }
+                    } catch (e: Exception) {
+                        if (!server.isClosed) AppLog.write('W', "SingleInstance", "A second start failed: $e")
                     }
                 }
             }
-            return SingleInstance(lock, server)
+            return SingleInstance(lock, server).also { running += it }
         }
 
         private fun answer(client: Socket, secret: String, onStart: (List<String>) -> Unit) {

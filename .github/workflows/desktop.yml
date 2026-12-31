@@ -21,6 +21,9 @@ on:
   # desktop-release.yml runs the same tests before it publishes.
   workflow_call:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-tests-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
@@ -97,7 +100,7 @@ jobs:
       - name: Try them
         timeout-minutes: 20
         run: |
-          pip install --quiet pillow
+          pip install --quiet --require-hashes --only-binary :all: -r tools/test-requirements.txt
           python tools/test-installer.py msi/1.msi msi/2.msi msi/portable.zip
 
   # The installed Edge and Chrome, which only a real Windows computer has.

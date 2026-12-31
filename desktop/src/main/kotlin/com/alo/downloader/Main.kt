@@ -33,7 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.Dimension
 import java.io.File
 import java.io.IOException
@@ -49,7 +49,7 @@ fun main(arguments: Array<String>) {
     // Replayed, because the first link comes before the window.
     val links = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 16)
     val log = File(data, "logs/alo.log")
-    try {
+    val instance = try {
         SingleInstance.claim(data, arguments.toList()) { later ->
             AppWindow.show()
             startLink(later)?.let(links::tryEmit)
@@ -68,6 +68,7 @@ fun main(arguments: Array<String>) {
 
     val app = DaggerDesktopComponent.factory().create(dirs)
     startWork(app)
+    AppWindow.quit = { quit(app, instance) }
     runWindow(app, links)
 }
 
@@ -93,22 +94,37 @@ private fun startWork(app: DesktopComponent) {
     }
 }
 
+/** Returns at once: the caller may be the thread that a login just being read needs to finish. */
+private fun quit(app: DesktopComponent, instance: SingleInstance) {
+    instance.stopAnswering()
+    background.launch {
+        // Shorter than a new start waits for this one to be gone.
+        withTimeoutOrNull(8_000) {
+            app.hiddenBrowser().stop()
+            app.loginWindow().close()
+        }
+        exitProcess(0)
+    }
+}
+
 private fun runWindow(app: DesktopComponent, links: MutableSharedFlow<String>) {
     var visible by mutableStateOf(true)
     var route by mutableStateOf<String?>(null)
     AppWindow.reopen = { visible = true }
     application(exitProcessOnExit = true) {
         val state = rememberWindowState(size = DpSize(1080.dp, 800.dp), position = WindowPosition(Alignment.Center))
-        LaunchedEffect(Unit) {
-            AppWindow.quit = { runBlocking { app.hiddenBrowser().stop(); app.loginWindow().close() }; exitProcess(0) }
+        LaunchedEffect(AppLanguage.tag) {
             val ui = app.ui()
             val image = checkNotNull(DesktopComponent::class.java.getResource("/alo/drawable/alo_logo.png")).let(ImageIO::read)
             AppWindow.openTray(image, listOf(ui.get(R.string.tray_open) to AppWindow::show, ui.get(R.string.tray_quit) to { AppWindow.quit() }))
+        }
+        LaunchedEffect(Unit) {
             AppWindow.clicked.collect { key -> route = if (key == AppWindow.APP_UPDATE) Routes.ABOUT else Routes.HOME }
         }
         Window(
             onCloseRequest = {
                 background.launch {
+                    if (app.loginWindow().isOpen) return@launch app.loginWindow().bringToFront()
                     // Closing the window must not stop a download the user is waiting for, now or at its start time.
                     val waiting = app.taskDao().withStatus(listOf(DownloadStatus.SCHEDULED))
                     if (waiting.isEmpty() && app.taskDao().pendingCount() == 0) AppWindow.quit()

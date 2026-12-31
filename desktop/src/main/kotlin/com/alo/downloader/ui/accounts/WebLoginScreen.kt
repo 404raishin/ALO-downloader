@@ -73,7 +73,7 @@ fun WebLoginScreen(
     val warningShown by viewModel.instagramWarningShown.collectAsStateWithLifecycle()
     var showWarningDialog by remember { mutableStateOf(true) }
 
-    LaunchedEffect(Unit) { login.open(homeUrl, watch = siteMode) }
+    LaunchedEffect(Unit) { login.start(homeUrl, watch = siteMode) }
     LaunchedEffect(state.url) { if (siteMode) state.url?.takeIf { it.startsWith("http") }?.let { address = it } }
     LaunchedEffect(state.looks) {
         if (siteMode || state.looks == 0) return@LaunchedEffect
